@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api } from '@/lib/client/session';
+import { NEWS_CATEGORY_LABELS_FA, TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
+import { localizeTool } from '@/lib/tools-fa';
 import { Icon } from './ui';
 
 interface Entry {
@@ -56,8 +58,15 @@ function loadIndex(lang: 'en' | 'fa'): Promise<Entry[]> {
     indexPromiseFa ??= Promise.all([api.models(), api.news({ limit: 50 }), api.tools()])
       .then(([models, news, tools]) => [
         ...models.items.map((m) => ({ type: 'Model' as const, title: m.name, sub: `${m.org} · ${m.id}`, href: `/models?q=${encodeURIComponent(m.id)}` })),
-        ...news.items.map((n) => ({ type: 'News' as const, title: n.title, sub: n.category, href: `/news/${n.slug}` })),
-        ...tools.items.map((t) => ({ type: 'Tool' as const, title: t.name, sub: `${t.category} · ${t.tagline}`, href: `/tools/${t.slug}` })),
+        ...news.items
+          .filter((n) => n.lang === 'fa')
+          .map((n) => ({ type: 'News' as const, title: n.title, sub: NEWS_CATEGORY_LABELS_FA[n.category] ?? n.category, href: `/news/${n.slug}` })),
+        ...tools.items.map((t) => ({
+          type: 'Tool' as const,
+          title: t.name,
+          sub: `${TOOL_CATEGORY_LABELS_FA[t.category] ?? t.category} · ${localizeTool(t, 'fa').tagline}`,
+          href: `/tools/${t.slug}`,
+        })),
         ...PAGES_FA,
       ])
       .catch(() => {
@@ -69,7 +78,9 @@ function loadIndex(lang: 'en' | 'fa'): Promise<Entry[]> {
   indexPromiseEn ??= Promise.all([api.models(), api.news({ limit: 50 }), api.tools()])
     .then(([models, news, tools]) => [
       ...models.items.map((m) => ({ type: 'Model' as const, title: m.name, sub: `${m.org} · ${m.id}`, href: `/models?q=${encodeURIComponent(m.id)}` })),
-      ...news.items.map((n) => ({ type: 'News' as const, title: n.title, sub: n.category, href: `/news/${n.slug}` })),
+      ...news.items
+        .filter((n) => n.lang !== 'fa')
+        .map((n) => ({ type: 'News' as const, title: n.title, sub: n.category, href: `/news/${n.slug}` })),
       ...tools.items.map((t) => ({ type: 'Tool' as const, title: t.name, sub: `${t.category} · ${t.tagline}`, href: `/tools/${t.slug}` })),
       ...PAGES_EN,
     ])

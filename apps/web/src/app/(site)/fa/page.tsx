@@ -13,6 +13,8 @@ import { ArrowLink, Avatar, Icon, JsonLd, OrgMark, ToolMark } from '@/components
 import { getHomeFeed, getLeaderboardData, getModels, getNews, getTools } from '@/lib/data';
 import { articleImageUrl } from '@/lib/media';
 import { organizationLd, pageMetadata, websiteLd } from '@/lib/seo';
+import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
+import { localizeTool } from '@/lib/tools-fa';
 
 export const metadata = pageMetadata({
   title: 'ویگاس — سریع‌ترین API هوش مصنوعی، لیدربورد و اخبار AI',
@@ -779,12 +781,12 @@ res = client.chat.completions.create(
                     <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={46} radius={13} fontSize={22} />
                     <span>
                       <span style={{ display: 'block', fontWeight: 600, fontSize: 16 }}>{t.name}</span>
-                      <span className="mn" dir="ltr" style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)' }}>
-                        {t.category} · ★ {t.rating.toFixed(1)}
+                      <span className="mn" style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)' }}>
+                        {TOOL_CATEGORY_LABELS_FA[t.category] ?? t.category} · <bdi dir="ltr">★ {t.rating.toFixed(1)}</bdi>
                       </span>
                     </span>
                   </div>
-                  <p style={{ margin: 0, color: 'var(--vg-ink2)', fontSize: 14, lineHeight: 1.65 }}>{t.tagline}</p>
+                  <p style={{ margin: 0, color: 'var(--vg-ink2)', fontSize: 14, lineHeight: 1.7 }}>{localizeTool(t, 'fa').tagline}</p>
                 </Link>
               ))}
             </div>

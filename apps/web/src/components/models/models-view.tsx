@@ -85,7 +85,9 @@ export async function ModelsView({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
         position: idx + 1,
         name: `${m.name} (${m.id})`,
         url: absoluteUrl(`/models?q=${encodeURIComponent(m.id)}`),
-        description: `${m.org} · ${formatContext(m.contextLength)} context · ${formatPricePerMillion(m.inputPerMillionMicros)} input / ${formatPricePerMillion(m.outputPerMillionMicros)} output per 1M tokens`,
+        description: isFa
+          ? `${m.org} · کانتکست ${formatContext(m.contextLength)} · ورودی ${formatPricePerMillion(m.inputPerMillionMicros)} / خروجی ${formatPricePerMillion(m.outputPerMillionMicros)} به‌ازای ۱ میلیون توکن`
+          : `${m.org} · ${formatContext(m.contextLength)} context · ${formatPricePerMillion(m.inputPerMillionMicros)} input / ${formatPricePerMillion(m.outputPerMillionMicros)} output per 1M tokens`,
       })),
     },
   };

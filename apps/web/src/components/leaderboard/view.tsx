@@ -101,7 +101,9 @@ async function getCachedBoardPayload(category: LeaderboardCategory, lang: 'en' |
       position: e.rank,
       name: e.name,
       url: absoluteUrl(`/models?q=${encodeURIComponent(e.modelId)}`),
-      description: `${e.org} · ${e.winRate.toFixed(2)}% win share · score ${Math.round(e.rating)} · ${formatUsd(e.costPerTaskMicros)} per task`,
+      description: isFa
+        ? `${e.org} · سهم برد ${e.winRate.toFixed(2)}% · امتیاز ${Math.round(e.rating)} · ${formatUsd(e.costPerTaskMicros)} به‌ازای هر تسک`
+        : `${e.org} · ${e.winRate.toFixed(2)}% win share · score ${Math.round(e.rating)} · ${formatUsd(e.costPerTaskMicros)} per task`,
     })),
   };
 
@@ -109,13 +111,17 @@ async function getCachedBoardPayload(category: LeaderboardCategory, lang: 'en' |
     '@context': 'https://schema.org',
     '@type': 'Dataset',
     name: isFa ? `رده‌بندی مدل‌ها و ایجنت‌های هوش مصنوعی ویگاس (${label})` : `Vigas ${label} AI Model & Agent Leaderboard`,
-    description: `${catSeo.intro} Built from ${board.totalSessions.toLocaleString('en-US')} real gateway sessions and verified benchmarks.`,
+    description: isFa
+      ? `${catSeo.intro} ساخته‌شده بر اساس ${board.totalSessions.toLocaleString('en-US')} نشست واقعی گیت‌وی و بنچمارک‌های معتبر.`
+      : `${catSeo.intro} Built from ${board.totalSessions.toLocaleString('en-US')} real gateway sessions and verified benchmarks.`,
     url: pageUrl,
     dateModified: board.updatedAt,
     inLanguage: lang,
     isAccessibleForFree: true,
     creator: { '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: SITE_NAME, url: SITE_URL },
-    variableMeasured: ['Win Share Percentage', 'Bradley-Terry ELO Score', 'Cost Per Completed Task (USD)', '95% Confidence Interval'],
+    variableMeasured: isFa
+      ? ['درصد سهم برد', 'امتیاز برادلی-تری (ELO)', 'هزینه به‌ازای هر تسک تکمیل‌شده (دلار)', 'بازه اطمینان ۹۵٪']
+      : ['Win Share Percentage', 'Bradley-Terry ELO Score', 'Cost Per Completed Task (USD)', '95% Confidence Interval'],
     distribution: {
       '@type': 'DataDownload',
       encodingFormat: 'text/html',

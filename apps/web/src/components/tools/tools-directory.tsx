@@ -8,6 +8,7 @@ import type { ToolCategory, ToolItem } from '@vigas/core';
 import { api, useSignedInHint } from '@/lib/client/session';
 import { toolImageUrl } from '@/lib/media';
 import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
+import { localizeTool } from '@/lib/tools-fa';
 import { Icon, ToolMark } from '../ui';
 import { VoteButton, type VoteState } from './vote-button';
 
@@ -95,13 +96,18 @@ export function ToolsDirectory({
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const list = tools.filter(
-      (t) =>
+    const list = tools.filter((t) => {
+      const faText = localizeTool(t, 'fa');
+      return (
         (cat === 'All' || t.category === cat) &&
         (!pricing || t.pricing.toLowerCase() === pricing.toLowerCase() || (pricing.toLowerCase() === 'free' && t.pricing === 'Freemium')) &&
         (!vigasOnly || t.runsOnVigas) &&
-        (!s || `${t.name} ${t.tagline} ${t.category} ${TOOL_CATEGORY_LABELS_FA[t.category] ?? ''} ${t.pricing}`.toLowerCase().includes(s)),
-    );
+        (!s ||
+          `${t.name} ${t.tagline} ${faText.tagline} ${faText.description} ${t.category} ${TOOL_CATEGORY_LABELS_FA[t.category] ?? ''} ${t.pricing} ${PRICING_FA[t.pricing] ?? ''}`
+            .toLowerCase()
+            .includes(s))
+      );
+    });
     const v = (t: ToolItem) => votes[t.slug]?.votes ?? t.votes;
     return list.sort((a, b) =>
       sort === 'rating' ? b.rating - a.rating || a.name.localeCompare(b.name) : sort === 'new' ? Number(b.isNew) - Number(a.isNew) || v(b) - v(a) : v(b) - v(a),
@@ -147,7 +153,7 @@ export function ToolsDirectory({
             }}
             placeholder={
               isFa
-                ? `جستجو بین ${tools.length} ابزار AI — “coding”, “video”, “free”…`
+                ? `جستجو بین ${tools.length} ابزار هوش مصنوعی — «کدنویسی»، «ویدیو»، «رایگان»…`
                 : `Search ${tools.length} AI apps — “coding”, “video”, “free”…`
             }
             style={{ font: isFa ? '14.5px var(--vg-font-fa)' : '15px var(--vg-font-sans)' }}
@@ -263,11 +269,18 @@ export function ToolsDirectory({
           {rows.slice(0, limit).map((t) => {
             const st = stateOf(t);
             const previewUrl = toolImageUrl(t.slug, t.imageUrl);
+            const localized = localizeTool(t, lang);
             return (
               <li key={t.slug} className="lift card" style={{ borderRadius: 18, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 {previewUrl && (
                   <Link href={`/tools/${t.slug}`} className="tool-thumb" aria-label={isFa ? `مشاهده جزئیات ${t.name}` : `Open ${t.name} details`}>
-                    <img src={previewUrl} alt={`${t.name} — ${t.category} AI app preview`} width={640} height={360} loading="lazy" />
+                    <img
+                      src={previewUrl}
+                      alt={isFa ? `پیش‌نمایش ابزار ${t.name} در دسته ${catLabel(t.category)}` : `${t.name} — ${t.category} AI app preview`}
+                      width={640}
+                      height={360}
+                      loading="lazy"
+                    />
                   </Link>
                 )}
                 <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
@@ -281,12 +294,12 @@ export function ToolsDirectory({
                         {t.runsOnVigas && <Icon name="verified" size={14} style={{ color: 'var(--vg-blue)' }} label={isFa ? 'متصل به Vigas API' : 'Runs on the Vigas API'} />}
                       </h3>
                       <p
-                        dir="ltr"
+                        dir={isFa ? 'rtl' : 'ltr'}
                         style={{
-                          margin: '3px 0 0',
+                          margin: '4px 0 0',
                           color: 'var(--vg-ink2)',
                           fontSize: 13.5,
-                          lineHeight: 1.42,
+                          lineHeight: isFa ? 1.65 : 1.42,
                           textAlign: isFa ? 'right' : undefined,
                           display: '-webkit-box',
                           WebkitLineClamp: 2,
@@ -294,7 +307,7 @@ export function ToolsDirectory({
                           overflow: 'hidden',
                         }}
                       >
-                        {t.tagline}
+                        {localized.tagline}
                       </p>
                     </div>
                     <VoteButton name={t.name} state={st} busy={busy === t.slug} onClick={() => vote(t)} lang={lang} />

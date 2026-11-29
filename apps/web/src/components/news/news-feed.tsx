@@ -196,7 +196,7 @@ export async function NewsContent({
       inLanguage: lang,
       mainEntity: {
         '@type': 'ItemList',
-        name: category ? `${category} AI news` : 'AI news',
+        name: isFa ? (category ? `اخبار هوش مصنوعی ${catLabel}` : 'اخبار هوش مصنوعی') : category ? `${category} AI news` : 'AI news',
         numberOfItems: listed.length,
         itemListElement: listed.map((n, i) => ({
           '@type': 'ListItem',

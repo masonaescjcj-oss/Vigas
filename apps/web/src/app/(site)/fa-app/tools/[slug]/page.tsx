@@ -4,6 +4,7 @@ import { ToolDetailPageView } from '@/components/tools/tools-views';
 import { getToolBySlug, getTools } from '@/lib/data';
 import { pageMetadata } from '@/lib/seo';
 import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
+import { localizeTool } from '@/lib/tools-fa';
 
 export const ensureStatic = 'navigation';
 export const instant = false;
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const tool = await getToolBySlug(slug);
   if (!tool) return { title: 'ابزار یافت نشد', robots: { index: false, follow: false } };
-  const tagline = tool.tagline.replace(/\.$/, '');
+  const tagline = localizeTool(tool, 'fa').tagline.replace(/\.$/, '');
   const catFa = TOOL_CATEGORY_LABELS_FA[tool.category] ?? tool.category;
   const pricingFa = tool.pricing === 'Free' ? 'رایگان' : tool.pricing === 'Freemium' ? 'فریمیوم' : 'پولی';
   const rawDesc = `${tool.name} (${pricingFa}، ★ ${tool.rating.toFixed(1)}/5): ${tagline}. مقایسه تعرفه، امکانات و جایگزین‌های دسته ${catFa} در ویگاس.`;

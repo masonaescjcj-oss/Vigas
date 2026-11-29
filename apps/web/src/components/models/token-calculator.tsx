@@ -177,8 +177,8 @@ export function TokenCalculatorCard({
         </div>
         <div style={{ textAlign: 'end', fontSize: 12, color: 'var(--vg-ink3)' }}>
           <div>{isFa ? 'در مقایسه با مستقیم' : 'vs. direct'}</div>
-          <div className="mn" dir="ltr" style={{ fontSize: 14, fontWeight: 600, color: 'var(--vg-green)', marginTop: 2 }}>
-            −$0.00 markup
+          <div className={isFa ? 'fa-ui' : 'mn'} dir={isFa ? 'rtl' : 'ltr'} style={{ fontSize: 14, fontWeight: 600, color: 'var(--vg-green)', marginTop: 2 }}>
+            {isFa ? '۰ دلار کارمزد' : '−$0.00 markup'}
           </div>
         </div>
       </div>

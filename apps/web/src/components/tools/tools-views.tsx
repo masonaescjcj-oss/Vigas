@@ -23,6 +23,7 @@ import {
   TOOL_COLLECTIONS_FA,
   type ToolCollectionSlug,
 } from '@/lib/seo-catalog';
+import { localizeTool } from '@/lib/tools-fa';
 
 const APP_CATEGORY: Record<string, string> = {
   Agents: 'DeveloperApplication',
@@ -417,6 +418,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
   const isFa = lang === 'fa';
   const [tool, all] = await Promise.all([getToolBySlug(slug), getTools({ sort: 'votes' })]);
   if (!tool) notFound();
+  const localized = localizeTool(tool, lang);
   const categorySlug = tool.category.toLowerCase();
   const catDisplay = isFa ? (TOOL_CATEGORY_LABELS_FA[tool.category] ?? tool.category) : tool.category;
   const pricingDisplay = isFa ? (PRICING_FA[tool.pricing] ?? tool.pricing) : tool.pricing;
@@ -436,7 +438,8 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
       name: tool.name,
-      description: tool.description,
+      inLanguage: lang,
+      description: localized.description,
       applicationCategory: APP_CATEGORY[tool.category] ?? 'WebApplication',
       operatingSystem: 'Web',
       url: tool.url,
@@ -446,7 +449,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
         price: '0',
         priceCurrency: 'USD',
         availability: 'https://schema.org/InStock',
-        description: tool.pricing,
+        description: pricingDisplay,
         url: tool.url,
       },
       aggregateRating: { '@type': 'AggregateRating', ratingValue: tool.rating.toFixed(1), bestRating: '5', worstRating: '1', ratingCount: tool.votes },
@@ -512,8 +515,19 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
                 </h1>
               </div>
             </div>
-            <p className="sf" dir="ltr" style={{ fontSize: 'clamp(20px,2vw,26px)', lineHeight: 1.3, color: 'var(--vg-ink)', margin: 0, maxWidth: 680, textAlign: isFa ? 'right' : 'left' }}>
-              <em className="hi">{tool.tagline}</em>
+            <p
+              className={isFa ? 'fa-ui' : 'sf'}
+              dir={isFa ? 'rtl' : 'ltr'}
+              style={{
+                fontSize: isFa ? 'clamp(19px,2vw,24px)' : 'clamp(20px,2vw,26px)',
+                lineHeight: isFa ? 1.55 : 1.3,
+                fontWeight: isFa ? 600 : 400,
+                color: 'var(--vg-ink)',
+                margin: 0,
+                maxWidth: 680,
+              }}
+            >
+              <em className="hi">{localized.tagline}</em>
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
               <a href={tool.url} className="btn key" target="_blank" rel="noopener noreferrer" style={{ minHeight: 48, padding: '0 22px', fontSize: 15 }}>
@@ -529,17 +543,39 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
               </a>
               <ToolVote slug={tool.slug} name={tool.name} votes={tool.votes} lang={lang} />
             </div>
-            {tool.highlights && tool.highlights.length > 0 && (
-              <ul dir="ltr" style={{ listStyle: 'none', margin: '2px 0 0', padding: 0, display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: isFa ? 'flex-end' : undefined }}>
-                {tool.highlights.map((h) => (
-                  <li key={h} className="pill" style={{ background: 'var(--vg-surface)', border: '1px solid var(--vg-line)', padding: '6px 11px', color: 'var(--vg-ink2)', fontFamily: 'var(--vg-font-sans)' }}>
+            {localized.highlights.length > 0 && (
+              <ul
+                dir={isFa ? 'rtl' : 'ltr'}
+                style={{ listStyle: 'none', margin: '2px 0 0', padding: 0, display: 'flex', gap: 8, flexWrap: 'wrap' }}
+              >
+                {localized.highlights.map((h) => (
+                  <li
+                    key={h}
+                    className="pill"
+                    style={{
+                      background: 'var(--vg-surface)',
+                      border: '1px solid var(--vg-line)',
+                      padding: '6px 12px',
+                      color: 'var(--vg-ink2)',
+                      fontFamily: isFa ? 'var(--vg-font-fa)' : 'var(--vg-font-sans)',
+                    }}
+                  >
                     ✓ {h}
                   </li>
                 ))}
               </ul>
             )}
-            <p dir="ltr" style={{ fontSize: 16, lineHeight: 1.65, color: 'var(--vg-ink2)', margin: 0, maxWidth: 640, textAlign: isFa ? 'right' : 'left' }}>
-              {tool.description}
+            <p
+              dir={isFa ? 'rtl' : 'ltr'}
+              style={{
+                fontSize: 16,
+                lineHeight: isFa ? 1.9 : 1.65,
+                color: 'var(--vg-ink2)',
+                margin: 0,
+                maxWidth: 660,
+              }}
+            >
+              {localized.description}
             </p>
           </div>
 
@@ -552,7 +588,13 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
                   <span style={{ width: 9, height: 9, borderRadius: '50%', background: '#28c840' }} />
                   <span className="mn" style={{ margin: '0 auto', fontSize: 11, color: 'var(--vg-ink3)' }}>{tool.slug}</span>
                 </div>
-                <img src={previewUrl} alt={`${tool.name} — ${tool.category} application interface preview`} width={640} height={360} style={{ width: '100%', height: 'auto', display: 'block' }} />
+                <img
+                  src={previewUrl}
+                  alt={isFa ? `پیش‌نمایش رابط کاربری ${tool.name} در دسته ${catDisplay}` : `${tool.name} — ${tool.category} application interface preview`}
+                  width={640}
+                  height={360}
+                  style={{ width: '100%', height: 'auto', display: 'block' }}
+                />
               </div>
             )}
             <div className="card" style={{ borderRadius: 24, padding: 22 }}>
@@ -601,7 +643,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
           </h2>
           {(isFa
             ? [
-                ['var(--vg-orange)', 'کارکرد اصلی', tool.tagline, true],
+                ['var(--vg-orange)', 'کارکرد اصلی', localized.tagline, false],
                 [
                   'var(--vg-sand)',
                   'مناسب برای چه کسانی',
@@ -616,7 +658,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
                 ],
               ]
             : [
-                ['var(--vg-orange)', 'What it does', tool.tagline, false],
+                ['var(--vg-orange)', 'What it does', localized.tagline, false],
                 ['var(--vg-sand)', 'Who it’s for', `Builders and teams looking for a ${tool.category.toLowerCase()} tool${tool.pricing === 'Free' ? ' that costs nothing to start' : tool.pricing === 'Freemium' ? ' with a free tier to try first' : ' worth paying for'}.`, false],
                 ['var(--vg-ink3)', 'How it ranks', `#${categoryRank} of ${categoryTools.length} in ${tool.category} and #${rank} of ${all.length} overall, by builder upvotes on Vigas.`, false],
               ] as Array<[string, string, string, boolean]>
@@ -846,23 +888,36 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
                 )}
               </h2>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(300px,100%),1fr))', gap: 14 }}>
-                {similar.map((t) => (
-                  <Link key={t.slug} href={`/tools/${t.slug}`} className="lift card" style={{ borderRadius: 18, padding: 18, display: 'flex', gap: 12, alignItems: 'flex-start', color: 'var(--vg-ink)' }}>
-                    <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={48} radius={13} fontSize={21} />
-                    <span style={{ minWidth: 0 }}>
-                      <b dir="ltr" style={{ display: 'block', fontWeight: 600, textAlign: isFa ? 'right' : 'left' }}>
-                        {t.name}
-                      </b>
-                      <span dir="ltr" style={{ display: 'block', color: 'var(--vg-ink2)', fontSize: 14, lineHeight: 1.45, marginTop: 3, textAlign: isFa ? 'right' : 'left' }}>
-                        {t.tagline}
+                {similar.map((t) => {
+                  const simText = localizeTool(t, lang);
+                  return (
+                    <Link key={t.slug} href={`/tools/${t.slug}`} className="lift card" style={{ borderRadius: 18, padding: 18, display: 'flex', gap: 12, alignItems: 'flex-start', color: 'var(--vg-ink)' }}>
+                      <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={48} radius={13} fontSize={21} />
+                      <span style={{ minWidth: 0 }}>
+                        <b dir="ltr" style={{ display: 'block', fontWeight: 600, textAlign: isFa ? 'right' : 'left' }}>
+                          {t.name}
+                        </b>
+                        <span
+                          dir={isFa ? 'rtl' : 'ltr'}
+                          style={{
+                            display: 'block',
+                            color: 'var(--vg-ink2)',
+                            fontSize: 14,
+                            lineHeight: isFa ? 1.65 : 1.45,
+                            marginTop: 4,
+                            textAlign: isFa ? 'right' : 'left',
+                          }}
+                        >
+                          {simText.tagline}
+                        </span>
+                        <span className="mn" style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)', marginTop: 8 }}>
+                          {isFa ? (TOOL_CATEGORY_LABELS_FA[t.category] ?? t.category) : t.category} · {isFa ? (PRICING_FA[t.pricing] ?? t.pricing) : t.pricing} · ★ {t.rating.toFixed(1)} · ▲{' '}
+                          {t.votes.toLocaleString('en-US')}
+                        </span>
                       </span>
-                      <span className="mn" style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)', marginTop: 8 }}>
-                        {isFa ? (TOOL_CATEGORY_LABELS_FA[t.category] ?? t.category) : t.category} · {isFa ? (PRICING_FA[t.pricing] ?? t.pricing) : t.pricing} · ★ {t.rating.toFixed(1)} · ▲{' '}
-                        {t.votes.toLocaleString('en-US')}
-                      </span>
-                    </span>
-                  </Link>
-                ))}
+                    </Link>
+                  );
+                })}
               </div>
             </section>
           </>
