@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { adminAddUpstreamKeys, adminDeleteUpstreamKey, adminUpdateUpstreamKey, getDb } from '@vigas/db';
 import { adminErrorResponse, requireAdmin } from '@/lib/admin';
 import { reloadGatewayPools } from '@/lib/admin-gateway';
@@ -19,6 +20,7 @@ export async function POST(req: Request) {
       labelPrefix: body.labelPrefix,
       budgetUsd: body.budgetUsd ?? null,
     });
+    revalidateTag('models', { expire: 0 });
     const reload = await reloadGatewayPools();
     return privateJson({ ...result, reload });
   } catch (err) {
@@ -42,6 +44,7 @@ export async function PATCH(req: Request) {
       label: body.label,
       budgetUsd: body.budgetUsd,
     });
+    revalidateTag('models', { expire: 0 });
     const reload = await reloadGatewayPools();
     return privateJson({ ok: true, reload });
   } catch (err) {
@@ -56,6 +59,7 @@ export async function DELETE(req: Request) {
   if (!id) return apiError(400, 'invalid_input', 'Query parameter "id" is required.');
   try {
     await adminDeleteUpstreamKey(getDb(), id);
+    revalidateTag('models', { expire: 0 });
     const reload = await reloadGatewayPools();
     return privateJson({ deleted: id, reload });
   } catch (err) {

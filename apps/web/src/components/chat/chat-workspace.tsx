@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { formatUsd } from '@vigas/core';
+import { formatUsd, type ModelListItem } from '@vigas/core';
 import { useAdminHint } from '@/lib/client/admin-fetch';
 import { useSignedInHint } from '@/lib/client/session';
 import { getSupabase } from '@/lib/client/supabase';
@@ -24,7 +24,7 @@ interface ChatModelOption {
   free?: boolean;
 }
 
-const CHAT_MODELS: readonly ChatModelOption[] = [
+const FALLBACK_CHAT_MODELS: readonly ChatModelOption[] = [
   {
     id: 'google/gemini-4-hydrogen:free',
     name: 'Gemini 4 Hydrogen',
@@ -41,18 +41,18 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
     name: 'Gemini 4 Hydrogen Pro',
     shortName: 'Hydrogen Pro',
     org: 'Google',
-    badgeEn: '$5 credit',
-    badgeFa: 'اعتبار ۵$',
-    descEn: 'Priority pool · Uses welcome credit',
-    descFa: 'مسیر اختصاصی · با اعتبار هدیه ۵ دلار',
+    badgeEn: '$1.50/1M',
+    badgeFa: '$1.50/1M',
+    descEn: 'Priority pool · 1M context',
+    descFa: 'مسیر اختصاصی · کانتکست ۱M',
   },
   {
     id: 'google/gemini-4-carbon',
     name: 'Gemini 4 Carbon',
     shortName: 'Carbon',
     org: 'Google',
-    badgeEn: 'Reasoning',
-    badgeFa: 'استدلال',
+    badgeEn: '$2/1M',
+    badgeFa: '$2/1M',
     descEn: 'Deep reasoning & complex synthesis',
     descFa: 'استدلال عمیق و تحلیل پیچیده',
   },
@@ -61,8 +61,8 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
     name: 'Claude Sonnet 5.5',
     shortName: 'Sonnet 5.5',
     org: 'Anthropic',
-    badgeEn: 'Coding',
-    badgeFa: 'کدنویسی',
+    badgeEn: '$3/1M',
+    badgeFa: '$3/1M',
     descEn: 'Top coding & architecture precision',
     descFa: 'بهترین دقت در کدنویسی و معماری',
   },
@@ -71,22 +71,45 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
     name: 'Gemini 4 Neon',
     shortName: 'Neon',
     org: 'Google',
-    badgeEn: 'Fast',
-    badgeFa: 'فوق‌سریع',
+    badgeEn: '$0.50/1M',
+    badgeFa: '$0.50/1M',
     descEn: 'Ultra-low-latency replies',
     descFa: 'پاسخ‌دهی با کمترین تأخیر',
   },
-  {
-    id: 'google/gemini-4-argon',
-    name: 'Gemini 4 Argon',
-    shortName: 'Argon',
-    org: 'Google',
-    badgeEn: 'Pro',
-    badgeFa: 'حرفه‌ای',
-    descEn: 'High-accuracy general & analysis',
-    descFa: 'دقت بالا برای پژوهش و تحلیل',
-  },
 ];
+
+function shortModelLabel(name: string): string {
+  return name
+    .replace(/^(Claude|Gemini|GPT|DeepSeek|Qwen|Grok|Llama|Mistral)\s+/i, '')
+    .replace(/\s*\(Free\)$/i, '')
+    .trim()
+    .slice(0, 20) || name.slice(0, 20);
+}
+
+function fmtPerMillion(micros: number): string {
+  const usd = micros / 1_000_000;
+  if (usd === 0) return '$0';
+  if (usd < 0.1) return `$${usd.toFixed(3)}`;
+  if (usd < 10) return `$${Number(usd.toFixed(2))}`;
+  return `$${Math.round(usd)}`;
+}
+
+function mapCatalogModelToOption(m: ModelListItem): ChatModelOption {
+  const free = Boolean(m.isFree || (m.inputPerMillionMicros === 0 && m.outputPerMillionMicros === 0));
+  const ctxLabel = m.contextLength >= 1_000_000 ? `${(m.contextLength / 1_000_000).toFixed(m.contextLength % 1_000_000 === 0 ? 0 : 1)}M` : `${Math.round(m.contextLength / 1000)}K`;
+  const priceTag = free ? 'Free' : `${fmtPerMillion(m.inputPerMillionMicros)}/1M`;
+  return {
+    id: m.id,
+    name: m.name,
+    shortName: shortModelLabel(m.name),
+    org: m.org,
+    badgeEn: free ? 'Free' : priceTag,
+    badgeFa: free ? 'رایگان' : priceTag,
+    descEn: m.description ? m.description : `${m.org} · ${ctxLabel} context${free ? ' · Free' : ''}`,
+    descFa: m.description ? m.description : `${m.org} · کانتکست ${ctxLabel}${free ? ' · رایگان' : ''}`,
+    free,
+  };
+}
 
 interface ChatMsg {
   id: string;
@@ -178,7 +201,9 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
 
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [selectedModel, setSelectedModel] = useState<string>(CHAT_MODELS[0]!.id);
+  const [models, setModels] = useState<ChatModelOption[]>([...FALLBACK_CHAT_MODELS]);
+  const [modelSearch, setModelSearch] = useState('');
+  const [selectedModel, setSelectedModel] = useState<string>(FALLBACK_CHAT_MODELS[0]!.id);
   const [modelMenuOpen, setModelMenuOpen] = useState<'header' | 'composer' | null>(null);
   const [promptsOpen, setPromptsOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -215,6 +240,69 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
     };
   }, []);
 
+  // Fetch live models dynamically from /api/app/models so admin model/price/free changes appear immediately
+  useEffect(() => {
+    let live = true;
+    const loadModels = async () => {
+      try {
+        const res = await fetch('/api/app/models', { cache: 'no-store' });
+        if (!res.ok || !live) return;
+        const body = (await res.json()) as { items?: ModelListItem[]; defaultModel?: string | null };
+        const items = body.items ?? [];
+        if (!live || items.length === 0) return;
+
+        const mapped = items.map(mapCatalogModelToOption);
+        // Sort Free models first, then preferred flagship models, then alphabetical.
+        const priorityOrder = [
+          'google/gemini-4-hydrogen:free',
+          'google/gemini-4-hydrogen',
+          'google/gemini-4-neon',
+          'google/gemini-4-carbon',
+          'anthropic/claude-sonnet-5.5',
+          'anthropic/claude-fable-5.2',
+          'anthropic/claude-opus-5.5',
+          'openai/gpt-6.2-sol',
+          'deepseek/v4.1-flash',
+        ];
+        const rankOf = (id: string) => {
+          const i = priorityOrder.indexOf(id);
+          return i === -1 ? 999 : i;
+        };
+        mapped.sort((a, b) => {
+          if (Boolean(a.free) !== Boolean(b.free)) return a.free ? -1 : 1;
+          const ra = rankOf(a.id);
+          const rb = rankOf(b.id);
+          if (ra !== rb) return ra - rb;
+          return a.name.localeCompare(b.name);
+        });
+
+        setModels(mapped);
+
+        const qModel = new URLSearchParams(window.location.search).get('model');
+        let storedModel: string | null = null;
+        try {
+          storedModel = window.localStorage.getItem(MODEL_STORAGE_KEY);
+        } catch {
+          // Ignore storage error
+        }
+        const preferred = qModel || storedModel;
+        if (preferred && mapped.some((m) => m.id === preferred)) {
+          setSelectedModel(preferred);
+        } else {
+          setSelectedModel((cur) =>
+            mapped.some((m) => m.id === cur) ? cur : body.defaultModel && mapped.some((m) => m.id === body.defaultModel) ? body.defaultModel : mapped[0]!.id,
+          );
+        }
+      } catch {
+        // Keep fallback models seamlessly when offline
+      }
+    };
+    void loadModels();
+    return () => {
+      live = false;
+    };
+  }, []);
+
   // Hydrate saved threads, preferred model, local hour, and display name on client mount
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -224,12 +312,12 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
     }
     try {
       const m = window.localStorage.getItem(MODEL_STORAGE_KEY);
-      if (m && CHAT_MODELS.some((x) => x.id === m)) setSelectedModel(m);
+      if (m) setSelectedModel(m);
     } catch {
       // Ignore
     }
     const qModel = new URLSearchParams(window.location.search).get('model');
-    if (qModel && CHAT_MODELS.some((x) => x.id === qModel)) {
+    if (qModel) {
       setSelectedModel(qModel);
     }
     setGreetingHour(new Date().getHours());
@@ -311,9 +399,16 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
   const activeThread = useMemo(() => threads.find((t) => t.id === activeId) ?? null, [threads, activeId]);
   const messages = useMemo(() => activeThread?.messages ?? [], [activeThread]);
   const currentModel = useMemo(
-    () => CHAT_MODELS.find((m) => m.id === selectedModel) ?? CHAT_MODELS[0]!,
-    [selectedModel],
+    () => models.find((m) => m.id === selectedModel) ?? models[0] ?? FALLBACK_CHAT_MODELS[0]!,
+    [models, selectedModel],
   );
+  const filteredModels = useMemo(() => {
+    const q = modelSearch.trim().toLowerCase();
+    if (!q) return models;
+    return models.filter(
+      (m) => m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.org.toLowerCase().includes(q),
+    );
+  }, [models, modelSearch]);
   const activeBalanceMicros = signedIn ? balanceMicros : null;
 
   useEffect(() => {
@@ -548,33 +643,63 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
 
   const renderModelList = (placement: 'down' | 'up') => (
     <div className={`vchat-model-pop${placement === 'up' ? ' up' : ''}`} role="listbox" aria-label={isFa ? 'انتخاب مدل' : 'Select model'}>
-      {CHAT_MODELS.map((m) => {
-        const active = m.id === selectedModel;
-        return (
-          <button
-            key={m.id}
-            type="button"
-            role="option"
-            aria-selected={active}
-            className={`vchat-model-opt${active ? ' on' : ''}`}
-            onClick={() => selectModel(m.id)}
-          >
-            <OrgMark org={m.org} size={28} radius={8} fontSize={12} />
-            <span style={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <strong dir="ltr" style={{ fontSize: 13.5, fontWeight: 600 }}>
-                  {m.name}
-                </strong>
-                <span className={`vchat-badge${m.free ? ' free' : ''}`}>{isFa ? m.badgeFa : m.badgeEn}</span>
+      {models.length > 6 && (
+        <div style={{ padding: '4px 4px 8px', position: 'sticky', top: 0, background: 'inherit', zIndex: 2 }}>
+          <input
+            type="search"
+            value={modelSearch}
+            onChange={(e) => setModelSearch(e.target.value)}
+            placeholder={isFa ? 'جستجوی مدل…' : 'Search models…'}
+            style={{
+              width: '100%',
+              padding: '7px 10px',
+              borderRadius: 10,
+              border: '1px solid var(--vg-line)',
+              background: 'var(--vg-bg2)',
+              color: 'var(--vg-ink)',
+              fontSize: 12.5,
+              outline: 'none',
+            }}
+          />
+        </div>
+      )}
+      <div style={{ maxHeight: 330, overflowY: 'auto', display: 'grid', gap: 2 }}>
+        {filteredModels.map((m) => {
+          const active = m.id === selectedModel;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              role="option"
+              aria-selected={active}
+              className={`vchat-model-opt${active ? ' on' : ''}`}
+              onClick={() => {
+                selectModel(m.id);
+                setModelSearch('');
+              }}
+            >
+              <OrgMark org={m.org} size={28} radius={8} fontSize={12} />
+              <span style={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <strong dir="ltr" style={{ fontSize: 13.5, fontWeight: 600 }}>
+                    {m.name}
+                  </strong>
+                  <span className={`vchat-badge${m.free ? ' free' : ''}`}>{isFa ? m.badgeFa : m.badgeEn}</span>
+                </span>
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)', marginTop: 1.5 }}>
+                  {isFa ? m.descFa : m.descEn}
+                </span>
               </span>
-              <span style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)', marginTop: 1.5 }}>
-                {isFa ? m.descFa : m.descEn}
-              </span>
-            </span>
-            {active && <Icon name="check" size={15} style={{ color: 'var(--vg-orange-text)', flexShrink: 0 }} />}
-          </button>
-        );
-      })}
+              {active && <Icon name="check" size={15} style={{ color: 'var(--vg-orange-text)', flexShrink: 0 }} />}
+            </button>
+          );
+        })}
+        {filteredModels.length === 0 && (
+          <div style={{ padding: '14px 10px', textAlign: 'center', fontSize: 12.5, color: 'var(--vg-ink3)' }}>
+            {isFa ? 'مدلی با این نام پیدا نشد.' : 'No matching models.'}
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -629,7 +754,7 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
                   className="vchat-thread-btn"
                   onClick={() => {
                     setActiveId(t.id);
-                    if (CHAT_MODELS.some((m) => m.id === t.model)) setSelectedModel(t.model);
+                    if (models.some((m) => m.id === t.model)) setSelectedModel(t.model);
                     setDrawerOpen(false);
                   }}
                 >
@@ -812,7 +937,7 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
                           <div className="vchat-msg-foot">
                             {m.model && (
                               <span className="mn" dir="ltr" style={{ fontSize: 11, color: 'var(--vg-ink3)' }}>
-                                {CHAT_MODELS.find((x) => x.id === m.model)?.name ?? m.model}
+                                {models.find((x) => x.id === m.model)?.name ?? m.model}
                                 {typeof m.costMicros === 'number' && m.costMicros > 0 ? ` · ${formatUsd(m.costMicros, { maxDecimals: 5 })}` : ''}
                               </span>
                             )}

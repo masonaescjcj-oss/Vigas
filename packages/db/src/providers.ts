@@ -361,6 +361,32 @@ export async function loadActiveUpstreamProviders(db: Db, secretOverride?: strin
   }));
 }
 
+export async function loadActiveUpstreamProviderBySlug(
+  db: Db,
+  slug: string,
+  secretOverride?: string | null,
+): Promise<ActiveDbUpstreamProvider | null> {
+  const clean = slug.trim().toLowerCase();
+  if (!clean) return null;
+  const all = await loadActiveUpstreamProviders(db, secretOverride);
+  return all.find((p) => p.slug === clean) ?? null;
+}
+
+export async function loadDecryptedUpstreamKeyById(
+  db: Db,
+  keyId: string,
+  secretOverride?: string | null,
+): Promise<{ provider: ActiveDbUpstreamProvider; key: string; label: string } | null> {
+  await ensureUpstreamTables(db);
+  const [row] = await db.select().from(upstreamKeys).where(eq(upstreamKeys.id, keyId.trim())).limit(1);
+  if (!row) return null;
+  const plain = decryptUpstreamKey(row.keyCiphertext, secretOverride);
+  if (!plain) return null;
+  const provider = await loadActiveUpstreamProviderBySlug(db, row.providerSlug, secretOverride);
+  if (!provider) return null;
+  return { provider, key: plain, label: row.label };
+}
+
 // ── Admin Models & Endpoints ────────────────────────────────────────────────
 
 export interface AdminEndpointRow {
@@ -382,6 +408,8 @@ export interface AdminModelRow {
   outputUsd: number;
   tags: string[];
   auto: boolean;
+  enabled: boolean;
+  description: string | null;
   endpoints: AdminEndpointRow[];
 }
 
@@ -413,6 +441,8 @@ export async function adminListCatalog(db: Db): Promise<AdminModelRow[]> {
     outputUsd: Number((m.outputPerMillionMicros / 1_000_000).toFixed(4)),
     tags: m.tags,
     auto: m.auto,
+    enabled: m.enabled,
+    description: m.description ?? null,
     endpoints: byModel.get(m.id) ?? [],
   }));
 }
@@ -428,6 +458,8 @@ export async function adminSaveModel(
     outputUsd: number;
     tags?: string[];
     auto?: boolean;
+    enabled?: boolean;
+    description?: string | null;
   },
 ): Promise<{ id: string }> {
   const id = String(input.id ?? '')
@@ -445,7 +477,14 @@ export async function adminSaveModel(
   if (!Number.isFinite(inputUsd) || inputUsd < 0 || !Number.isFinite(outputUsd) || outputUsd < 0) {
     throw new AdminInputError('Input and output USD prices must be >= 0.');
   }
-  const tags = (Array.isArray(input.tags) ? input.tags : []).filter((t): t is ModelTag => VALID_TAGS.has(t as ModelTag));
+  const isFree = inputUsd === 0 && outputUsd === 0;
+  const rawTags = (Array.isArray(input.tags) ? input.tags : []).filter((t): t is ModelTag => VALID_TAGS.has(t as ModelTag));
+  const tagSet = new Set<ModelTag>(rawTags);
+  if (isFree) tagSet.add('free');
+  else tagSet.delete('free');
+  const tags = [...tagSet];
+  const enabled = input.enabled !== false;
+  const description = typeof input.description === 'string' && input.description.trim() ? input.description.trim().slice(0, 400) : null;
 
   await db
     .insert(models)
@@ -458,6 +497,9 @@ export async function adminSaveModel(
       outputPerMillionMicros: usdToMicros(outputUsd),
       tags,
       auto: Boolean(input.auto),
+      enabled,
+      description,
+      updatedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: models.id,
@@ -469,9 +511,68 @@ export async function adminSaveModel(
         outputPerMillionMicros: usdToMicros(outputUsd),
         tags,
         auto: Boolean(input.auto),
+        enabled,
+        description,
+        updatedAt: new Date(),
       },
     });
   return { id };
+}
+
+export async function adminBatchImportModels(
+  db: Db,
+  input: {
+    provider: string;
+    items: Array<{
+      id: string;
+      upstreamModel: string;
+      name: string;
+      org: string;
+      contextLength?: number;
+      wholesaleInputUsd?: number;
+      wholesaleOutputUsd?: number;
+      retailInputUsd: number;
+      retailOutputUsd: number;
+      tags?: string[];
+      auto?: boolean;
+      priority?: number;
+      description?: string | null;
+    }>;
+  },
+): Promise<{ imported: number }> {
+  const provider = String(input.provider ?? '')
+    .trim()
+    .toLowerCase();
+  if (!provider) throw new AdminInputError('provider is required.');
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new AdminInputError('Select at least one model to import.');
+  }
+  let imported = 0;
+  for (const item of input.items.slice(0, 100)) {
+    const { id } = await adminSaveModel(db, {
+      id: item.id,
+      name: item.name,
+      org: item.org,
+      contextLength: item.contextLength ?? 128_000,
+      inputUsd: item.retailInputUsd,
+      outputUsd: item.retailOutputUsd,
+      tags: item.tags ?? ['agents'],
+      auto: Boolean(item.auto),
+      enabled: true,
+      description: item.description ?? null,
+    });
+    await adminSaveEndpoint(db, {
+      provider,
+      modelId: id,
+      upstreamModel: item.upstreamModel,
+      inputUsd: item.wholesaleInputUsd ?? item.retailInputUsd,
+      outputUsd: item.wholesaleOutputUsd ?? item.retailOutputUsd,
+      priority: item.priority ?? 0,
+      enabled: true,
+    });
+    imported += 1;
+  }
+  return { imported };
 }
 
 export async function adminDeleteModel(db: Db, modelId: string): Promise<void> {

@@ -49,6 +49,9 @@ export function previewModels(): ModelListItem[] {
       outputPerMillionMicros: m.outputPerMillionMicros,
       tags: m.tags,
       priceChange24h: m.priceChange24h,
+      isFree: m.inputPerMillionMicros === 0 && m.outputPerMillionMicros === 0,
+      auto: m.auto,
+      ...(m.description ? { description: m.description } : {}),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

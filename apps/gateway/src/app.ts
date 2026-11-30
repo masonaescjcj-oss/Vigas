@@ -72,6 +72,8 @@ export function createApp(opts: CreateAppOptions) {
       name: m.name,
       context_length: m.contextLength,
       tags: m.tags,
+      is_free: m.inputPerMillionMicros === 0 && m.outputPerMillionMicros === 0,
+      ...(m.description ? { description: m.description } : {}),
       pricing: {
         prompt: perToken(m.inputPerMillionMicros),
         completion: perToken(m.outputPerMillionMicros),
@@ -86,6 +88,8 @@ export function createApp(opts: CreateAppOptions) {
       name: 'Vigas Auto Router',
       context_length: Math.max(...snap.models.filter((m) => m.auto).map((m) => m.contextLength), 0),
       tags: [],
+      is_free: false,
+      description: 'Automatically routes to the best available model by quality, price, or latency.',
       pricing: { prompt: 'variable', completion: 'variable' },
     });
     return Response.json({ object: 'list', data });

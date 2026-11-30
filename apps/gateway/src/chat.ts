@@ -190,10 +190,17 @@ export async function checkPromoCreditScope(
 }
 
 /**
- * Customer billing price: bills at Vigas retail (`model`) while guaranteeing Vigas never sells
- * below a fallback endpoint's wholesale cost.
+ * Customer billing price: models explicitly marked Free ($0 / $0 retail) always bill $0 to customers,
+ * while paid models bill at Vigas retail while guarding against fallback endpoints priced above retail.
  */
 export function customerPrice(c: RouteCandidate): TokenPrice {
+  if (c.model.inputPerMillionMicros === 0 && c.model.outputPerMillionMicros === 0) {
+    return {
+      inputPerMillionMicros: 0,
+      outputPerMillionMicros: 0,
+      ...(c.model.cachedInputPerMillionMicros !== undefined ? { cachedInputPerMillionMicros: 0 } : {}),
+    };
+  }
   const input = Math.max(c.model.inputPerMillionMicros, c.endpoint.inputPerMillionMicros);
   const output = Math.max(c.model.outputPerMillionMicros, c.endpoint.outputPerMillionMicros);
   const cached =

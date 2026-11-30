@@ -1,5 +1,14 @@
 import { revalidateTag } from 'next/cache';
-import { adminDeleteEndpoint, adminDeleteModel, adminListCatalog, adminSaveEndpoint, adminSaveModel, getDb } from '@vigas/db';
+import {
+  adminBatchImportModels,
+  adminDeleteEndpoint,
+  adminDeleteModel,
+  adminListCatalog,
+  adminListUpstreamProviders,
+  adminSaveEndpoint,
+  adminSaveModel,
+  getDb,
+} from '@vigas/db';
 import { adminErrorResponse, requireAdmin } from '@/lib/admin';
 import { reloadGatewayPools } from '@/lib/admin-gateway';
 import { apiError, privateJson } from '@/lib/http';
@@ -8,8 +17,19 @@ export async function GET(req: Request) {
   const auth = await requireAdmin(req);
   if (auth instanceof Response) return auth;
   try {
-    const models = await adminListCatalog(getDb());
-    return privateJson({ models });
+    const db = getDb();
+    const [models, upstreamProviders] = await Promise.all([
+      adminListCatalog(db),
+      adminListUpstreamProviders(db).catch(() => []),
+    ]);
+    const providers = upstreamProviders.map((p) => ({
+      slug: p.slug,
+      name: p.name,
+      kind: p.kind,
+      enabled: p.enabled,
+      activeKeys: p.keys.filter((k) => k.enabled).length,
+    }));
+    return privateJson({ models, providers });
   } catch (err) {
     return adminErrorResponse(err);
   }
@@ -18,17 +38,20 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = await requireAdmin(req);
   if (auth instanceof Response) return auth;
-  let body: { kind?: 'model' | 'endpoint'; [k: string]: unknown };
+  let body: { kind?: 'model' | 'endpoint' | 'batch_import'; [k: string]: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
     return apiError(400, 'invalid_json', 'Request body must be valid JSON.');
   }
   try {
+    const db = getDb();
     const result =
       body.kind === 'endpoint'
-        ? await adminSaveEndpoint(getDb(), body as never)
-        : await adminSaveModel(getDb(), body as never);
+        ? await adminSaveEndpoint(db, body as never)
+        : body.kind === 'batch_import'
+          ? await adminBatchImportModels(db, body as never)
+          : await adminSaveModel(db, body as never);
     revalidateTag('models', { expire: 0 });
     const reload = await reloadGatewayPools();
     return privateJson({ ...result, reload });

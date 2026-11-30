@@ -1,0 +1,862 @@
+import {
+  AUTO_MODEL_ID,
+  resolveModelId,
+  type ModelInfo,
+  type ProviderEndpoint,
+} from '@vigas/core';
+import { seedEndpoints, seedModels } from '@vigas/core/seed';
+import {
+  getDb,
+  listEndpoints,
+  listModels,
+  loadActiveUpstreamProviders,
+  type ActiveDbUpstreamProvider,
+  type UpstreamProviderKind,
+} from '@vigas/db';
+
+export interface ResolvedProviderPool {
+  slug: string;
+  kind: UpstreamProviderKind;
+  baseUrl: string;
+  keyStrategy: ActiveDbUpstreamProvider['keyStrategy'];
+  allowedModels: string[] | null;
+  enabled: boolean;
+  keys: Array<{ key: string; label: string }>;
+}
+
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface DynamicCompletionResult {
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+  modelId: string;
+  upstreamModel: string;
+  providerSlug: string;
+}
+
+export interface DiscoveredUpstreamModel {
+  upstreamId: string;
+  suggestedModelId: string;
+  name: string;
+  org: string;
+  contextLength: number;
+  wholesaleInputUsd: number;
+  wholesaleOutputUsd: number;
+  isFree: boolean;
+  description?: string;
+}
+
+export interface ProviderProbeResult {
+  ok: boolean;
+  status: number;
+  latencyMs: number;
+  modelsCount: number;
+  sampleModels: string[];
+  error?: string;
+}
+
+const ENV_PROVIDER_DEFAULTS: ReadonlyArray<{
+  slug: string;
+  kind: UpstreamProviderKind;
+  baseUrl: string;
+  envKeys: string[];
+  baseUrlEnv?: string;
+}> = [
+  {
+    slug: 'google',
+    kind: 'gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    envKeys: ['GOOGLE_API_KEYS', 'GEMINI_API_KEYS', 'GOOGLE_API_KEY'],
+    baseUrlEnv: 'GOOGLE_BASE_URL',
+  },
+  {
+    slug: 'sevenapi',
+    kind: 'anthropic',
+    baseUrl: 'https://7api.st/v1',
+    envKeys: ['SEVENAPI_API_KEYS', 'SEVENAPI_API_KEY'],
+    baseUrlEnv: 'SEVENAPI_BASE_URL',
+  },
+  {
+    slug: 'you',
+    kind: 'youcom',
+    baseUrl: 'https://api.you.com',
+    envKeys: ['YOU_API_KEYS', 'YOU_API_KEY'],
+    baseUrlEnv: 'YOU_BASE_URL',
+  },
+  {
+    slug: 'openai',
+    kind: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    envKeys: ['OPENAI_API_KEYS', 'OPENAI_API_KEY'],
+    baseUrlEnv: 'OPENAI_BASE_URL',
+  },
+  {
+    slug: 'anthropic',
+    kind: 'anthropic',
+    baseUrl: 'https://api.anthropic.com/v1',
+    envKeys: ['ANTHROPIC_API_KEYS', 'ANTHROPIC_API_KEY'],
+    baseUrlEnv: 'ANTHROPIC_BASE_URL',
+  },
+  {
+    slug: 'openrouter',
+    kind: 'openai',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    envKeys: ['OPENROUTER_API_KEYS', 'OPENROUTER_API_KEY'],
+    baseUrlEnv: 'OPENROUTER_BASE_URL',
+  },
+  {
+    slug: 'deepseek',
+    kind: 'openai',
+    baseUrl: 'https://api.deepseek.com/v1',
+    envKeys: ['DEEPSEEK_API_KEYS', 'DEEPSEEK_API_KEY'],
+    baseUrlEnv: 'DEEPSEEK_BASE_URL',
+  },
+  {
+    slug: 'groq',
+    kind: 'openai',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    envKeys: ['GROQ_API_KEYS', 'GROQ_API_KEY'],
+    baseUrlEnv: 'GROQ_BASE_URL',
+  },
+  {
+    slug: 'together',
+    kind: 'openai',
+    baseUrl: 'https://api.together.xyz/v1',
+    envKeys: ['TOGETHER_API_KEYS', 'TOGETHER_API_KEY'],
+    baseUrlEnv: 'TOGETHER_BASE_URL',
+  },
+  {
+    slug: 'xai',
+    kind: 'openai',
+    baseUrl: 'https://api.x.ai/v1',
+    envKeys: ['XAI_API_KEYS', 'XAI_API_KEY'],
+    baseUrlEnv: 'XAI_BASE_URL',
+  },
+];
+
+// Per-provider sticky/round-robin cursor & key cooldowns in warm serverless memory.
+const providerCursor = new Map<string, number>();
+const keyCooldownUntil = new Map<string, number>();
+
+function splitKeys(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[\n,;/\s]+/)
+    .map((k) => k.trim())
+    .filter((k) => k.length >= 8);
+}
+
+function mergeKeySpecs(
+  primary: Array<{ key: string; label: string }>,
+  secondary: Array<{ key: string; label: string }>,
+): Array<{ key: string; label: string }> {
+  const seen = new Set<string>();
+  const out: Array<{ key: string; label: string }> = [];
+  for (const item of [...primary, ...secondary]) {
+    const clean = item.key.trim();
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    out.push({ key: clean, label: item.label });
+  }
+  return out;
+}
+
+function isAllowedByProvider(pool: ResolvedProviderPool, modelId: string): boolean {
+  if (!pool.allowedModels || pool.allowedModels.length === 0) return true;
+  const target = modelId.trim().toLowerCase();
+  return pool.allowedModels.some((rule) => {
+    const r = rule.trim().toLowerCase();
+    if (r === '*' || r === 'all') return true;
+    if (r.endsWith('*')) return target.startsWith(r.slice(0, -1));
+    if (r.endsWith('/')) return target.startsWith(r);
+    return target === r;
+  });
+}
+
+function cleanBase(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+function anthropicEndpoint(baseUrl: string, suffix: '/messages' | '/models'): string {
+  const clean = cleanBase(baseUrl);
+  if (clean.endsWith('/v1')) return `${clean}${suffix}`;
+  return `${clean}/v1${suffix}`;
+}
+
+/**
+ * Loads the live routing catalog (models, endpoints, and merged DB + env upstream provider pools).
+ * Any provider, key, model, or price edited in `/admin` takes effect immediately with zero redeploy.
+ */
+export async function loadDynamicRoutingState(): Promise<{
+  models: ModelInfo[];
+  endpoints: ProviderEndpoint[];
+  pools: Map<string, ResolvedProviderPool>;
+}> {
+  const pools = new Map<string, ResolvedProviderPool>();
+
+  // 1. Seed env-configured fallback pools first.
+  for (const spec of ENV_PROVIDER_DEFAULTS) {
+    const keys: Array<{ key: string; label: string }> = [];
+    for (const envName of spec.envKeys) {
+      for (const k of splitKeys(process.env[envName])) {
+        keys.push({ key: k, label: `${spec.slug}-env-${keys.length + 1}` });
+      }
+    }
+    const baseUrl = cleanBase((spec.baseUrlEnv ? process.env[spec.baseUrlEnv] : undefined) || spec.baseUrl);
+    if (keys.length > 0) {
+      pools.set(spec.slug, {
+        slug: spec.slug,
+        kind: spec.kind,
+        baseUrl,
+        keyStrategy: spec.slug === 'you' ? 'round_robin' : 'sticky',
+        allowedModels: null,
+        enabled: true,
+        keys: mergeKeySpecs(keys, []),
+      });
+    }
+  }
+
+  let catalogModels: ModelInfo[] = [];
+  let catalogEndpoints: ProviderEndpoint[] = [];
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const db = getDb();
+      const [dbModels, dbEndpoints, dbProviders] = await Promise.all([
+        listModels(db).catch(() => []),
+        listEndpoints(db).catch(() => []),
+        loadActiveUpstreamProviders(db).catch(() => []),
+      ]);
+      catalogModels = dbModels;
+      catalogEndpoints = dbEndpoints;
+
+      for (const row of dbProviders) {
+        const envPool = pools.get(row.slug);
+        if (!row.enabled) {
+          pools.set(row.slug, {
+            slug: row.slug,
+            kind: row.kind,
+            baseUrl: cleanBase(row.baseUrl),
+            keyStrategy: row.keyStrategy,
+            allowedModels: row.allowedModels,
+            enabled: false,
+            keys: [],
+          });
+          continue;
+        }
+        const merged = mergeKeySpecs(
+          row.keys.map((k) => ({ key: k.key, label: k.label })),
+          envPool?.keys ?? [],
+        );
+        pools.set(row.slug, {
+          slug: row.slug,
+          kind: row.kind,
+          baseUrl: cleanBase(row.baseUrl),
+          keyStrategy: row.keyStrategy,
+          allowedModels: row.allowedModels,
+          enabled: true,
+          keys: merged,
+        });
+      }
+    } catch {
+      // Fallback safely to seed + env below.
+    }
+  }
+
+  if (catalogModels.length === 0) catalogModels = [...seedModels];
+  if (catalogEndpoints.length === 0) catalogEndpoints = [...seedEndpoints];
+
+  return { models: catalogModels, endpoints: catalogEndpoints, pools };
+}
+
+/** Resolves a requested model ID (including `vigas/auto` or upstream aliases) to its live ModelInfo + ordered endpoints. */
+export function resolveDynamicModelRoute(
+  requestedId: string,
+  state: { models: ModelInfo[]; endpoints: ProviderEndpoint[]; pools: Map<string, ResolvedProviderPool> },
+): { model: ModelInfo; candidates: Array<{ endpoint: ProviderEndpoint; pool: ResolvedProviderPool }> } | null {
+  const trimmed = requestedId.trim();
+  const isRoutableEndpoint = (e: ProviderEndpoint) => {
+    if (!e.enabled) return false;
+    const pool = state.pools.get(e.provider);
+    if (!pool || !pool.enabled || pool.keys.length === 0) return false;
+    return isAllowedByProvider(pool, e.modelId);
+  };
+
+  let targetModel: ModelInfo | undefined;
+  if (trimmed === AUTO_MODEL_ID) {
+    const autoModels = state.models.filter((m) => m.auto);
+    targetModel =
+      autoModels.find((m) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e))) ??
+      state.models.find((m) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e))) ??
+      autoModels[0] ??
+      state.models[0];
+  } else {
+    const resolvedId = resolveModelId(trimmed, state.models, state.endpoints) ?? trimmed.toLowerCase();
+    targetModel =
+      state.models.find((m) => m.id.toLowerCase() === resolvedId.toLowerCase()) ??
+      state.models.find((m) => m.id === 'google/gemini-4-hydrogen:free');
+  }
+
+  if (!targetModel) return null;
+
+  const matchingEndpoints = state.endpoints
+    .filter((e) => e.modelId === targetModel!.id && isRoutableEndpoint(e))
+    .sort((a, b) => a.priority - b.priority);
+
+  const candidates = matchingEndpoints
+    .map((endpoint) => ({ endpoint, pool: state.pools.get(endpoint.provider)! }))
+    .filter((c) => Boolean(c.pool));
+
+  return { model: targetModel, candidates };
+}
+
+async function callSingleUpstream(
+  pool: ResolvedProviderPool,
+  apiKey: string,
+  upstreamModel: string,
+  systemPrompt: string,
+  turns: ChatTurn[],
+  maxTokens: number,
+): Promise<{
+  ok: true;
+  text: string;
+  inputTokens: number;
+  outputTokens: number;
+} | {
+  ok: false;
+  status: number;
+  message: string;
+  rawBody: string;
+}> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45_000);
+  try {
+    if (pool.kind === 'gemini') {
+      const url = `${pool.baseUrl}/models/${encodeURIComponent(upstreamModel)}:generateContent`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
+          generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 },
+        }),
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        const rawBody = await res.text().catch(() => '');
+        return { ok: false, status: res.status, message: extractErrMsg(rawBody, res.status), rawBody };
+      }
+      const data = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+        usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+      };
+      const text = (data.candidates?.[0]?.content?.parts ?? [])
+        .filter((p) => typeof p.text === 'string' && !p.thought)
+        .map((p) => p.text ?? '')
+        .join('')
+        .trim();
+      if (!text) return { ok: false, status: 502, message: 'Model returned an empty response.', rawBody: '' };
+      return {
+        ok: true,
+        text,
+        inputTokens: Number(data.usageMetadata?.promptTokenCount ?? 0),
+        outputTokens: Number(data.usageMetadata?.candidatesTokenCount ?? 0),
+      };
+    }
+
+    if (pool.kind === 'anthropic') {
+      const url = anthropicEndpoint(pool.baseUrl, '/messages');
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: upstreamModel,
+          max_tokens: maxTokens,
+          system: systemPrompt,
+          messages: turns.map((t) => ({ role: t.role, content: t.content })),
+        }),
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        const rawBody = await res.text().catch(() => '');
+        return { ok: false, status: res.status, message: extractErrMsg(rawBody, res.status), rawBody };
+      }
+      const data = (await res.json()) as {
+        content?: Array<{ type?: string; text?: string }>;
+        usage?: { input_tokens?: number; output_tokens?: number };
+      };
+      const text = (data.content ?? [])
+        .filter((c) => c.type === 'text' && typeof c.text === 'string')
+        .map((c) => c.text ?? '')
+        .join('')
+        .trim();
+      if (!text) return { ok: false, status: 502, message: 'Model returned an empty response.', rawBody: '' };
+      return {
+        ok: true,
+        text,
+        inputTokens: Number(data.usage?.input_tokens ?? 0),
+        outputTokens: Number(data.usage?.output_tokens ?? 0),
+      };
+    }
+
+    if (pool.kind === 'youcom') {
+      const promptInput = turns
+        .map((t) => `${t.role === 'assistant' ? 'Assistant' : 'User'}: ${t.content}`)
+        .join('\n\n');
+      const url = `${pool.baseUrl}/v1/agents/runs`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          agent: upstreamModel,
+          input: `${systemPrompt}\n\n${promptInput}`,
+          stream: false,
+        }),
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        const rawBody = await res.text().catch(() => '');
+        return { ok: false, status: res.status, message: extractErrMsg(rawBody, res.status), rawBody };
+      }
+      const data = (await res.json()) as {
+        output?: Array<{ text?: string; content?: string }>;
+        answer?: string;
+      };
+      const text = (
+        data.output?.map((o) => o.text ?? o.content ?? '').join('\n') ||
+        data.answer ||
+        ''
+      ).trim();
+      if (!text) return { ok: false, status: 502, message: 'You.com agent returned an empty response.', rawBody: '' };
+      return {
+        ok: true,
+        text,
+        inputTokens: Math.ceil(promptInput.length / 4),
+        outputTokens: Math.ceil(text.length / 4),
+      };
+    }
+
+    // Default: OpenAI-compatible (`/chat/completions`) — works for OpenAI, OpenRouter, DeepSeek, Groq, Together, xAI, Fireworks, Custom relays.
+    const url = `${pool.baseUrl}/chat/completions`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: upstreamModel,
+        max_tokens: maxTokens,
+        temperature: 0.7,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          ...turns.map((t) => ({ role: t.role, content: t.content })),
+        ],
+      }),
+      signal: ctrl.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const rawBody = await res.text().catch(() => '');
+      return { ok: false, status: res.status, message: extractErrMsg(rawBody, res.status), rawBody };
+    }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
+    };
+    const rawContent = data.choices?.[0]?.message?.content;
+    const text = (
+      typeof rawContent === 'string'
+        ? rawContent
+        : Array.isArray(rawContent)
+          ? rawContent.map((p) => p.text ?? '').join('')
+          : ''
+    ).trim();
+    if (!text) return { ok: false, status: 502, message: 'Model returned an empty response.', rawBody: '' };
+    return {
+      ok: true,
+      text,
+      inputTokens: Number(data.usage?.prompt_tokens ?? 0),
+      outputTokens: Number(data.usage?.completion_tokens ?? 0),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 504,
+      message: err instanceof Error ? err.message : 'Upstream request timed out.',
+      rawBody: '',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function extractErrMsg(rawBody: string, status: number): string {
+  try {
+    const parsed = JSON.parse(rawBody) as { error?: { message?: string } | string; message?: string };
+    if (typeof parsed.error === 'string' && parsed.error) return parsed.error.slice(0, 200);
+    if (parsed.error && typeof parsed.error === 'object' && parsed.error.message) return parsed.error.message.slice(0, 200);
+    if (parsed.message) return parsed.message.slice(0, 200);
+  } catch {
+    // Plain text error body.
+  }
+  return rawBody ? rawBody.slice(0, 180) : `Upstream provider returned HTTP ${status}.`;
+}
+
+/**
+ * Executes a completion across all eligible endpoints & key pools for a model,
+ * with automatic key rotation, cooldown on 429/401/403, and priority failover across providers.
+ */
+export async function executeDynamicCompletion(opts: {
+  model: ModelInfo;
+  candidates: Array<{ endpoint: ProviderEndpoint; pool: ResolvedProviderPool }>;
+  systemPrompt: string;
+  turns: ChatTurn[];
+  maxTokens?: number;
+}): Promise<DynamicCompletionResult> {
+  const maxTokens = opts.maxTokens ?? 2048;
+  let lastError = `No active provider key is configured for "${opts.model.id}".`;
+
+  for (const { endpoint, pool } of opts.candidates) {
+    const keys = pool.keys;
+    if (keys.length === 0) continue;
+
+    // For Google Gemini Hydrogen, keep graceful model fallbacks in case of temporary 503 overload.
+    const upstreamCandidates =
+      pool.kind === 'gemini' && endpoint.upstreamModel === 'gemini-4-hydrogen'
+        ? ['gemini-4-hydrogen', 'gemini-3.5-flash', 'gemini-2.5-flash']
+        : [endpoint.upstreamModel];
+
+    for (const upstreamModel of upstreamCandidates) {
+      const now = Date.now();
+      const start = providerCursor.get(pool.slug) ?? 0;
+      const order: number[] = [];
+      for (let offset = 0; offset < keys.length; offset += 1) {
+        const idx = (start + offset) % keys.length;
+        const until = keyCooldownUntil.get(keys[idx]!.key) ?? 0;
+        if (until <= now) order.push(idx);
+      }
+      if (order.length === 0) {
+        for (let offset = 0; offset < keys.length; offset += 1) order.push((start + offset) % keys.length);
+      }
+
+      for (const idx of order) {
+        const spec = keys[idx]!;
+        const out = await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens);
+        if (out.ok) {
+          providerCursor.set(
+            pool.slug,
+            pool.keyStrategy === 'round_robin' ? (idx + 1) % keys.length : idx,
+          );
+          return {
+            text: out.text,
+            inputTokens: out.inputTokens,
+            outputTokens: out.outputTokens,
+            modelId: opts.model.id,
+            upstreamModel,
+            providerSlug: pool.slug,
+          };
+        }
+
+        lastError = `HTTP ${out.status}: ${out.message}`;
+        if (out.status === 429) {
+          const daily = /PerDay|GenerateRequestsPerDay/i.test(out.rawBody);
+          keyCooldownUntil.set(spec.key, Date.now() + (daily ? 4 * 60 * 60_000 : 60_000));
+          providerCursor.set(pool.slug, (idx + 1) % keys.length);
+          continue;
+        }
+        if (out.status === 401 || out.status === 403) {
+          keyCooldownUntil.set(spec.key, Date.now() + 15 * 60_000);
+          providerCursor.set(pool.slug, (idx + 1) % keys.length);
+          continue;
+        }
+        // For 500/503/404 move to next upstream model or fallback provider quickly.
+        break;
+      }
+    }
+  }
+
+  throw new Error(lastError);
+}
+
+// ── Admin Live Provider Probe & Model Discovery ─────────────────────────────
+
+function inferOrgFromId(rawId: string, fallbackOrg: string): string {
+  const lower = rawId.toLowerCase();
+  if (lower.includes('claude')) return 'Anthropic';
+  if (lower.includes('gpt') || lower.startsWith('o1') || lower.startsWith('o3') || lower.startsWith('o4')) return 'OpenAI';
+  if (lower.includes('gemini') || lower.includes('gemma')) return 'Google';
+  if (lower.includes('deepseek')) return 'DeepSeek';
+  if (lower.includes('qwen')) return 'Alibaba';
+  if (lower.includes('llama') || lower.includes('muse')) return 'Meta';
+  if (lower.includes('grok')) return 'xAI';
+  if (lower.includes('mistral') || lower.includes('mixtral')) return 'Mistral';
+  if (lower.includes('kimi') || lower.includes('moonshot')) return 'Moonshot';
+  if (lower.includes('glm')) return 'Z.ai';
+  if (lower.includes('minimax')) return 'MiniMax';
+  if (lower.includes('nemotron')) return 'NVIDIA';
+  if (lower.includes('mimo')) return 'Xiaomi';
+  if (rawId.includes('/')) {
+    const prefix = rawId.split('/')[0]!;
+    return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+  }
+  return fallbackOrg;
+}
+
+function prettifyModelName(rawId: string): string {
+  const tail = rawId.includes('/') ? rawId.split('/').slice(1).join('/') : rawId;
+  return tail
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => {
+      if (/^(gpt|glm|ai|vl|pro|max|mini|xl)$/i.test(part)) return part.toUpperCase();
+      return part.charAt(0).toUpperCase() + part.slice(1);
+    })
+    .join(' ');
+}
+
+function normalizeSuggestedId(upstreamId: string, providerSlug: string): string {
+  const cleaned = upstreamId.trim().replace(/^models\//, '').toLowerCase();
+  if (/^[a-z0-9._-]+\/[a-z0-9._:-]+$/.test(cleaned)) return cleaned;
+  const org = inferOrgFromId(cleaned, providerSlug).toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const safeTail = cleaned.replace(/[^a-z0-9._:-]/g, '-');
+  return `${org || providerSlug}/${safeTail}`;
+}
+
+function parsePerMillionPrice(perTokenRaw: unknown): number {
+  const n = Number(perTokenRaw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  // OpenRouter reports USD per single token (e.g. "0.000003"); multiply by 1M.
+  const perM = n < 0.01 ? n * 1_000_000 : n;
+  return Number(perM.toFixed(4));
+}
+
+export async function discoverUpstreamModels(opts: {
+  slug: string;
+  kind: UpstreamProviderKind;
+  baseUrl: string;
+  apiKey: string;
+}): Promise<{ ok: boolean; status: number; latencyMs: number; models: DiscoveredUpstreamModel[]; error?: string }> {
+  const baseUrl = cleanBase(opts.baseUrl);
+  const started = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
+
+  try {
+    if (opts.kind === 'youcom') {
+      // You.com Agents API exposes fixed named agents; probe auth with a tiny dry call.
+      const res = await fetch(`${baseUrl}/v1/agents/runs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${opts.apiKey}` },
+        body: JSON.stringify({ agent: 'express', input: 'ping', stream: false }),
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      const latencyMs = Date.now() - started;
+      if (!res.ok) {
+        const raw = await res.text().catch(() => '');
+        return { ok: false, status: res.status, latencyMs, models: [], error: extractErrMsg(raw, res.status) };
+      }
+      return {
+        ok: true,
+        status: res.status,
+        latencyMs,
+        models: [
+          {
+            upstreamId: 'express',
+            suggestedModelId: 'you/express',
+            name: 'You.com Express',
+            org: 'You.com',
+            contextLength: 128_000,
+            wholesaleInputUsd: 0.2,
+            wholesaleOutputUsd: 0.8,
+            isFree: false,
+            description: 'Fast search-grounded agent.',
+          },
+          {
+            upstreamId: 'advanced',
+            suggestedModelId: 'you/advanced',
+            name: 'You.com Advanced',
+            org: 'You.com',
+            contextLength: 128_000,
+            wholesaleInputUsd: 0.8,
+            wholesaleOutputUsd: 3.2,
+            isFree: false,
+            description: 'Multi-step web reasoning agent.',
+          },
+          {
+            upstreamId: 'research',
+            suggestedModelId: 'you/research',
+            name: 'You.com Research',
+            org: 'You.com',
+            contextLength: 128_000,
+            wholesaleInputUsd: 1.5,
+            wholesaleOutputUsd: 6.0,
+            isFree: false,
+            description: 'Deep citation-backed research agent.',
+          },
+        ],
+      };
+    }
+
+    if (opts.kind === 'gemini') {
+      const res = await fetch(`${baseUrl}/models?pageSize=100`, {
+        headers: { 'x-goog-api-key': opts.apiKey },
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      const latencyMs = Date.now() - started;
+      if (!res.ok) {
+        const raw = await res.text().catch(() => '');
+        return { ok: false, status: res.status, latencyMs, models: [], error: extractErrMsg(raw, res.status) };
+      }
+      const data = (await res.json()) as {
+        models?: Array<{
+          name?: string;
+          displayName?: string;
+          description?: string;
+          inputTokenLimit?: number;
+          supportedGenerationMethods?: string[];
+        }>;
+      };
+      const models: DiscoveredUpstreamModel[] = (data.models ?? [])
+        .filter((m) => m.name && (!m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent')))
+        .map((m) => {
+          const upstreamId = m.name!.replace(/^models\//, '');
+          return {
+            upstreamId,
+            suggestedModelId: normalizeSuggestedId(upstreamId, 'google'),
+            name: m.displayName?.trim() || prettifyModelName(upstreamId),
+            org: 'Google',
+            contextLength: Number(m.inputTokenLimit ?? 1_000_000),
+            wholesaleInputUsd: 0,
+            wholesaleOutputUsd: 0,
+            isFree: true,
+            description: m.description?.slice(0, 200),
+          };
+        });
+      return { ok: true, status: res.status, latencyMs, models };
+    }
+
+    if (opts.kind === 'anthropic') {
+      const url = anthropicEndpoint(baseUrl, '/models');
+      const res = await fetch(url, {
+        headers: {
+          'x-api-key': opts.apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      const latencyMs = Date.now() - started;
+      if (!res.ok) {
+        const raw = await res.text().catch(() => '');
+        return { ok: false, status: res.status, latencyMs, models: [], error: extractErrMsg(raw, res.status) };
+      }
+      const data = (await res.json()) as {
+        data?: Array<{ id?: string; display_name?: string }>;
+      };
+      const models: DiscoveredUpstreamModel[] = (data.data ?? [])
+        .filter((m) => Boolean(m.id))
+        .map((m) => {
+          const upstreamId = m.id!;
+          return {
+            upstreamId,
+            suggestedModelId: normalizeSuggestedId(upstreamId, opts.slug),
+            name: m.display_name?.trim() || prettifyModelName(upstreamId),
+            org: inferOrgFromId(upstreamId, 'Anthropic'),
+            contextLength: 200_000,
+            wholesaleInputUsd: 0.5,
+            wholesaleOutputUsd: 1.5,
+            isFree: false,
+          };
+        });
+      return { ok: true, status: res.status, latencyMs, models };
+    }
+
+    // OpenAI-compatible (`/models`)
+    const res = await fetch(`${baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${opts.apiKey}` },
+      signal: ctrl.signal,
+      cache: 'no-store',
+    });
+    const latencyMs = Date.now() - started;
+    if (!res.ok) {
+      const raw = await res.text().catch(() => '');
+      return { ok: false, status: res.status, latencyMs, models: [], error: extractErrMsg(raw, res.status) };
+    }
+    const data = (await res.json()) as {
+      data?: Array<{
+        id?: string;
+        name?: string;
+        owned_by?: string;
+        context_length?: number;
+        description?: string;
+        pricing?: { prompt?: string | number; completion?: string | number };
+      }>;
+    };
+    const models: DiscoveredUpstreamModel[] = (data.data ?? [])
+      .filter((m) => Boolean(m.id))
+      .map((m) => {
+        const upstreamId = m.id!;
+        const inUsd = parsePerMillionPrice(m.pricing?.prompt);
+        const outUsd = parsePerMillionPrice(m.pricing?.completion);
+        const isFree = (inUsd === 0 && outUsd === 0 && Boolean(m.pricing)) || upstreamId.endsWith(':free');
+        const fallbackOrg = m.owned_by && m.owned_by !== 'system' ? m.owned_by : opts.slug;
+        return {
+          upstreamId,
+          suggestedModelId: normalizeSuggestedId(upstreamId, opts.slug),
+          name: m.name?.trim() || prettifyModelName(upstreamId),
+          org: inferOrgFromId(upstreamId, fallbackOrg.charAt(0).toUpperCase() + fallbackOrg.slice(1)),
+          contextLength: Number(m.context_length ?? 128_000),
+          wholesaleInputUsd: inUsd,
+          wholesaleOutputUsd: outUsd,
+          isFree,
+          description: m.description?.slice(0, 200),
+        };
+      });
+    return { ok: true, status: res.status, latencyMs, models };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 504,
+      latencyMs: Date.now() - started,
+      models: [],
+      error: err instanceof Error ? err.message : 'Connection timed out.',
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function probeUpstreamProvider(opts: {
+  slug: string;
+  kind: UpstreamProviderKind;
+  baseUrl: string;
+  apiKey: string;
+}): Promise<ProviderProbeResult> {
+  const discovered = await discoverUpstreamModels(opts);
+  return {
+    ok: discovered.ok,
+    status: discovered.status,
+    latencyMs: discovered.latencyMs,
+    modelsCount: discovered.models.length,
+    sampleModels: discovered.models.slice(0, 6).map((m) => m.upstreamId),
+    ...(discovered.error ? { error: discovered.error } : {}),
+  };
+}

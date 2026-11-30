@@ -95,6 +95,11 @@ export interface ModelListItem {
   outputPerMillionMicros: number;
   tags: ModelTag[];
   priceChange24h: number;
+  /** True when both input and output retail prices are $0. */
+  isFree?: boolean;
+  /** True when eligible for vigas/auto smart routing. */
+  auto?: boolean;
+  description?: string;
 }
 
 export interface LeaderboardEntry {

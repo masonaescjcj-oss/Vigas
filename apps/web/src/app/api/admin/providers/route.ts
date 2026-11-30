@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { adminDeleteUpstreamProvider, adminListUpstreamProviders, adminSaveUpstreamProvider, getDb } from '@vigas/db';
 import { adminErrorResponse, requireAdmin } from '@/lib/admin';
 import { fetchGatewayPools, reloadGatewayPools } from '@/lib/admin-gateway';
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
   }
   try {
     const saved = await adminSaveUpstreamProvider(getDb(), body as never);
+    revalidateTag('models', { expire: 0 });
     const reload = await reloadGatewayPools();
     return privateJson({ ...saved, reload });
   } catch (err) {
@@ -39,6 +41,7 @@ export async function DELETE(req: Request) {
   if (!slug) return apiError(400, 'invalid_input', 'Query parameter "slug" is required.');
   try {
     await adminDeleteUpstreamProvider(getDb(), slug);
+    revalidateTag('models', { expire: 0 });
     const reload = await reloadGatewayPools();
     return privateJson({ deleted: slug, reload });
   } catch (err) {

@@ -58,6 +58,9 @@ export async function getModels(): Promise<ModelListItem[]> {
       outputPerMillionMicros: m.outputPerMillionMicros,
       tags: m.tags,
       priceChange24h: m.priceChange24h,
+      isFree: m.inputPerMillionMicros === 0 && m.outputPerMillionMicros === 0,
+      auto: m.auto,
+      ...(m.description ? { description: m.description } : {}),
     }));
   } catch {
     return previewModels();
