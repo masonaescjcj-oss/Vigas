@@ -396,8 +396,12 @@ export function RetroAuth({
         />
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 10 }}>
           <LogoMark size={32} />
-          <span className="dsp" dir="ltr" style={{ fontSize: 26, lineHeight: 1 }}>
-            vigas
+          <span
+            className={isFa ? 'fa-ui' : 'dsp'}
+            dir={isFa ? 'rtl' : 'ltr'}
+            style={{ fontSize: isFa ? 23 : 26, fontWeight: isFa ? 800 : undefined, lineHeight: 1 }}
+          >
+            {isFa ? 'ویگاس' : 'vigas'}
           </span>
         </div>
         <div style={{ position: 'relative' }}>

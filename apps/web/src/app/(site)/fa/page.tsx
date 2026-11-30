@@ -17,10 +17,10 @@ import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
 import { localizeTool } from '@/lib/tools-fa';
 
 export const metadata = pageMetadata({
-  title: 'ویگاس — سریع‌ترین API هوش مصنوعی، لیدربورد و اخبار AI',
+  title: 'ویگاس — سریع‌ترین API هوش مصنوعی، چت رایگان، لیدربورد و اخبار',
   absoluteTitle: true,
   description:
-    'دسترسی یکپارچه به تمام مدل‌های برتر هوش مصنوعی با کمترین تعرفه مستقیم توکن، پایین‌ترین تأخیر لبه، رده‌بندی زنده مدل‌ها، اخبار تخصصی AI به فارسی و فهرست ابزارها.',
+    'ویگاس؛ دسترسی یکپارچه به تمام مدل‌های برتر هوش مصنوعی با کمترین تعرفه مستقیم توکن، چت هوشمند رایگان، رده‌بندی زنده مدل‌ها، اخبار فارسی هوش مصنوعی و دایرکتوری ابزارها.',
   path: '/fa',
   locale: 'fa_IR',
   alternatesLanguages: { en: '/', fa: '/fa', 'x-default': '/' },
@@ -106,15 +106,15 @@ export default async function PersianHomePage() {
             <div style={{ flex: '1.05 1 460px', minWidth: 0 }}>
               <div className="lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
                 <span className="led" />
-                {toFaDigits(models.length)} مدل · {toFaDigits(providers)} آزمایشگاه · ۰٪ کارمزد
+                ویگاس · {toFaDigits(models.length)} مدل · {toFaDigits(providers)} آزمایشگاه · ۰٪ کارمزد
               </div>
-              <h1 style={{ fontSize: 'clamp(44px,11.5vw,68px)', lineHeight: 1.08, fontWeight: 800, margin: '16px 0 18px' }}>
-                سریع‌ترین API.
+              <h1 style={{ fontSize: 'clamp(42px,11vw,66px)', lineHeight: 1.1, fontWeight: 800, margin: '16px 0 18px' }}>
+                ویگاس؛ سریع‌ترین API.
                 <br />
                 <em className="hi" style={{ color: 'var(--vg-sand)' }}>ارزان‌ترین</em> نرخ توکن.
               </h1>
-              <p style={{ fontSize: 'clamp(15px,1.4vw,17.5px)', color: 'var(--vg-ink2)', maxWidth: 490, margin: '0 0 24px', lineHeight: 1.8 }}>
-                همه مدل‌های پیشتاز با یک کلید سازگار با OpenAI، با قیمت خود آزمایشگاه.
+              <p style={{ fontSize: 'clamp(15px,1.4vw,17.5px)', color: 'var(--vg-ink2)', maxWidth: 500, margin: '0 0 24px', lineHeight: 1.8 }}>
+                در ویگاس با یک کلید سازگار با OpenAI یا چت رایگان، به همه مدل‌های پیشتاز هوش مصنوعی با قیمت خود آزمایشگاه دسترسی دارید.
               </p>
               <div className="home-cta-row">
                 <Link href="/chat" className="btn key" style={{ minHeight: 54, padding: '0 22px', fontSize: 15.5 }}>

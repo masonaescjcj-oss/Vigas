@@ -56,12 +56,12 @@ const FA_COLS: Array<{ title: string; links: Array<[string, string]> }> = [
   {
     title: 'مدل‌ها و گیت‌وی API',
     links: [
-      ['چت هوش مصنوعی', '/chat'],
+      ['چت هوش مصنوعی ویگاس', '/chat'],
       ['همه مدل‌ها و تعرفه‌ها', '/models'],
       ['مستندات سریع API', '/models#quickstart'],
-      ['مدل‌های رایگان AI', '/models?tag=free'],
-      ['اپ‌های سازگار با Vigas API', '/tools/collection/vigas-api'],
-      ['ابزارهای تازه AI', '/tools/collection/new'],
+      ['مدل‌های رایگان هوش مصنوعی', '/models?tag=free'],
+      ['اپ‌های سازگار با API ویگاس', '/tools/collection/vigas-api'],
+      ['ابزارهای تازه هوش مصنوعی', '/tools/collection/new'],
       ['ساخت حساب و کلید API', '/signup'],
     ],
   },
@@ -70,7 +70,7 @@ const FA_COLS: Array<{ title: string; links: Array<[string, string]> }> = [
     links: [
       ['بهترین ایجنت‌های کل', '/leaderboard'],
       ['برترین مدل‌های کدنویسی', '/leaderboard/coding'],
-      ['برترین مدل‌های WebDev', '/leaderboard/webdev'],
+      ['برترین مدل‌های وب', '/leaderboard/webdev'],
       ['بهترین مدل‌های متن', '/leaderboard/text'],
       ['بهترین مدل‌های بینایی', '/leaderboard/vision'],
       ['بهترین ویرایش تصویر', '/leaderboard/image-edit'],
@@ -79,7 +79,7 @@ const FA_COLS: Array<{ title: string; links: Array<[string, string]> }> = [
     ],
   },
   {
-    title: 'تحریریه اخبار AI',
+    title: 'تحریریه اخبار هوش مصنوعی',
     links: [
       ['مدل‌ها', '/news/fa/category/models'],
       ['ایجنت‌ها', '/news/fa/category/agents'],
@@ -88,7 +88,7 @@ const FA_COLS: Array<{ title: string; links: Array<[string, string]> }> = [
       ['سخت‌افزار و تراشه', '/news/fa/category/hardware'],
       ['سرمایه‌گذاری', '/news/fa/category/funding'],
       ['ابزارهای جدید', '/news/fa/category/tools'],
-      ['تمام اخبار فارسی', '/news/fa'],
+      ['تمام اخبار فارسی ویگاس', '/news/fa'],
     ],
   },
   {
@@ -97,9 +97,9 @@ const FA_COLS: Array<{ title: string; links: Array<[string, string]> }> = [
       ['ابزارهای ایجنتی', '/tools/category/agents'],
       ['ابزارهای کدنویسی', '/tools/category/coding'],
       ['پژوهش و جستجو', '/tools/category/research'],
-      ['تولید تصویر AI', '/tools/category/image'],
-      ['ساخت ویدیو AI', '/tools/category/video'],
-      ['صوت و گفتار AI', '/tools/category/audio'],
+      ['تولید تصویر هوش مصنوعی', '/tools/category/image'],
+      ['ساخت ویدیو هوش مصنوعی', '/tools/category/video'],
+      ['صوت و گفتار هوش مصنوعی', '/tools/category/audio'],
       ['بهره‌وری و کار', '/tools/category/productivity'],
       ['ابزارهای رایگان', '/tools/collection/free'],
     ],
@@ -116,13 +116,17 @@ export function SiteFooter({ lang = 'en', altHref }: { lang?: 'en' | 'fa'; altHr
           <div style={{ flex: '2 1 300px', minWidth: 0 }}>
             <Link href={isFa ? '/fa' : '/'} aria-label={isFa ? 'صفحه اصلی ویگاس' : 'Vigas home'} style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
               <LogoMark size={28} />
-              <span className="dsp" dir="ltr" style={{ fontSize: 25, lineHeight: 1 }}>
-                vigas
+              <span
+                className={isFa ? 'fa-ui' : 'dsp'}
+                dir={isFa ? 'rtl' : 'ltr'}
+                style={{ fontSize: isFa ? 22 : 25, fontWeight: isFa ? 800 : undefined, lineHeight: 1 }}
+              >
+                {isFa ? 'ویگاس' : 'vigas'}
               </span>
             </Link>
             <p style={{ color: 'var(--vg-ink2)', maxWidth: 320, margin: '16px 0 18px', fontSize: 14, lineHeight: isFa ? 1.8 : 1.6 }}>
               {isFa
-                ? 'سریع‌ترین و ارزان‌ترین دروازه API هوش مصنوعی — یک کلید، قیمت مستقیم آزمایشگاه‌ها، رتبه‌بندی زنده مدل‌ها و اخبار دوزبانه.'
+                ? 'ویگاس؛ سریع‌ترین و ارزان‌ترین دروازه API هوش مصنوعی — یک کلید، قیمت مستقیم آزمایشگاه‌ها، چت رایگان، رتبه‌بندی زنده مدل‌ها و اخبار تخصصی.'
                 : 'The fastest, lowest-cost AI API gateway — one key, pass-through pricing, live rankings, and bilingual AI news.'}
             </p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -177,8 +181,8 @@ export function SiteFooter({ lang = 'en', altHref }: { lang?: 'en' | 'fa'; altHr
             </nav>
           ))}
         </div>
-        <div aria-hidden="true" className="dsp footer-wordmark" dir="ltr">
-          vigas
+        <div aria-hidden="true" className={`${isFa ? 'fa-ui' : 'dsp'} footer-wordmark`} dir={isFa ? 'rtl' : 'ltr'}>
+          {isFa ? 'ویگاس' : 'vigas'}
         </div>
         <div
           className="mn"

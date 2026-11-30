@@ -116,14 +116,14 @@ export async function ArticleView({ slug }: { slug: string }) {
       publisher: {
         '@type': 'Organization',
         '@id': `${SITE_URL}/#organization`,
-        name: SITE_NAME,
-        url: SITE_URL,
+        name: isFa ? 'ویگاس' : SITE_NAME,
+        url: isFa ? `${SITE_URL}/fa` : SITE_URL,
         logo: { '@type': 'ImageObject', url: absoluteUrl('/icons/icon-512.png'), width: 512, height: 512 },
       },
     },
     breadcrumbLd([
-      { name: isFa ? 'خانه' : 'Home', path: homePath },
-      { name: isFa ? 'اخبار' : 'News', path: newsHomePath },
+      { name: isFa ? 'ویگاس' : 'Home', path: homePath },
+      { name: isFa ? 'اخبار هوش مصنوعی' : 'News', path: newsHomePath },
       { name: categoryLabel, path: catPath },
       { name: article.title, path: `/news/${article.slug}` },
     ]),
@@ -151,8 +151,8 @@ export async function ArticleView({ slug }: { slug: string }) {
             center
             lang={lang}
             items={[
-              { name: isFa ? 'خانه' : 'Home', href: homePath },
-              { name: isFa ? 'اخبار AI' : 'News', href: newsHomePath },
+              { name: isFa ? 'ویگاس' : 'Home', href: homePath },
+              { name: isFa ? 'اخبار هوش مصنوعی' : 'News', href: newsHomePath },
               { name: categoryLabel, href: catPath, accent: true },
             ]}
           />

@@ -76,8 +76,17 @@ export function MobileNav({
           onClick={() => setOpen(true)}
         >
           <LogoMark size={20} />
-          <span className="sf" dir="ltr" style={{ fontSize: 21, lineHeight: 1, letterSpacing: '-.01em' }}>
-            Vigas
+          <span
+            className={isFa ? 'fa-ui' : 'sf'}
+            dir={isFa ? 'rtl' : 'ltr'}
+            style={{
+              fontSize: isFa ? 17 : 21,
+              fontWeight: isFa ? 800 : undefined,
+              lineHeight: 1,
+              letterSpacing: isFa ? 0 : '-.01em',
+            }}
+          >
+            {isFa ? 'ویگاس' : 'Vigas'}
           </span>
           {currentLabel && active !== 'home' && active !== 'none' && <span className="mn hdr-menu-cur">{currentLabel}</span>}
           <Icon name="chevDown" size={14} className="hdr-menu-chev" />

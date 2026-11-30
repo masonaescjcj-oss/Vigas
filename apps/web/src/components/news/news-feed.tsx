@@ -61,8 +61,8 @@ export async function NewsMasthead({ category = null, lang = 'en' }: { category?
         <Breadcrumb
           lang={lang}
           items={[
-            { name: isFa ? 'خانه' : 'Home', href: isFa ? '/fa' : '/' },
-            { name: isFa ? 'اخبار AI' : 'News', href: isFa ? '/news/fa' : '/news' },
+            { name: isFa ? 'ویگاس' : 'Home', href: isFa ? '/fa' : '/' },
+            { name: isFa ? 'اخبار هوش مصنوعی' : 'News', href: isFa ? '/news/fa' : '/news' },
             { name: catLabel ?? category },
           ]}
           style={{ marginBottom: 16 }}
@@ -170,8 +170,8 @@ export async function NewsContent({
   const catLabel = category ? (isFa ? (FA_CATEGORIES[category] ?? category) : category) : null;
 
   const crumbs = [
-    { name: isFa ? 'خانه' : 'Home', path: isFa ? '/fa' : '/' },
-    { name: isFa ? 'اخبار AI' : 'News', path: newsCategoryPath(null, 1, lang) },
+    { name: isFa ? 'ویگاس' : 'Home', path: isFa ? '/fa' : '/' },
+    { name: isFa ? 'اخبار هوش مصنوعی' : 'News', path: newsCategoryPath(null, 1, lang) },
     ...(category ? [{ name: catLabel ?? category, path: newsCategoryPath(category, 1, lang) }] : []),
   ];
 

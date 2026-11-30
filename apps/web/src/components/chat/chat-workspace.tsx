@@ -566,8 +566,12 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
       <div className="vchat-side-head">
         <Link href={homeHref} className="vchat-side-brand" onClick={() => setDrawerOpen(false)}>
           <LogoMark size={20} />
-          <span className="sf" dir="ltr" style={{ fontSize: 21, lineHeight: 1 }}>
-            Vigas
+          <span
+            className={isFa ? 'fa-ui' : 'sf'}
+            dir={isFa ? 'rtl' : 'ltr'}
+            style={{ fontSize: isFa ? 18 : 21, fontWeight: isFa ? 800 : undefined, lineHeight: 1 }}
+          >
+            {isFa ? 'ویگاس' : 'Vigas'}
           </span>
         </Link>
         <button

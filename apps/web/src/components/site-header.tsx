@@ -50,8 +50,12 @@ export function SiteHeader({
             fallback={
               <span className="hdr-menu hdr-menu-pill" aria-hidden="true">
                 <LogoMark size={20} />
-                <span className="sf" dir="ltr" style={{ fontSize: 22, lineHeight: 1 }}>
-                  Vigas
+                <span
+                  className={isFa ? 'fa-ui' : 'sf'}
+                  dir={isFa ? 'rtl' : 'ltr'}
+                  style={{ fontSize: isFa ? 18 : 22, fontWeight: isFa ? 800 : undefined, lineHeight: 1 }}
+                >
+                  {isFa ? 'ویگاس' : 'Vigas'}
                 </span>
                 <Icon name="chevDown" size={14} className="hdr-menu-chev" />
               </span>
@@ -61,8 +65,17 @@ export function SiteHeader({
           </Suspense>
           <Link href={homeHref} aria-label={isFa ? 'صفحه اصلی ویگاس' : 'Vigas home'} className="hdr-logo">
             <LogoMark size={26} />
-            <span className="sf" dir="ltr" style={{ fontSize: 26, lineHeight: 1, letterSpacing: '-.01em' }}>
-              Vigas
+            <span
+              className={isFa ? 'fa-ui' : 'sf'}
+              dir={isFa ? 'rtl' : 'ltr'}
+              style={{
+                fontSize: isFa ? 22 : 26,
+                fontWeight: isFa ? 800 : undefined,
+                lineHeight: 1,
+                letterSpacing: isFa ? 0 : '-.01em',
+              }}
+            >
+              {isFa ? 'ویگاس' : 'Vigas'}
             </span>
           </Link>
           <nav aria-label={isFa ? 'منوی اصلی' : 'Primary'} className="hdr-nav">

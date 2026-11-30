@@ -12,10 +12,10 @@ import { parseNewsCategorySlug } from '@/lib/seo-catalog';
 const FA_CATEGORY_LABELS: Record<string, string> = {
   Models: 'مدل‌های هوش مصنوعی',
   Agents: 'ایجنت‌های هوشمند',
-  Analysis: 'تحلیل‌های تخصصی AI',
-  Policy: 'سیاست‌گذاری و ایمنی AI',
-  Hardware: 'تراشه و سخت‌افزار AI',
-  Funding: 'سرمایه‌گذاری و استارتاپ‌های AI',
+  Analysis: 'تحلیل‌های تخصصی هوش مصنوعی',
+  Policy: 'سیاست‌گذاری و ایمنی هوش مصنوعی',
+  Hardware: 'تراشه و سخت‌افزار هوش مصنوعی',
+  Funding: 'سرمایه‌گذاری و استارتاپ‌های هوش مصنوعی',
   Tools: 'ابزارهای هوش مصنوعی',
 };
 

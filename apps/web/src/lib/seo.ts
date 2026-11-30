@@ -22,21 +22,31 @@ interface PageMetaInput {
 
 /** Title, description, canonical URL, Open Graph and Twitter tags for a page. */
 export function pageMetadata(input: PageMetaInput): Metadata {
-  const fullTitle = input.absoluteTitle ? input.title : `${input.title} | ${SITE_NAME}`;
+  const isFa = input.locale === 'fa_IR' || Boolean(input.locale?.startsWith('fa'));
+  const brandName = isFa ? 'ویگاس' : SITE_NAME;
+  const fullTitle = input.absoluteTitle ? input.title : `${input.title} | ${brandName}`;
   const url = absoluteUrl(input.path);
   const ogImage = absoluteUrl(input.image ?? '/opengraph-image');
   const ogAlt = input.imageAlt ?? fullTitle;
   return {
-    title: input.absoluteTitle ? { absolute: input.title } : input.title,
+    // Always use absolute title for Persian pages so root layout's "%s | Vigas" English template never leaks.
+    title: input.absoluteTitle || isFa ? { absolute: fullTitle } : input.title,
     description: input.description,
     alternates: {
       canonical: input.path,
       ...(input.alternatesLanguages ? { languages: input.alternatesLanguages } : {}),
-      types: { 'application/rss+xml': [{ url: '/feed.xml', title: `${SITE_NAME} AI News RSS` }] },
+      types: {
+        'application/rss+xml': [
+          {
+            url: '/feed.xml',
+            title: isFa ? 'خوراک اخبار هوش مصنوعی ویگاس' : `${SITE_NAME} AI News RSS`,
+          },
+        ],
+      },
     },
     robots: input.noindex ? { index: false, follow: true } : undefined,
     openGraph: {
-      siteName: SITE_NAME,
+      siteName: brandName,
       locale: input.locale ?? 'en_US',
       url,
       title: fullTitle,
@@ -87,7 +97,8 @@ export const organizationLd = (lang: 'en' | 'fa' = 'en'): JsonLdObject => ({
   '@context': 'https://schema.org',
   '@type': 'Organization',
   '@id': `${SITE_URL}/#organization`,
-  name: lang === 'fa' ? 'ویگاس (Vigas)' : SITE_NAME,
+  name: lang === 'fa' ? 'ویگاس' : SITE_NAME,
+  alternateName: lang === 'fa' ? ['ویگاس هوش مصنوعی', 'Vigas', 'Vigas AI'] : ['Vigas AI'],
   url: lang === 'fa' ? `${SITE_URL}/fa` : SITE_URL,
   logo: {
     '@type': 'ImageObject',
@@ -97,7 +108,7 @@ export const organizationLd = (lang: 'en' | 'fa' = 'en'): JsonLdObject => ({
   },
   description:
     lang === 'fa'
-      ? 'سریع‌ترین و ارزان‌ترین گیت‌وی API هوش مصنوعی برای دسترسی یکپارچه به مدل‌های پیشتاز، همراه با لیدربورد زنده مدل‌ها، اخبار تخصصی AI و دایرکتوری ابزارها.'
+      ? 'ویگاس؛ سریع‌ترین و ارزان‌ترین گیت‌وی API هوش مصنوعی، چت رایگان با مدل‌های پیشتاز، لیدربورد زنده مدل‌ها، اخبار فارسی هوش مصنوعی و دایرکتوری ابزارها.'
       : DEFAULT_DESCRIPTION,
 });
 
@@ -105,7 +116,8 @@ export const websiteLd = (lang: 'en' | 'fa' = 'en'): JsonLdObject => ({
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   '@id': lang === 'fa' ? `${SITE_URL}/fa#website` : `${SITE_URL}/#website`,
-  name: lang === 'fa' ? 'ویگاس — API هوش مصنوعی، لیدربورد و اخبار AI' : SITE_NAME,
+  name: lang === 'fa' ? 'ویگاس' : SITE_NAME,
+  alternateName: lang === 'fa' ? ['ویگاس — API هوش مصنوعی، چت، لیدربورد و اخبار', 'Vigas'] : ['vigas.app'],
   url: lang === 'fa' ? `${SITE_URL}/fa` : SITE_URL,
   inLanguage: lang === 'fa' ? 'fa-IR' : 'en-US',
   publisher: { '@id': `${SITE_URL}/#organization` },

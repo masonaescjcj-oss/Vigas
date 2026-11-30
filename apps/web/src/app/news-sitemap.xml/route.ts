@@ -24,17 +24,20 @@ export async function GET() {
       const loc = absoluteUrl(`/news/${item.slug}`);
       const pubIso = new Date(item.publishedAt).toISOString();
       const imageLoc = absoluteUrl(articleImageUrl(item.slug, item.imageUrl));
+      const isFa = item.lang === 'fa';
+      const pubName = isFa ? 'ویگاس' : SITE_NAME;
+      const keywords = isFa ? `هوش مصنوعی, ویگاس, ${item.category}` : `${item.category}, AI, ${SITE_NAME}`;
       return [
         '  <url>',
         `    <loc>${escapeXml(loc)}</loc>`,
         '    <news:news>',
         '      <news:publication>',
-        `        <news:name>${escapeXml(SITE_NAME)}</news:name>`,
+        `        <news:name>${escapeXml(pubName)}</news:name>`,
         `        <news:language>${escapeXml(item.lang ?? 'en')}</news:language>`,
         '      </news:publication>',
         `      <news:publication_date>${escapeXml(pubIso)}</news:publication_date>`,
         `      <news:title>${escapeXml(item.title)}</news:title>`,
-        `      <news:keywords>${escapeXml(`${item.category}, AI, ${SITE_NAME}`)}</news:keywords>`,
+        `      <news:keywords>${escapeXml(keywords)}</news:keywords>`,
         '    </news:news>',
         '    <image:image>',
         `      <image:loc>${escapeXml(imageLoc)}</image:loc>`,

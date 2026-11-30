@@ -678,8 +678,8 @@ export const TOOL_COLLECTIONS_FA: Record<ToolCollectionSlug, Omit<ToolCollection
   },
   'vigas-api': {
     slug: 'vigas-api',
-    name: 'ابزارهای متصل به Vigas API',
-    title: 'بهترین ابزارهای هوش مصنوعی سازگار با Vigas API (۲۰۲۶)',
+    name: 'ابزارهای متصل به API ویگاس',
+    title: 'بهترین ابزارهای هوش مصنوعی سازگار با API ویگاس (۲۰۲۶)',
     heading: 'ساخته‌شده روی ویگاس،',
     accent: 'یک کلید و یک کیف‌پول.',
     description:
@@ -689,7 +689,7 @@ export const TOOL_COLLECTIONS_FA: Record<ToolCollectionSlug, Omit<ToolCollection
     faqs: [
       {
         q: 'آیا برای ابزارهای سازگار با ویگاس باید اشتراک جداگانه بخرم؟',
-        a: 'خیر. با اتصال کلید Vigas API فقط هزینه واقعی توکن‌های مصرفی از اعتبار کیف‌پول ویگاس شما کسر می‌شود.',
+        a: 'خیر. با اتصال کلید API ویگاس فقط هزینه واقعی توکن‌های مصرفی از اعتبار کیف‌پول ویگاس شما کسر می‌شود.',
       },
       {
         q: 'آیا می‌توانم اپلیکیشن خودم را در این مجموعه ثبت کنم؟',

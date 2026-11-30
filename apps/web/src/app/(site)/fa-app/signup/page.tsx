@@ -3,7 +3,7 @@ import { pageMetadata } from '@/lib/seo';
 
 export const metadata = {
   ...pageMetadata({
-    title: 'ساخت حساب کاربری — پنل API و چت هوش مصنوعی ویگاس',
+    title: 'ساخت حساب کاربری — پنل API و چت هوش مصنوعی',
     description:
       'حساب رایگان ویگاس بسازید: دسترسی هم‌زمان به پنل فروش و مدیریت کلید API، شارژ اعتبار و چت هوش مصنوعی.',
     path: '/signup',
