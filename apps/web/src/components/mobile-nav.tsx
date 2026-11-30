@@ -189,13 +189,13 @@ export function MobileNav({
               <div className="vg-sheet-sec">
                 <span className="lbl">{isFa ? 'بخش‌های اصلی' : 'Workspaces & Site'}</span>
                 <div className="vg-sheet-grid">
-                  <a href="/chat" className="vg-sheet-tile" onClick={close}>
+                  <Link href="/chat" className="vg-sheet-tile" onClick={close}>
                     <Icon name="chat" size={17} style={{ color: 'var(--vg-orange-text)' }} />
                     <span>
                       <strong>{isFa ? 'چت AI' : 'AI Chat'}</strong>
-                      <small>{isFa ? 'با دکمه‌ی بازگشت' : 'With Back bar'}</small>
+                      <small>{isFa ? 'مدل رایگان و ۵$ اعتبار' : 'Free model & $5 credit'}</small>
                     </span>
-                  </a>
+                  </Link>
                   <Link href={signedIn ? '/dashboard#keys' : '/signin?next=/dashboard'} className="vg-sheet-tile" onClick={close}>
                     <Icon name="wallet" size={17} />
                     <span>

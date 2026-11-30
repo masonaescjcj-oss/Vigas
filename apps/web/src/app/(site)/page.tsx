@@ -87,10 +87,10 @@ export default async function HomePage() {
                 Every frontier model through one OpenAI‑compatible key, at the lab&apos;s own price.
               </p>
               <div className="home-cta-row">
-                <a href="/chat" className="btn key" style={{ minHeight: 54, padding: '0 22px', fontSize: 15.5 }}>
+                <Link href="/chat" className="btn key" style={{ minHeight: 54, padding: '0 22px', fontSize: 15.5 }}>
                   <Icon name="spark" size={16} />
                   Open Chat
-                </a>
+                </Link>
                 <Link href="/signup?next=/dashboard%23keys" className="btn gh" style={{ minHeight: 54, padding: '0 20px', fontSize: 15.5 }}>
                   Get API key
                 </Link>

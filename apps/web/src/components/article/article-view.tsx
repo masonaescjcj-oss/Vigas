@@ -282,10 +282,10 @@ export async function ArticleView({ slug }: { slug: string }) {
                   {t.text}
                 </a>
               ))}
-              <a href="/chat" className="btn key" style={{ width: '100%', marginTop: 18, minHeight: 40, fontSize: 13 }}>
+              <Link href="/chat" className="btn key" style={{ width: '100%', marginTop: 18, minHeight: 40, fontSize: 13 }}>
                 <Icon name="spark" size={14} />
                 {isFa ? 'امتحان این مدل‌ها' : 'Try these models'}
-              </a>
+              </Link>
             </nav>
           )}
 

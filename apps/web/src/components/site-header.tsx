@@ -66,17 +66,11 @@ export function SiteHeader({
             </span>
           </Link>
           <nav aria-label={isFa ? 'منوی اصلی' : 'Primary'} className="hdr-nav">
-            {nav.map(([id, label, href]) =>
-              href === '/chat' ? (
-                <a key={id} href={href} aria-current={id === active ? 'page' : undefined}>
-                  {label}
-                </a>
-              ) : (
-                <Link key={id} href={href} aria-current={id === active ? 'page' : undefined}>
-                  {label}
-                </Link>
-              ),
-            )}
+            {nav.map(([id, label, href]) => (
+              <Link key={id} href={href} aria-current={id === active ? 'page' : undefined}>
+                {label}
+              </Link>
+            ))}
           </nav>
           <div className="hdr-actions">
             <ThemeToggle variant="icon" lang={lang} />

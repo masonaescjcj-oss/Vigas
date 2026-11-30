@@ -117,10 +117,10 @@ export default async function PersianHomePage() {
                 همه مدل‌های پیشتاز با یک کلید سازگار با OpenAI، با قیمت خود آزمایشگاه.
               </p>
               <div className="home-cta-row">
-                <a href="/chat" className="btn key" style={{ minHeight: 54, padding: '0 22px', fontSize: 15.5 }}>
+                <Link href="/chat" className="btn key" style={{ minHeight: 54, padding: '0 22px', fontSize: 15.5 }}>
                   <Icon name="spark" size={16} />
                   ورود به چت
-                </a>
+                </Link>
                 <Link href="/signup?next=/dashboard%23keys" className="btn gh" style={{ minHeight: 54, padding: '0 20px', fontSize: 15.5 }}>
                   دریافت کلید
                 </Link>

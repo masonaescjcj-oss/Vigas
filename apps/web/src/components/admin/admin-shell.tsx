@@ -151,13 +151,10 @@ export function AdminShell({
               <Icon name="wallet" size={16} />
               <span>API Console &amp; Wallet</span>
             </Link>
-            <a href="/chat" className="adm-rail-link">
+            <Link href="/chat" className="adm-rail-link">
               <Icon name="chat" size={16} />
-              <span>AI Chat (/chat)</span>
-              <span className="adm-pill ok" style={{ marginLeft: 'auto', fontSize: 10 }}>
-                Back ✓
-              </span>
-            </a>
+              <span>AI Chat</span>
+            </Link>
             <Link href="/models" className="adm-rail-link">
               <Icon name="globe" size={16} />
               <span>Public Site</span>

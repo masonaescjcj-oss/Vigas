@@ -69,6 +69,7 @@ const STATIC_EXT_RE = /\.(?:webp|png|jpe?g|gif|svg|ico|css|js|mjs|woff2?|ttf|map
 function isSharedBilingualPath(pathname: string): boolean {
   if (pathname.startsWith('/tools/icons/')) return false;
   return (
+    pathname === '/chat' ||
     pathname === '/models' ||
     pathname === '/leaderboard' ||
     pathname.startsWith('/leaderboard/') ||
@@ -95,17 +96,9 @@ export function proxy(request: NextRequest) {
   const cookieLang = request.cookies.get(LANG_COOKIE)?.value === 'fa' ? 'fa' : 'en';
   const qLang = searchParams.get('lang');
 
-  // Integrated Vigas Chat & App Builder SPA hosted natively under /chat and /chat/*
-  if (pathname === '/chat' || pathname.startsWith('/chat/')) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/chat-shell.html';
-    const res = NextResponse.rewrite(url);
-    res.headers.set('Cache-Control', 'public, max-age=0, must-revalidate');
-    res.headers.set('X-Frame-Options', 'SAMEORIGIN');
-    if (pathname !== '/chat') {
-      res.headers.set('X-Robots-Tag', 'noindex, nofollow');
-    }
-    return withLang(res, 'en');
+  // Legacy Expo SPA sub-routes like /chat/new -> canonical native /chat
+  if (pathname.startsWith('/chat/')) {
+    return redirect307(request, '/chat');
   }
 
   // Root home: `/` -> `/fa` when user has selected Persian

@@ -78,7 +78,7 @@ export function MobileBottomNav() {
         { id: 'adm_exit', href: '/dashboard', en: 'Exit', fa: 'خروج', icon: 'logout', exit: true },
       ]
     : [
-        { id: 'chat', href: '/chat', en: 'Chat', fa: 'چت', icon: 'chat', external: true },
+        { id: 'chat', href: '/chat', en: 'Chat', fa: 'چت', icon: 'chat' },
         { id: 'keys', href: '/dashboard#keys', en: 'API Keys', fa: 'کلید API', icon: 'key', dashboardHash: 'keys' },
         { id: 'wallet', href: '/dashboard#credits', en: 'Wallet', fa: 'کیف‌پول', icon: 'wallet', dashboardHash: 'credits' },
         { id: 'models', href: '/models', en: 'Models', fa: 'مدل‌ها', icon: 'cpu' },

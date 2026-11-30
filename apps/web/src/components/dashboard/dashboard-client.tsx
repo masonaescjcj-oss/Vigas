@@ -407,7 +407,7 @@ export function DashboardClient({
           {isFa ? 'کیف‌پول ویگاس · AvexPay' : 'Vigas wallet · AvexPay'}
         </h2>
         {wallet.balanceMicros > 0 && (
-          <a
+          <Link
             href="/chat"
             className="mn"
             style={{
@@ -422,7 +422,7 @@ export function DashboardClient({
             }}
           >
             {isFa ? 'فعال در چت ←' : 'Ready in Chat →'}
-          </a>
+          </Link>
         )}
       </div>
       <div
@@ -1032,10 +1032,10 @@ export function DashboardClient({
 
         <div className="dash-rail-sec">{isFa ? 'میانبر' : 'Jump to'}</div>
         <nav style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <a href="/chat" className="dash-rail-link">
+          <Link href="/chat" className="dash-rail-link">
             <Icon name="chat" size={17} />
             <span style={{ flex: 1 }}>{isFa ? 'چت هوش مصنوعی' : 'AI Chat'}</span>
-          </a>
+          </Link>
           {isAdmin && (
             <Link href="/admin/providers" className="dash-rail-link">
               <Icon name="shield" size={17} style={{ color: 'var(--vg-orange-text)' }} />
@@ -1244,7 +1244,7 @@ export function DashboardClient({
                       <span className="mn" style={{ fontSize: 11, color: 'var(--vg-orange-text)' }}>ADMIN</span>
                     </Link>
                   )}
-                  <a href="/chat" className="vg-acc-row" onClick={() => setAccountSheetOpen(false)}>
+                  <Link href="/chat" className="vg-acc-row" onClick={() => setAccountSheetOpen(false)}>
                     <span style={{ width: 36, height: 36, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--vg-indigo-soft)', color: 'var(--vg-indigo)', flexShrink: 0 }}>
                       <Icon name="chat" size={18} />
                     </span>
@@ -1253,7 +1253,7 @@ export function DashboardClient({
                       <div style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>{isFa ? 'گفتگو با هیدروژن، جمنای و کلود' : 'Chat with Hydrogen, Gemini & Claude'}</div>
                     </div>
                     <Icon name="arrow" size={15} style={{ color: 'var(--vg-ink3)', transform: isFa ? 'rotate(180deg)' : undefined }} />
-                  </a>
+                  </Link>
                   <button
                     type="button"
                     className="vg-acc-row"
