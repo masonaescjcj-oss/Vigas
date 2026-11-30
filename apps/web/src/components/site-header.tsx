@@ -9,13 +9,14 @@ import { QuickSearch } from './quick-search';
 import { ThemeToggle } from './theme-toggle';
 import { Icon, LogoMark } from './ui';
 
-export type NavKey = 'home' | 'chat' | 'models' | 'leaderboard' | 'news' | 'tools' | 'none';
+export type NavKey = 'home' | 'chat' | 'models' | 'leaderboard' | 'news' | 'tools' | 'shop' | 'none';
 
 const EN_NAV: Array<[NavKey, string, string]> = [
   ['models', 'Models', '/models'],
   ['leaderboard', 'Benchmarks', '/leaderboard'],
   ['tools', 'Tools', '/tools'],
   ['news', 'News', '/news'],
+  ['shop', 'Store', '/shop'],
   ['chat', 'Chat', '/chat'],
 ];
 
@@ -24,6 +25,7 @@ const FA_NAV: Array<[NavKey, string, string]> = [
   ['leaderboard', 'بنچمارک', '/leaderboard'],
   ['tools', 'ابزارها', '/tools'],
   ['news', 'اخبار', '/news/fa'],
+  ['shop', 'فروشگاه', '/shop'],
   ['chat', 'چت', '/chat'],
 ];
 

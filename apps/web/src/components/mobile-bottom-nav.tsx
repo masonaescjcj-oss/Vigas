@@ -18,7 +18,7 @@ interface DockItem {
   exit?: boolean;
 }
 
-const HIDDEN_PREFIXES = ['/embed', '/signin', '/signup', '/auth', '/fa-app/signin', '/fa-app/signup', '/chat', '/fa-app/chat'];
+const HIDDEN_PREFIXES = ['/embed', '/signin', '/signup', '/auth', '/fa-app/signin', '/fa-app/signup', '/chat', '/fa-app/chat', '/shop', '/tg-shop'];
 
 /**
  * Unified Context-Aware Floating Glass Bottom Dock (mobile `<= 860px`).
@@ -73,9 +73,9 @@ export function MobileBottomNav() {
     ? [
         { id: 'adm_providers', href: '/admin/providers', en: 'Providers', fa: 'ارائه‌دهنده', icon: 'key' },
         { id: 'adm_models', href: '/admin/models', en: 'Models', fa: 'مدل‌ها', icon: 'cpu' },
+        { id: 'adm_shop', href: '/admin/shop', en: 'TG Shop', fa: 'فروشگاه', icon: 'briefcase' },
         { id: 'adm_users', href: '/admin/users', en: 'Users', fa: 'کاربران', icon: 'users' },
         { id: 'adm_content', href: '/admin', en: 'Content', fa: 'محتوا', icon: 'text' },
-        { id: 'adm_exit', href: '/dashboard', en: 'Exit', fa: 'خروج', icon: 'logout', exit: true },
       ]
     : [
         { id: 'chat', href: '/chat', en: 'Chat', fa: 'چت', icon: 'chat' },
@@ -89,6 +89,7 @@ export function MobileBottomNav() {
     if (inAdmin) {
       if (item.id === 'adm_providers') return pathname.startsWith('/admin/providers');
       if (item.id === 'adm_models') return pathname.startsWith('/admin/models');
+      if (item.id === 'adm_shop') return pathname.startsWith('/admin/shop');
       if (item.id === 'adm_users') return pathname.startsWith('/admin/users');
       if (item.id === 'adm_content') {
         return (

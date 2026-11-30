@@ -64,7 +64,7 @@ export const viewport: Viewport = {
 const tokenCss = cssVariables();
 const SHOW_PREVIEW_BANNER = process.env.VIGAS_PREVIEW_BANNER === '1';
 
-const INIT_THEME_SCRIPT = `(function(){try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)vg_theme=(light|dark)(?:;|$)/);var t=m?m[1]:localStorage.getItem('vg_theme');if(t!=='light'&&t!=='dark')t='dark';d.dataset.theme=t;d.style.colorScheme=t;var p=location.pathname;var lm=document.cookie.match(/(?:^|;\\s*)vg_lang=(fa|en)(?:;|$)/);var fa=p==='/fa'||p==='/news/fa'||p.indexOf('/news/fa/')===0||p.indexOf('/news/fa-')===0||(lm&&lm[1]==='fa'&&p.indexOf('/news/')!==0&&p.indexOf('/admin')!==0&&p.indexOf('/embed')!==0&&p!=='/');if(fa){d.lang='fa';d.dir='rtl';}}catch(_){}})();`;
+const INIT_THEME_SCRIPT = `(function(){try{var d=document.documentElement;var m=document.cookie.match(/(?:^|;\\s*)vg_theme=(light|dark)(?:;|$)/);var t=m?m[1]:localStorage.getItem('vg_theme');if(t!=='light'&&t!=='dark')t='dark';d.dataset.theme=t;d.style.colorScheme=t;var p=location.pathname;var lm=document.cookie.match(/(?:^|;\\s*)vg_lang=(fa|en)(?:;|$)/);var fa=p==='/fa'||p==='/tg-shop'||p==='/shop'||p.indexOf('/shop/')===0||p==='/news/fa'||p.indexOf('/news/fa/')===0||p.indexOf('/news/fa-')===0||(lm&&lm[1]==='fa'&&p.indexOf('/news/')!==0&&p.indexOf('/admin')!==0&&p.indexOf('/embed')!==0&&p!=='/');if(fa){d.lang='fa';d.dir='rtl';}}catch(_){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (

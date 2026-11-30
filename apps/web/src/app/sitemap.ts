@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { LEADERBOARD_CATEGORIES, NEWS_CATEGORIES, TOOL_CATEGORIES } from '@vigas/core';
+import { SHOP_SEED_PRODUCTS } from '@vigas/db';
 import { getNews, getSitemapData } from '@/lib/data';
 import { absoluteUrl } from '@/lib/env';
 import { getArticleAlternate } from '@/lib/media';
@@ -41,6 +42,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     entry('/', 'hourly', 1, newest, homeLangs),
     entry('/fa', 'hourly', 1, newest, homeLangs),
+    entry('/shop', 'daily', 0.95, newest),
+    ...SHOP_SEED_PRODUCTS.map((p) => entry(`/shop/p/${p.slug}`, 'daily', 0.85, newest)),
     entry('/chat', 'weekly', 0.9, newest),
     entry('/models', 'daily', 0.9, newest),
     entry('/leaderboard', 'hourly', 0.9, newest),

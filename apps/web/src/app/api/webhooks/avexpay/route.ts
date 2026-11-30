@@ -2,13 +2,17 @@ import { parseAvexPayWebhookPayload, verifyAvexPaySignature } from '@vigas/core'
 import {
   completePendingTopup,
   failPendingTopup,
+  fulfillPaidShopOrder,
   getDb,
+  getShopOrderById,
   getTopupById,
+  rejectShopOrder,
   reverseTopupById,
 } from '@vigas/db';
 import { serverEnv } from '@/lib/env';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
+import { notifyAdminShopOrder, notifyCustomerOrderUpdate } from '@/lib/shop-server';
 
 const MAX_BODY_BYTES = 64_000;
 
@@ -50,6 +54,31 @@ export async function POST(req: Request) {
   }
 
   const db = getDb();
+
+  // Route Vigas Shop orders (`shop_ORD-...`)
+  if (parsed.reference.startsWith('shop_')) {
+    const orderId = parsed.reference.slice(5);
+    const shopOrder = await getShopOrderById(db, orderId);
+    if (!shopOrder) {
+      return apiError(404, 'unknown_shop_order', 'No matching shop order found.');
+    }
+    if (parsed.status === 'paid') {
+      const fulfilled = await fulfillPaidShopOrder(db, shopOrder.id, {
+        paymentRef: parsed.invoiceId || shopOrder.paymentRef || undefined,
+      });
+      if (fulfilled) {
+        await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
+        await notifyAdminShopOrder(fulfilled, 'paid').catch(() => undefined);
+      }
+      return privateJson({ ok: true, shopOrder: shopOrder.id, status: fulfilled?.status ?? 'paid' });
+    }
+    if (parsed.status === 'pending') {
+      return privateJson({ ok: true, shopOrder: shopOrder.id, status: 'pending' });
+    }
+    await rejectShopOrder(db, shopOrder.id, `AvexPay status: ${parsed.status}`);
+    return privateJson({ ok: true, shopOrder: shopOrder.id, status: parsed.status });
+  }
+
   const row = await getTopupById(db, parsed.reference);
   if (!row) {
     return apiError(404, 'unknown_checkout', 'No matching checkout top-up found.');

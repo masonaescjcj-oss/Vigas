@@ -177,6 +177,13 @@ export function MobileNav({
                         <small>{isFa ? 'مسیرهای Upstream' : 'Endpoints & pricing'}</small>
                       </span>
                     </Link>
+                    <Link href="/admin/shop" className="vg-sheet-tile" onClick={close}>
+                      <Icon name="briefcase" size={17} />
+                      <span>
+                        <strong>{isFa ? 'فروشگاه تلگرام و وب' : 'TG Shop & Store'}</strong>
+                        <small>{isFa ? 'سفارش‌ها، انبار، تسک' : 'Orders, stock, tasks'}</small>
+                      </span>
+                    </Link>
                     <Link href="/admin/users" className="vg-sheet-tile" onClick={close}>
                       <Icon name="users" size={17} />
                       <span>
@@ -198,6 +205,13 @@ export function MobileNav({
               <div className="vg-sheet-sec">
                 <span className="lbl">{isFa ? 'بخش‌های اصلی' : 'Workspaces & Site'}</span>
                 <div className="vg-sheet-grid">
+                  <Link href="/shop" className="vg-sheet-tile accent" onClick={close}>
+                    <Icon name="briefcase" size={17} style={{ color: 'var(--vg-orange-text)' }} />
+                    <span>
+                      <strong>{isFa ? 'فروشگاه ویگاس' : 'Vigas Store'}</strong>
+                      <small>{isFa ? 'اشتراک AI و اعتبار API' : 'AI subs & API credits'}</small>
+                    </span>
+                  </Link>
                   <Link href="/chat" className="vg-sheet-tile" onClick={close}>
                     <Icon name="chat" size={17} style={{ color: 'var(--vg-orange-text)' }} />
                     <span>

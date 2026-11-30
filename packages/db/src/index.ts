@@ -10,6 +10,7 @@ export * from './admin';
 export * from './providers';
 export * from './oauth';
 export * from './news-ingest';
+export * from './shop';
 export { seedDatabase } from './seed';
 export { migrateDatabase } from './migrate';
 export { ensureVigasSchema } from './bootstrap';

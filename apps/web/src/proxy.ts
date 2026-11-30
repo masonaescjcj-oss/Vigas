@@ -92,6 +92,24 @@ export function proxy(request: NextRequest) {
   if (STATIC_EXT_RE.test(pathname)) {
     return NextResponse.next();
   }
+
+  // Dedicated subdomain routing: https://shop.vigas.app -> /shop/*
+  const rawHost = (request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? '').toLowerCase().split(':')[0] ?? '';
+  if (rawHost === 'shop.vigas.app' || rawHost.startsWith('shop.')) {
+    if (
+      !pathname.startsWith('/shop') &&
+      !pathname.startsWith('/tg-shop') &&
+      !pathname.startsWith('/api') &&
+      !pathname.startsWith('/_next') &&
+      !pathname.startsWith('/admin')
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = pathname === '/' ? '/shop' : `/shop${pathname}`;
+      return NextResponse.rewrite(url);
+    }
+    return NextResponse.next();
+  }
+
   const prefetch = isPrefetch(request);
   const cookieLang = request.cookies.get(LANG_COOKIE)?.value === 'fa' ? 'fa' : 'en';
   const qLang = searchParams.get('lang');
@@ -321,5 +339,6 @@ export const config = {
     '/terms',
     '/news',
     '/news/:path*',
+    '/p/:path*',
   ],
 };

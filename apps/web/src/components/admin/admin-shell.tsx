@@ -12,16 +12,17 @@ import { Icon, LogoMark, type IconName } from '../ui';
 import { AdminClientGate } from './admin-client-gate';
 import { AdminDbBanner } from './admin-db-banner';
 
-export type AdminSection = 'providers' | 'models' | 'users' | 'articles' | 'inbox' | 'tools';
+export type AdminSection = 'providers' | 'models' | 'shop' | 'users' | 'articles' | 'inbox' | 'tools';
 
 const RAIL_CONTROL: ReadonlyArray<{
-  id: 'providers' | 'models' | 'users' | 'content';
+  id: 'providers' | 'models' | 'shop' | 'users' | 'content';
   label: string;
   href: string;
   icon: IconName;
 }> = [
   { id: 'providers', label: 'Providers & Keys', href: '/admin/providers', icon: 'key' },
   { id: 'models', label: 'Models & Routing', href: '/admin/models', icon: 'cube' },
+  { id: 'shop', label: 'TG Shop & Store', href: '/admin/shop', icon: 'briefcase' },
   { id: 'users', label: 'Users & Credits', href: '/admin/users', icon: 'users' },
   { id: 'content', label: 'Content Desk', href: '/admin', icon: 'text' },
 ];
@@ -35,6 +36,7 @@ const CONTENT_SUBTABS: ReadonlyArray<{ id: 'articles' | 'inbox' | 'tools'; label
 const SECTION_PATH: Record<AdminSection, string> = {
   providers: 'vigas.app/admin/providers',
   models: 'vigas.app/admin/models',
+  shop: 'vigas.app/admin/shop',
   users: 'vigas.app/admin/users',
   articles: 'vigas.app/admin',
   inbox: 'vigas.app/admin/inbox',
