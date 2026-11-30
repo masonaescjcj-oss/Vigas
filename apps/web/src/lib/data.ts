@@ -136,11 +136,29 @@ export async function getTools(
   'use cache';
   cacheLife('catalog');
   cacheTag('tools');
+  const fallbackAll = previewTools({});
   if (PREVIEW_MODE) return previewTools(opts);
   try {
-    const items = await listTools(getDb(), { category: opts.category ?? null, q: opts.q ?? null, sort: opts.sort ?? 'votes' });
-    if (items.length === 0 && !opts.q && !opts.category) return previewTools(opts);
-    return items.map((t) => ({ ...t, voted: false }));
+    const dbItems = await listTools(getDb(), { limit: 200 });
+    const seen = new Set(dbItems.map((t) => t.slug));
+    const merged: ToolItem[] = [
+      ...dbItems.map((t) => ({ ...t, voted: false })),
+      ...fallbackAll.filter((t) => !seen.has(t.slug)).map((t) => ({ ...t, voted: false })),
+    ];
+    const q = opts.q?.trim().toLowerCase() ?? '';
+    const filtered = merged.filter((t) => {
+      if (opts.category && t.category !== opts.category) return false;
+      if (q && !`${t.name} ${t.tagline} ${t.description} ${t.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const sort = opts.sort ?? 'votes';
+    return filtered.sort((a, b) =>
+      sort === 'rating'
+        ? b.rating - a.rating || b.votes - a.votes
+        : sort === 'new'
+          ? Number(b.isNew) - Number(a.isNew) || b.votes - a.votes
+          : b.votes - a.votes,
+    );
   } catch {
     return previewTools(opts);
   }

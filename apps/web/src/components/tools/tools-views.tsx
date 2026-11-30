@@ -68,18 +68,18 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
   const isFa = lang === 'fa';
   const tools = await getTools({ sort: 'votes' });
   const homeHref = isFa ? '/fa' : '/';
-  const homeLabel = isFa ? 'خانه' : 'Home';
-  const toolsLabel = isFa ? 'ابزارها' : 'Tools';
+  const homeLabel = isFa ? 'ویگاس' : 'Home';
+  const toolsLabel = isFa ? 'ابزارهای هوش مصنوعی' : 'AI Tools';
 
   const collections: Array<{ t: string; href: string; items: ToolItem[] }> = (
     isFa
       ? [
-          { t: 'بهترین ابزارهای کدنویسی AI در ۲۰۲۶', href: '/tools/category/coding', items: tools.filter((t) => t.category === 'Coding') },
+          { t: 'بهترین ابزارهای کدنویسی هوش مصنوعی ۲۰۲۶', href: '/tools/category/coding', items: tools.filter((t) => t.category === 'Coding') },
           { t: 'بهترین مولدهای تصویر هوش مصنوعی', href: '/tools/category/image', items: tools.filter((t) => t.category === 'Image') },
-          { t: 'ابزارهای رایگان و کاربردی AI', href: '/tools/collection/free', items: tools.filter((t) => t.pricing !== 'Paid') },
+          { t: 'ابزارهای رایگان و کاربردی هوش مصنوعی', href: '/tools/collection/free', items: tools.filter((t) => t.pricing !== 'Paid') },
           { t: 'بهترین ابزارهای صدا و موسیقی', href: '/tools/category/audio', items: tools.filter((t) => t.category === 'Audio') },
           { t: 'دستیارهای پژوهش و جستجو', href: '/tools/category/research', items: tools.filter((t) => t.category === 'Research') },
-          { t: 'اپ‌های متصل به Vigas API', href: '/tools/collection/vigas-api', items: tools.filter((t) => t.runsOnVigas) },
+          { t: 'اپ‌های متصل به API ویگاس', href: '/tools/collection/vigas-api', items: tools.filter((t) => t.runsOnVigas) },
         ]
       : [
           { t: 'Best AI coding tools in 2026', href: '/tools/category/coding', items: tools.filter((t) => t.category === 'Coding') },
@@ -103,15 +103,15 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
           {
             '@context': 'https://schema.org',
             '@type': 'CollectionPage',
-            name: isFa ? 'بهترین ابزارهای هوش مصنوعی ۲۰۲۶' : 'Best AI tools of 2026',
+            name: isFa ? 'بهترین ابزارهای هوش مصنوعی ۲۰۲۶ | ویگاس' : 'Best AI tools of 2026 | Vigas',
             inLanguage: lang,
             description: isFa
-              ? 'فهرست دست‌چین ابزارهای کدنویسی، پژوهش، تصویر، ویدیو، صوت و ایجنت‌های هوش مصنوعی با رأی توسعه‌دهندگان در ویگاس.'
-              : 'Curated directory of AI coding, research, image, video, audio, and agent apps ranked by builder upvotes on Vigas.',
+              ? 'فهرست جامع و بررسی تخصصی بهترین ابزارهای کدنویسی، پژوهش، اتوماسیون، تصویر، ویدیو، صوت و ایجنت‌های هوش مصنوعی در ویگاس با رأی توسعه‌دهندگان.'
+              : 'Curated directory of AI coding, research, workflow automation, image, video, audio, and agent apps ranked by builder upvotes on Vigas.',
             url: absoluteUrl('/tools'),
             mainEntity: {
               '@type': 'ItemList',
-              name: isFa ? 'دایرکتوری ابزارهای AI' : 'AI tools directory',
+              name: isFa ? 'دایرکتوری ابزارهای هوش مصنوعی ویگاس' : 'Vigas AI tools directory',
               numberOfItems: tools.length,
               itemListElement: tools.map((t, i) => ({
                 '@type': 'ListItem',
@@ -127,33 +127,40 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
       <SiteHeader active="tools" lang={lang} />
       <main id="main" className="wrap">
         <Breadcrumb lang={lang} items={[{ name: homeLabel, href: homeHref }, { name: toolsLabel }]} style={{ paddingTop: 18 }} />
-        <header style={{ padding: '10px 0 18px', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
-            <h1
-              className="sf"
-              style={{
-                fontSize: isFa ? 'clamp(28px,3.2vw,40px)' : 'clamp(30px,3.6vw,44px)',
-                lineHeight: isFa ? 1.15 : 1,
-                letterSpacing: isFa ? 0 : '-.025em',
-                fontWeight: isFa ? 700 : 400,
-                margin: 0,
-              }}
-            >
-              {isFa ? (
-                <>
-                  دایرکتوری <em className="hi">ابزارهای AI</em>
-                </>
-              ) : (
-                <>
-                  AI <em className="hi">tools</em>
-                </>
-              )}
-            </h1>
-            <span className="mn" style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
-              {isFa ? `${tools.length} ابزار تأییدشده · رتبه‌بندی با رأی کاربران` : `${tools.length} verified apps · ranked by builders`}
-            </span>
+        <header style={{ padding: '10px 0 18px', display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          <div style={{ flex: '1 1 520px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+              <h1
+                className="sf"
+                style={{
+                  fontSize: isFa ? 'clamp(28px,3.2vw,40px)' : 'clamp(30px,3.6vw,44px)',
+                  lineHeight: isFa ? 1.15 : 1,
+                  letterSpacing: isFa ? 0 : '-.025em',
+                  fontWeight: isFa ? 700 : 400,
+                  margin: 0,
+                }}
+              >
+                {isFa ? (
+                  <>
+                    دایرکتوری <em className="hi">ابزارهای هوش مصنوعی</em>
+                  </>
+                ) : (
+                  <>
+                    AI <em className="hi">tools</em> directory
+                  </>
+                )}
+              </h1>
+              <span className="mn" style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
+                {isFa ? `${tools.length} ابزار تأییدشده · بررسی و رتبه‌بندی در ویگاس` : `${tools.length} verified apps · ranked by builders`}
+              </span>
+            </div>
+            <p style={{ margin: '10px 0 0', fontSize: 14.5, lineHeight: isFa ? 1.85 : 1.65, color: 'var(--vg-ink2)', maxWidth: 740 }}>
+              {isFa
+                ? 'بهترین ابزارهای هوش مصنوعی ۲۰۲۶ را در دسته‌های کدنویسی، ایجنت‌ها و اتوماسیون، پژوهش، تولید تصویر، ویدیو، صوت و بهره‌وری مقایسه کنید. هر ابزار در ویگاس با تصویر واقعی محیط کار، مدل قیمت‌گذاری شفاف و سازگاری با API ویگاس معرفی شده است.'
+                : 'Compare the best AI tools of 2026 across coding editors, workflow agents, research engines, image studios, video, audio, and productivity—complete with verified screenshots, pricing tiers, and Vigas API compatibility.'}
+            </p>
           </div>
-          <a href="#submit" className="btn gh" style={{ minHeight: 40, padding: '0 16px', fontSize: 13.5 }}>
+          <a href="#submit" className="btn gh" style={{ minHeight: 40, padding: '0 16px', fontSize: 13.5, flexShrink: 0 }}>
             <Icon name="plus" size={15} />
             {isFa ? 'ثبت ابزار جدید' : 'Submit app'}
           </a>
@@ -310,15 +317,122 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
               </Link>
             ))}
             <Link href="/tools/collection/free" className="tag">
-              {isFa ? 'ابزارهای رایگان AI' : 'Free AI tools'}
+              {isFa ? 'ابزارهای رایگان هوش مصنوعی' : 'Free AI tools'}
             </Link>
             <Link href="/tools/collection/vigas-api" className="tag">
-              {isFa ? 'اپ‌های Vigas API' : 'Vigas API apps'}
+              {isFa ? 'اپ‌های API ویگاس' : 'Vigas API apps'}
             </Link>
             <Link href="/tools/collection/new" className="tag">
               {isFa ? 'معرفی‌های تازه' : 'New launches'}
             </Link>
           </nav>
+        </section>
+
+        {/* Collapsible Comprehensive SEO Buying Guide */}
+        <section aria-labelledby="tools-seo-guide" style={{ padding: '44px 0', borderTop: '1px solid var(--vg-line)' }}>
+          <div className="lbl">{isFa ? '§ راهنمای جامع انتخاب ابزار' : '§ Complete 2026 buying guide'}</div>
+          <h2
+            id="tools-seo-guide"
+            className="sf"
+            style={{
+              fontSize: isFa ? 'clamp(24px,2.6vw,34px)' : 'clamp(26px,2.8vw,38px)',
+              margin: '8px 0 12px',
+              lineHeight: isFa ? 1.25 : 1.06,
+              letterSpacing: isFa ? 0 : '-.02em',
+              fontWeight: isFa ? 700 : 400,
+            }}
+          >
+            {isFa ? (
+              <>
+                چطور بهترین <em className="hi">ابزار هوش مصنوعی</em> را انتخاب کنیم؟
+              </>
+            ) : (
+              <>
+                How to choose the right <em className="hi">AI tools</em> in 2026.
+              </>
+            )}
+          </h2>
+          <p style={{ margin: '0 0 20px', fontSize: 15, lineHeight: isFa ? 1.85 : 1.65, color: 'var(--vg-ink2)', maxWidth: 820 }}>
+            {isFa
+              ? `دایرکتوری ابزارهای هوش مصنوعی ویگاس شامل ${tools.length} محصول منتخب در هفت دسته کلیدی است. برای جلوگیری از پرداخت اشتراک‌های تکراری، در هر بخش مشخص کرده‌ایم کدام ابزارها رایگان یا متن‌باز هستند و کدام‌یک مستقیماً با کلید API ویگاس و نرخ مستقیم آزمایشگاه کار می‌کنند.`
+              : `The Vigas AI directory tracks ${tools.length} verified applications across seven core categories. Every listing documents transparent pricing, real product screenshots, and whether the app supports Bring-Your-Own-Key (BYOK) routing through the Vigas OpenAI-compatible gateway.`}
+          </p>
+
+          <div style={{ display: 'grid', gap: 10 }}>
+            {(isFa
+              ? [
+                  {
+                    q: 'بهترین ابزارهای کدنویسی و برنامه‌نویسی هوش مصنوعی (IDE و ترمینال)',
+                    a: 'اگر به دنبال محیط توسعه کامل هستید، Cursor و Windsurf بهترین تجربه تکمیل کد و ویرایش چندفایلی را ارائه می‌دهند. برای برنامه‌نویسان ترمینال و متن‌باز، Claude Code، Aider، Cline، OpenCode و Kilo Code کنترل کامل روی تغییرات Git و اجرای تست‌ها دارند و بسیاری از آن‌ها با کلید API ویگاس (https://api.vigas.ai/v1) بدون کارمزد اضافه کار می‌کنند.',
+                  },
+                  {
+                    q: 'ابزارهای اتوماسیون، ساخت ایجنت و چت سازمانی (n8n، Dify و Open WebUI)',
+                    a: 'برای ساخت ایجنت‌های خودکار متصل به دیتابیس، تلگرام، ایمیل و سیستم‌های RAG، ابزارهای متن‌باز n8n و Dify استاندارد سال ۲۰۲۶ هستند. اگر یک رابط چت اختصاصی و امن برای تیم خود می‌خواهید، Open WebUI را روی سرور شخصی نصب کنید و با اتصال کلید API ویگاس به بیش از ۲۵ مدل پیشتاز (کلود، جمنای، دیپ‌سیک و GPT) دسترسی یکپارچه بدهید.',
+                  },
+                  {
+                    q: 'دستیارهای پژوهش، تحلیل اسناد و جستجوی استنادی',
+                    a: 'برای تحقیق سریع با ارجاع به منابع زنده وب، Perplexity بهترین انتخاب است. برای تحلیل فایل‌های PDF حجیم، مقالات علمی و ساخت پادکست خلاصه، NotebookLM و Claude عملکرد بی‌رقیبی دارند و DeepSeek بهترین نسبت کیفیت به هزینه را در استدلال عمیق و فارسی‌نویسی ارائه می‌دهد.',
+                  },
+                  {
+                    q: 'بهترین ابزارهای تولید تصویر، ویدیو و صدا با هوش مصنوعی',
+                    a: 'در تولید تصویر، Midjourney برای کارگردانی هنری و نورپردازی سینمایی و Ideogram برای نوشتن متن خوانا، لوگو و پوستر پیشتازند. در ویدیو، Runway، Kling AI، Luma Dream Machine و HeyGen (برای آواتار سخنگو و دوبله) و در صدا و موسیقی، ElevenLabs و Suno استاندارد صنعتی محسوب می‌شوند.',
+                  },
+                  {
+                    q: 'تفاوت اشتراک ماهانه با ابزارهای BYOK متصل به API ویگاس چیست؟',
+                    a: 'در ابزارهای اشتراکی، معمولاً برای هر سرویس ۲۰ دلار در ماه می‌پردازید حتی اگر مصرف کمی داشته باشید. اما ابزارهای BYOK مانند Cline، Aider، n8n، Dify و Open WebUI اجازه می‌دهند یک کلید API ویگاس وارد کنید و فقط به اندازه توکن واقعی مصرفی از کیف‌پول اعتباری خود (همراه با ۵ دلار اعتبار هدیه اولیه) پرداخت نمایید.',
+                  },
+                ]
+              : [
+                  {
+                    q: 'Best AI coding editors, CLI agents & BYOK workflows',
+                    a: 'For full AI-first IDE experiences, Cursor and Windsurf lead multi-file refactoring and inline completions. For terminal-first or open-source BYOK control, Claude Code, Cline, Aider, OpenCode, and Kilo Code let engineers inspect every diff and route directly through api.vigas.ai/v1 with zero token markup.',
+                  },
+                  {
+                    q: 'AI workflow automation, RAG & self-hosted team workspaces',
+                    a: 'Engineering and ops teams standardize on n8n and Dify to orchestrate multi-step AI agents, webhooks, and document RAG pipelines. For privacy-first internal chat across Claude, Gemini, and DeepSeek, Open WebUI pairs cleanly with a single Vigas prepaid API balance.',
+                  },
+                  {
+                    q: 'Research answer engines, long-document synthesis & open weights',
+                    a: 'Perplexity excels at live web answers with checkable citations, NotebookLM turns dense PDFs into grounded summaries and audio briefs, Claude handles nuanced long-context writing and Artifacts, DeepSeek leads open-weight cost efficiency, and Hugging Face anchors the open model ecosystem.',
+                  },
+                  {
+                    q: 'Best AI image, video, voice & music generation studios',
+                    a: 'Midjourney remains the benchmark for editorial lighting while Ideogram dominates legible typography and logos. For video, Runway, Luma Dream Machine, Kling AI, and HeyGen cover cinematic shots and multilingual avatars; ElevenLabs and Suno lead speech synthesis and music.',
+                  },
+                  {
+                    q: 'Why BYOK tools on the Vigas API save teams up to 70%',
+                    a: 'Stacking separate $20/month seat subscriptions locks you into one vendor. Open-source BYOK apps (Cline, Aider, OpenCode, Dify, n8n, Open WebUI) connect to one OpenAI-compatible Vigas key so you pay raw pass-through per-token rates across 25+ frontier models.',
+                  },
+                ]
+            ).map((item, idx) => (
+              <details
+                key={item.q}
+                open={idx === 0}
+                className="card"
+                style={{ borderRadius: 16, padding: '2px 18px', border: '1px solid var(--vg-line)' }}
+              >
+                <summary
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                    padding: '14px 0',
+                    cursor: 'pointer',
+                    fontSize: 15.5,
+                    fontWeight: 600,
+                    color: 'var(--vg-ink)',
+                  }}
+                >
+                  <h3 style={{ margin: 0, font: 'inherit' }}>{item.q}</h3>
+                  <Icon name="chevDown" size={16} style={{ color: 'var(--vg-orange-text)', flexShrink: 0 }} />
+                </summary>
+                <p style={{ margin: '0 0 16px', fontSize: 14.5, lineHeight: isFa ? 1.9 : 1.7, color: 'var(--vg-ink2)' }}>
+                  {item.a}
+                </p>
+              </details>
+            ))}
+          </div>
         </section>
 
         <section aria-labelledby="tools-faq" style={{ display: 'flex', flexWrap: 'wrap', gap: 32, padding: '40px 0 56px', borderTop: '1px solid var(--vg-line)' }}>
@@ -430,8 +544,8 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
   const faqItems = getToolDetailFaq(tool, all, rank, categoryRank, lang);
   const previewUrl = toolImageUrl(tool.slug, tool.imageUrl);
   const homeHref = isFa ? '/fa' : '/';
-  const homeLabel = isFa ? 'خانه' : 'Home';
-  const toolsLabel = isFa ? 'ابزارها' : 'Tools';
+  const homeLabel = isFa ? 'ویگاس' : 'Home';
+  const toolsLabel = isFa ? 'ابزارهای هوش مصنوعی' : 'AI Tools';
 
   const ld = [
     {

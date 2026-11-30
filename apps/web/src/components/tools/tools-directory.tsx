@@ -13,7 +13,7 @@ import { Icon, ToolMark } from '../ui';
 import { VoteButton, type VoteState } from './vote-button';
 
 type Sort = 'votes' | 'rating' | 'new';
-const PAGE = 24;
+const PAGE = 40;
 
 const PRICING_FA: Record<string, string> = {
   Free: 'رایگان',
@@ -232,7 +232,7 @@ export function ToolsDirectory({
               }}
               style={{ minHeight: 36, padding: '0 14px' }}
             >
-              Vigas API
+              {isFa ? 'API ویگاس' : 'Vigas API'}
             </button>
           </>
         )}
@@ -276,14 +276,14 @@ export function ToolsDirectory({
                   <Link href={`/tools/${t.slug}`} className="tool-thumb" aria-label={isFa ? `مشاهده جزئیات ${t.name}` : `Open ${t.name} details`}>
                     <img
                       src={previewUrl}
-                      alt={isFa ? `پیش‌نمایش ابزار ${t.name} در دسته ${catLabel(t.category)}` : `${t.name} — ${t.category} AI app preview`}
+                      alt={isFa ? `تصویر واقعی رابط کاربری ${t.name} در دسته ${catLabel(t.category)}` : `${t.name} — ${t.category} AI app screenshot`}
                       width={640}
                       height={360}
                       loading="lazy"
                     />
                   </Link>
                 )}
-                <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
+                <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                   <div style={{ display: 'flex', gap: 11, alignItems: 'flex-start' }}>
                     <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={42} radius={11} fontSize={18} />
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -291,7 +291,7 @@ export function ToolsDirectory({
                         <Link href={`/tools/${t.slug}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {t.name}
                         </Link>
-                        {t.runsOnVigas && <Icon name="verified" size={14} style={{ color: 'var(--vg-blue)' }} label={isFa ? 'متصل به Vigas API' : 'Runs on the Vigas API'} />}
+                        {t.runsOnVigas && <Icon name="verified" size={14} style={{ color: 'var(--vg-blue)' }} label={isFa ? 'متصل به API ویگاس' : 'Runs on the Vigas API'} />}
                       </h3>
                       <p
                         dir={isFa ? 'rtl' : 'ltr'}
@@ -299,7 +299,7 @@ export function ToolsDirectory({
                           margin: '4px 0 0',
                           color: 'var(--vg-ink2)',
                           fontSize: 13.5,
-                          lineHeight: isFa ? 1.65 : 1.42,
+                          lineHeight: isFa ? 1.65 : 1.45,
                           textAlign: isFa ? 'right' : undefined,
                           display: '-webkit-box',
                           WebkitLineClamp: 2,
@@ -312,6 +312,55 @@ export function ToolsDirectory({
                     </div>
                     <VoteButton name={t.name} state={st} busy={busy === t.slug} onClick={() => vote(t)} lang={lang} />
                   </div>
+                  <details style={{ borderTop: '1px solid var(--vg-line)', paddingTop: 8 }}>
+                    <summary
+                      style={{
+                        listStyle: 'none',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        fontSize: 12.5,
+                        color: 'var(--vg-ink3)',
+                        fontWeight: 500,
+                      }}
+                    >
+                      <span>{isFa ? 'توضیحات بیشتر و ویژگی‌ها' : 'More details & highlights'}</span>
+                      <Icon name="chevDown" size={13} style={{ color: 'var(--vg-ink3)' }} />
+                    </summary>
+                    <p
+                      dir={isFa ? 'rtl' : 'ltr'}
+                      style={{
+                        margin: '8px 0 6px',
+                        fontSize: 12.8,
+                        lineHeight: isFa ? 1.75 : 1.55,
+                        color: 'var(--vg-ink2)',
+                      }}
+                    >
+                      {localized.description}
+                    </p>
+                    {localized.highlights.length > 0 && (
+                      <ul
+                        style={{
+                          margin: '4px 0 6px',
+                          paddingInlineStart: 16,
+                          fontSize: 12.2,
+                          lineHeight: isFa ? 1.7 : 1.5,
+                          color: 'var(--vg-ink3)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 2,
+                        }}
+                      >
+                        {localized.highlights.map((h) => (
+                          <li key={h}>{h}</li>
+                        ))}
+                      </ul>
+                    )}
+                    <Link href={`/tools/${t.slug}`} style={{ fontSize: 12.5, color: 'var(--vg-orange-text)', fontWeight: 600 }}>
+                      {isFa ? `مشاهده بررسی کامل ${t.name} ←` : `Read full ${t.name} review →`}
+                    </Link>
+                  </details>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 'auto', paddingTop: 2 }}>
                     <Link href={`/tools/category/${t.category.toLowerCase()}`} className="pill" style={{ color: 'var(--vg-ink2)' }}>
                       {catLabel(t.category)}
@@ -320,8 +369,8 @@ export function ToolsDirectory({
                       {pricingLabel(t.pricing)}
                     </span>
                     {t.runsOnVigas && (
-                      <Link href="/tools/collection/vigas-api" className="pill" dir="ltr" style={{ background: 'var(--vg-orange-soft)', color: 'var(--vg-orange-text)' }}>
-                        Vigas API
+                      <Link href="/tools/collection/vigas-api" className="pill" style={{ background: 'var(--vg-orange-soft)', color: 'var(--vg-orange-text)' }}>
+                        {isFa ? 'API ویگاس' : 'Vigas API'}
                       </Link>
                     )}
                     {t.isNew && (

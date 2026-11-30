@@ -4,7 +4,7 @@ import { pageMetadata } from '@/lib/seo';
 export const metadata = pageMetadata({
   title: 'Best AI Tools of 2026 — App Directory',
   description:
-    'Discover 24 verified AI coding agents, research apps, image studios, video & voice tools ranked by builder upvotes and real ratings on Vigas.',
+    'Discover 34 verified AI coding agents, research workspaces, workflow automations, image studios, video & voice tools ranked by builder upvotes on Vigas.',
   path: '/tools',
 });
 
