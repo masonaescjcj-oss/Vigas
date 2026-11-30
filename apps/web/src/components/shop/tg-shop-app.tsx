@@ -837,10 +837,10 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
             {/* Greeting */}
             <div className="vg-sh-greeting">
               <span>
-                {greetingByHour(edition)}، {data.user.firstName} 👋
+                {greetingByHour(edition)}، {data.user.firstName}
               </span>
               <span style={{ fontSize: 11.5, color: 'var(--sh-gold)', fontWeight: 700 }}>
-                {isFa ? 'نسخه تومان 🇮🇷' : 'USD Edition 🌍'}
+                {isFa ? 'نسخه تومان' : 'USD Edition'}
               </span>
             </div>
 
@@ -876,10 +876,10 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
               ))}
             </div>
 
-            {/* Promo Banner (PremStore inspired) */}
+            {/* Promo Banner */}
             {data.settings.promoCode && (
               <div className="vg-sh-promo">
-                <span>{isFa ? data.settings.promoBannerFa : data.settings.promoBannerEn}</span>
+                <span>{(isFa ? data.settings.promoBannerFa : data.settings.promoBannerEn).replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '')}</span>
                 <button
                   type="button"
                   className="vg-sh-promo-code"
@@ -890,7 +890,7 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
               </div>
             )}
 
-            {/* Today's Pick Carousel (ref_2_store.png) */}
+            {/* Today's Pick Carousel */}
             {section === 'services' && !search && brandFilter === 'all' && todaysPicks.length > 0 && (
               <div className="vg-sh-carousel">
                 {todaysPicks.map((p) => {
@@ -905,7 +905,7 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
                       <ShopProductCover product={p} variant="hero" edition={edition} />
                       <div className="vg-sh-pick-foot">
                         <div style={{ minWidth: 0 }}>
-                          <div className="vg-sh-pick-eyebrow">🔥 {isFa ? 'پیشنهاد امروز ویگاس' : "TODAY'S PICK"}</div>
+                          <div className="vg-sh-pick-eyebrow">{isFa ? 'پیشنهاد امروز ویگاس' : "TODAY'S PICK"}</div>
                           <div className="vg-sh-pick-title">{isFa ? p.titleFa : p.titleEn}</div>
                         </div>
                         <button type="button" className="vg-gold-pill" style={{ flexShrink: 0 }}>
@@ -934,7 +934,7 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
               </div>
             </div>
 
-            {/* Product Grid (ref_3_grid.png) */}
+            {/* Product Grid */}
             <div className="vg-sh-sec-head">
               <h2>
                 {section === 'verify'
@@ -973,9 +973,7 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
           </main>
         )}
 
-        {/* ═══════════════════════════════════════════════════════════════════
-            TAB 2: ORDERS
-            ═══════════════════════════════════════════════════════════════════ */}
+        {/* TAB 2: ORDERS */}
         {tab === 'orders' && (
           <main className="vg-sh-body">
             <div className="vg-sh-sec-head">
@@ -984,8 +982,8 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
             </div>
 
             {data.orders.length === 0 ? (
-              <div className="vg-sh-panel" style={{ textAlign: 'center', padding: '36px 18px' }}>
-                <div style={{ fontSize: 32 }}>🛍️</div>
+              <div className="vg-sh-panel" style={{ textAlign: 'center', padding: '36px 18px', alignItems: 'center' }}>
+                <Icon name="briefcase" size={28} style={{ color: 'var(--sh-muted)' }} />
                 <div style={{ fontWeight: 800, fontSize: 15 }}>
                   {isFa ? 'هنوز سفارشی ثبت نکرده‌اید' : 'No orders yet'}
                 </div>
@@ -1025,7 +1023,7 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
                         style={{
                           background: 'rgba(34, 197, 94, 0.1)',
                           border: '1px solid rgba(34, 197, 94, 0.3)',
-                          borderRadius: 14,
+                          borderRadius: 12,
                           padding: 12,
                           display: 'flex',
                           flexDirection: 'column',
@@ -1033,7 +1031,7 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
                         }}
                       >
                         <div style={{ fontSize: 11.5, fontWeight: 800, color: '#4ade80' }}>
-                          {isFa ? '🔐 اطلاعات تحویل سفارش:' : '🔐 Delivered Item:'}
+                          {isFa ? 'اطلاعات تحویل سفارش:' : 'Delivered Item:'}
                         </div>
                         <pre
                           style={{
@@ -1069,13 +1067,13 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
                           setReceiptLast4(ord.cardLast4 ?? '');
                         }}
                       >
-                        {isFa ? '🧾 ثبت رسید کارت‌به‌کارت' : 'Submit Bank Receipt'}
+                        {isFa ? 'ثبت رسید کارت‌به‌کارت' : 'Submit Bank Receipt'}
                       </button>
                     )}
 
                     {ord.status === 'awaiting_payment' && ord.checkoutUrl && (
                       <button type="button" className="vg-gold-pill" onClick={() => openExternalUrl(ord.checkoutUrl!)}>
-                        {isFa ? '💳 ادامه پرداخت در درگاه' : '💳 Continue to Payment'}
+                        {isFa ? 'ادامه پرداخت در درگاه' : 'Continue to Payment'}
                       </button>
                     )}
                   </div>
@@ -1085,26 +1083,26 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
           </main>
         )}
 
-        {/* ═══════════════════════════════════════════════════════════════════
-            TAB 3: TASKS & EARN (Toman for FA / USD for EN)
-            ═══════════════════════════════════════════════════════════════════ */}
+        {/* TAB 3: TASKS & EARN */}
         {tab === 'tasks' && (
           <main className="vg-sh-body">
-            {/* Hero Bonus Banner */}
             <div
               className="vg-sh-panel"
               style={{
                 background:
-                  'radial-gradient(240px 180px at 85% 15%, rgba(255,106,26,0.28), transparent 72%), linear-gradient(155deg, #1b1613, #12141b)',
-                borderColor: 'rgba(255,106,26,0.32)',
+                  'radial-gradient(240px 180px at 85% 15%, rgba(255,106,26,0.2), transparent 72%), linear-gradient(155deg, #171514, #11131a)',
+                borderColor: 'rgba(255,106,26,0.28)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--sh-gold)' }}>
-                  {isFa ? '🎁 اعتبار پاداش قابل خرید شما' : '🎁 Earned Bonus Store Credit'}
+                  {isFa ? 'اعتبار پاداش قابل خرید شما' : 'Earned Bonus Store Credit'}
                 </span>
                 <span className="vg-sh-pill-btn">
-                  🔥 {data.user.streakDays} {isFa ? 'روز استریک' : 'day streak'}
+                  <Icon name="flame" size={13} style={{ color: 'var(--sh-orange)' }} />
+                  <span>
+                    {data.user.streakDays} {isFa ? 'روز استریک' : 'day streak'}
+                  </span>
                 </span>
               </div>
               <div style={{ fontSize: 28, fontWeight: 800 }}>
@@ -1112,8 +1110,8 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
               </div>
               <p style={{ margin: 0, fontSize: 12, color: 'var(--sh-muted)', lineHeight: 1.55 }}>
                 {isFa
-                  ? `با انجام تسک‌ها و دعوت دوستان، موجودی تومانی هدیه بگیرید و تا ${data.settings.maxBonusPct}٪ مبلغ هر سفارش را رایگان پرداخت کنید!`
-                  : `Complete tasks & invite friends to earn USD store credit and cover up to ${data.settings.maxBonusPct}% of every order!`}
+                  ? `با انجام تسک‌ها و دعوت دوستان، موجودی تومانی هدیه بگیرید و تا ${data.settings.maxBonusPct}٪ مبلغ هر سفارش را رایگان پرداخت کنید.`
+                  : `Complete tasks & invite friends to earn USD store credit and cover up to ${data.settings.maxBonusPct}% of every order.`}
               </p>
             </div>
 
@@ -1122,7 +1120,7 @@ export function TgShopApp({ initialTab = 'store', initialProductSlug = null }: {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontWeight: 800, fontSize: 15 }}>
-                    {isFa ? '🤝 دعوت دوستان + پورسانت خرید' : '🤝 Invite Friends & Earn'}
+                    {isFa ? 'دعوت دوستان + پورسانت خرید' : 'Invite Friends & Earn'}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--sh-muted)', marginTop: 2 }}>
                     {isFa

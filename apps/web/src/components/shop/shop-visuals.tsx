@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import type { ShopCoverTheme, ShopCurrency, ShopEdition, ShopProductView } from '@vigas/db';
+import type { ShopCurrency, ShopEdition, ShopProductView } from '@vigas/db';
 import { Icon, LogoMark } from '../ui';
 
 export function formatIrt(amount: number, edition: ShopEdition = 'fa'): string {
@@ -45,141 +45,220 @@ export function greetingByHour(edition: ShopEdition): string {
   return 'Good evening';
 }
 
-export function coverThemeBg(theme: ShopCoverTheme, brandColor: string): string {
-  switch (theme) {
-    case 'light':
-      return 'linear-gradient(155deg, #FFFFFF 0%, #F2F4F8 100%)';
-    case 'orange':
-      return 'linear-gradient(135deg, #FFB84D 0%, #FF6A1A 52%, #C93D0B 100%)';
-    case 'blue':
-      return 'linear-gradient(135deg, #4CC2FF 0%, #1F7BF2 58%, #0F3D8A 100%)';
-    case 'emerald':
-      return 'linear-gradient(135deg, #34D399 0%, #059669 55%, #064E3B 100%)';
-    case 'purple':
-      return 'linear-gradient(135deg, #C084FC 0%, #7C3AED 55%, #3B1278 100%)';
-    case 'dark':
-    default:
-      return `linear-gradient(135deg, #1E212B 0%, #0E1016 70%, ${brandColor}33 100%)`;
-  }
+interface BrandVisualMeta {
+  imgSrc?: string;
+  invertOnDark?: boolean;
+  accent: string;
+  surfaceTint: string;
+  label: string;
+  subtitle: string;
 }
 
-export function ShopBrandGlyph({ brand, size = 34, dark = false }: { brand: string; size?: number; dark?: boolean }) {
+const BRAND_META: Record<string, BrandVisualMeta> = {
+  vigas: {
+    accent: '#FF6A1A',
+    surfaceTint: 'rgba(255, 106, 26, 0.14)',
+    label: 'Vigas API',
+    subtitle: 'UNIFIED GATEWAY',
+  },
+  openai: {
+    imgSrc: '/orgs/openai.png',
+    invertOnDark: true,
+    accent: '#10A37F',
+    surfaceTint: 'rgba(16, 163, 127, 0.14)',
+    label: 'OpenAI',
+    subtitle: 'CHATGPT PLUS',
+  },
+  anthropic: {
+    imgSrc: '/tools/icons/claude.png',
+    accent: '#D97757',
+    surfaceTint: 'rgba(217, 119, 87, 0.15)',
+    label: 'Claude',
+    subtitle: 'ANTHROPIC PRO',
+  },
+  google: {
+    imgSrc: '/orgs/google.png',
+    accent: '#4285F4',
+    surfaceTint: 'rgba(66, 133, 244, 0.15)',
+    label: 'Google AI',
+    subtitle: 'GEMINI PRO + 2TB',
+  },
+  cursor: {
+    imgSrc: '/tools/icons/cursor.png',
+    accent: '#A78BFA',
+    surfaceTint: 'rgba(167, 139, 250, 0.14)',
+    label: 'Cursor',
+    subtitle: 'AI CODE EDITOR',
+  },
+  perplexity: {
+    imgSrc: '/tools/icons/perplexity.png',
+    accent: '#20B8CD',
+    surfaceTint: 'rgba(32, 184, 205, 0.15)',
+    label: 'Perplexity',
+    subtitle: 'DEEP RESEARCH',
+  },
+  elevenlabs: {
+    imgSrc: '/tools/icons/elevenlabs.png',
+    invertOnDark: true,
+    accent: '#E5E7EB',
+    surfaceTint: 'rgba(229, 231, 235, 0.1)',
+    label: 'ElevenLabs',
+    subtitle: 'VOICE AI STUDIO',
+  },
+  suno: {
+    imgSrc: '/tools/icons/suno.png',
+    accent: '#F472B6',
+    surfaceTint: 'rgba(244, 114, 182, 0.14)',
+    label: 'Suno',
+    subtitle: 'AI MUSIC PRO',
+  },
+  telegram: {
+    accent: '#29A8EA',
+    surfaceTint: 'rgba(41, 168, 234, 0.16)',
+    label: 'Telegram',
+    subtitle: 'OFFICIAL GIFT',
+  },
+  linkedin: {
+    accent: '#0A66C2',
+    surfaceTint: 'rgba(10, 102, 194, 0.16)',
+    label: 'LinkedIn',
+    subtitle: 'PREMIUM COUPON',
+  },
+  airtable: {
+    accent: '#FCB400',
+    surfaceTint: 'rgba(252, 180, 0, 0.14)',
+    label: 'Airtable',
+    subtitle: 'TEAM PLAN 12M',
+  },
+  spotify: {
+    accent: '#1DB954',
+    surfaceTint: 'rgba(29, 185, 84, 0.15)',
+    label: 'Spotify',
+    subtitle: 'INDIVIDUAL PRO',
+  },
+  apple: {
+    accent: '#E2E8F0',
+    surfaceTint: 'rgba(226, 232, 240, 0.1)',
+    label: 'Apple US',
+    subtitle: 'OFFICIAL GIFT CARD',
+  },
+};
+
+export function getBrandVisualMeta(brand: string): BrandVisualMeta {
+  return (
+    BRAND_META[brand.toLowerCase()] ?? {
+      accent: '#FF6A1A',
+      surfaceTint: 'rgba(255, 106, 26, 0.12)',
+      label: brand,
+      subtitle: 'OFFICIAL PLAN',
+    }
+  );
+}
+
+/** Crisp real brand emblem (uses bundled official PNG assets or high-precision brand SVGs). */
+export function ShopBrandLogo({ brand, size = 34 }: { brand: string; size?: number }) {
   const b = brand.toLowerCase();
-  const fg = dark ? '#111318' : '#FFFFFF';
+  const meta = getBrandVisualMeta(brand);
 
   if (b === 'vigas') {
-    return <LogoMark size={size} color={dark ? '#FF6A1A' : '#FFFFFF'} ink={dark ? '#111318' : '#FFFFFF'} />;
+    return <LogoMark size={size} color="#FF6A1A" ink="#FFFFFF" />;
   }
-  if (b === 'openai' || b === 'chatgpt') {
+
+  if (meta.imgSrc) {
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <circle cx="12" cy="12" r="9.5" stroke="#10A37F" strokeWidth="1.8" />
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={meta.imgSrc}
+        alt={brand}
+        width={size}
+        height={size}
+        loading="lazy"
+        style={{
+          width: size,
+          height: size,
+          objectFit: 'contain',
+          borderRadius: Math.round(size * 0.2),
+          filter: meta.invertOnDark ? 'brightness(0) invert(1)' : undefined,
+        }}
+      />
+    );
+  }
+
+  if (b === 'telegram') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>
+        <circle cx="16" cy="16" r="15" fill="#29A8EA" />
         <path
-          d="M12 6.5c2.2 0 4 1.8 4 4v3c0 2.2-1.8 4-4 4s-4-1.8-4-4v-3c0-2.2 1.8-4 4-4zm0 2.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"
-          stroke="#10A37F"
-          strokeWidth="1.7"
+          d="M22.9 10.2 8.9 15.6c-.9.35-.9.9-.15 1.15l3.55 1.1 8.2-5.15c.4-.25.75-.1.45.15l-6.65 6.05-.25 3.6c.35 0 .55-.15.75-.35l1.85-1.8 3.75 2.75c.7.4 1.2.2 1.35-.65l2.45-11.55c.25-1-.35-1.45-1.4-.7z"
+          fill="#FFFFFF"
         />
       </svg>
     );
   }
-  if (b === 'anthropic' || b === 'claude') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9" stroke={fg} strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
-    );
-  }
-  if (b === 'google' || b === 'gemini') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path d="M12 2.5c1.5 5.2 4.3 8 9.5 9.5-5.2 1.5-8 4.3-9.5 9.5-1.5-5.2-4.3-8-9.5-9.5 5.2-1.5 8-4.3 9.5-9.5z" fill={fg} />
-      </svg>
-    );
-  }
+
   if (b === 'linkedin') {
     return (
-      <span
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 3,
-          fontWeight: 800,
-          fontSize: Math.round(size * 0.62),
-          color: '#0A66C2',
-          letterSpacing: '-0.03em',
-          fontFamily: 'var(--font-display), sans-serif',
-        }}
-      >
-        Linked
-        <span style={{ background: '#0A66C2', color: '#fff', borderRadius: 4, padding: '0 4px', lineHeight: 1.15 }}>in</span>
-      </span>
-    );
-  }
-  if (b === 'elevenlabs') {
-    return (
-      <span
-        style={{
-          fontWeight: 800,
-          fontSize: Math.round(size * 0.56),
-          color: '#0B0C10',
-          letterSpacing: '-0.04em',
-          fontFamily: 'var(--font-display), sans-serif',
-        }}
-      >
-        IIElevenLabs
-      </span>
-    );
-  }
-  if (b === 'airtable') {
-    return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 800, fontSize: Math.round(size * 0.6), color: '#111318' }}>
-        <svg width={Math.round(size * 0.72)} height={Math.round(size * 0.72)} viewBox="0 0 24 24" fill="none" aria-hidden>
-          <path d="M12 3 21 7.2 12 11.4 3 7.2 12 3z" fill="#FCB400" />
-          <path d="M12.8 12.6 21 8.8v8.4l-8.2 3.8v-8.4z" fill="#18BFFF" />
-          <path d="M11.2 12.6 3 8.8v8.4l8.2 3.8v-8.4z" fill="#F82B60" />
-        </svg>
-        Airtable
-      </span>
-    );
-  }
-  if (b === 'telegram') {
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path d="M21 4.5 2.8 11.6c-1.2.5-1.2 1.2-.2 1.5l4.6 1.4 10.7-6.7c.5-.3 1-.1.6.2l-8.7 7.9-.3 4.7c.5 0 .7-.2 1-.5l2.4-2.3 4.9 3.6c.9.5 1.5.2 1.8-.8L22.5 5.9c.3-1.3-.5-1.9-1.5-1.4z" fill={fg} />
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>
+        <rect x="2" y="2" width="28" height="28" rx="6" fill="#0A66C2" />
+        <circle cx="10.2" cy="10.4" r="2.1" fill="#FFFFFF" />
+        <rect x="8.4" y="14.1" width="3.6" height="10.2" rx="0.6" fill="#FFFFFF" />
+        <path
+          d="M14.4 14.1h3.4v1.45h.05c.48-.9 1.65-1.85 3.4-1.85 3.62 0 4.3 2.38 4.3 5.48v5.12h-3.6v-4.54c0-1.08-.02-2.48-1.5-2.48-1.52 0-1.75 1.18-1.75 2.4v4.62h-3.3V14.1z"
+          fill="#FFFFFF"
+        />
       </svg>
     );
   }
-  if (b === 'apple') {
-    return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: Math.round(size * 0.6), color: '#111318' }}>
-        <Icon name="wallet" size={Math.round(size * 0.65)} />
-        Apple US
-      </span>
-    );
-  }
+
   if (b === 'spotify') {
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <circle cx="12" cy="12" r="9.5" stroke={fg} strokeWidth="1.8" />
-        <path d="M7.5 10c3-.9 6.7-.6 9.5 1M8.3 13c2.4-.7 5.4-.4 7.7.8M9.2 15.8c1.8-.5 4-.3 5.8.6" stroke={fg} strokeWidth="1.8" strokeLinecap="round" />
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>
+        <circle cx="16" cy="16" r="14.5" fill="#1DB954" />
+        <path d="M9.6 13.1c4.1-1.2 9.2-.9 12.9 1.3" stroke="#0B0C10" strokeWidth="2.3" strokeLinecap="round" />
+        <path d="M10.7 17.1c3.3-1 7.4-.6 10.4 1.1" stroke="#0B0C10" strokeWidth="2" strokeLinecap="round" />
+        <path d="M11.8 20.9c2.5-.7 5.7-.4 8 .9" stroke="#0B0C10" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
     );
   }
+
+  if (b === 'airtable') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>
+        <path d="M16 4.5 28 9.6 16 14.8 4 9.6 16 4.5z" fill="#FCB400" />
+        <path d="M17.2 16.4 28 11.7v11.1L17.2 27.5V16.4z" fill="#18BFFF" />
+        <path d="M14.8 16.4 4 11.7v11.1l10.8 4.7V16.4z" fill="#F82B60" />
+      </svg>
+    );
+  }
+
+  if (b === 'apple') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="#F8FAFC" aria-hidden>
+        <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+      </svg>
+    );
+  }
+
   return (
     <span
       style={{
+        width: size,
+        height: size,
+        borderRadius: 10,
+        background: meta.surfaceTint,
+        color: meta.accent,
+        display: 'grid',
+        placeItems: 'center',
         fontWeight: 800,
-        fontSize: Math.round(size * 0.54),
-        color: fg,
-        letterSpacing: '-0.02em',
-        fontFamily: 'var(--font-display), sans-serif',
+        fontSize: Math.round(size * 0.48),
       }}
     >
-      {brand}
+      {brand.slice(0, 1).toUpperCase()}
     </span>
   );
 }
 
+/** High-craft studio artwork header used on Product Cards, Carousels, and Detail Pages. */
 export function ShopProductCover({
   product,
   variant = 'grid',
@@ -187,32 +266,42 @@ export function ShopProductCover({
   style,
 }: {
   product: ShopProductView;
-  variant?: 'hero' | 'grid' | 'detail';
+  variant?: 'hero' | 'grid' | 'detail' | 'web';
   edition?: ShopEdition;
   style?: CSSProperties;
 }) {
-  const isLight = product.coverTheme === 'light';
-  const bg = coverThemeBg(product.coverTheme, product.brandColor);
+  const meta = getBrandVisualMeta(product.brand);
   const badge = edition === 'fa' ? product.badgeFa : product.badgeEn;
-  const sub = product.variants[0] ? (edition === 'fa' ? product.variants[0].durationLabelFa : product.variants[0].durationLabelEn) : '';
+  const firstVar = product.variants[0];
+  const duration = firstVar ? (edition === 'fa' ? firstVar.durationLabelFa : firstVar.durationLabelEn) : '';
+  const isInstant = firstVar?.deliveryType === 'vigas_credit' || firstVar?.deliveryType === 'auto_stock';
 
   if (variant === 'hero') {
     return (
       <div
-        className="vg-shop-cover vg-shop-cover-hero"
-        style={{ background: bg, color: isLight ? '#111318' : '#FFFFFF', ...style }}
+        className="vg-studio-cover vg-studio-hero"
+        style={{
+          background: `radial-gradient(260px 180px at 85% 15%, ${meta.accent}55, transparent 72%), linear-gradient(150deg, #1b1e28 0%, #101218 100%)`,
+          ...style,
+        }}
       >
-        <div className="vg-shop-cover-glow" aria-hidden />
-        <div className="vg-shop-cover-brandrow">
-          <span className="vg-shop-cover-iconchip">
-            <ShopBrandGlyph brand={product.brand} size={22} dark={isLight} />
-          </span>
-          <span className="vg-shop-cover-brandtitle">{product.brand === 'Vigas' ? 'Vigas API' : product.brand}</span>
+        <div className="vg-studio-hero-top">
+          <div className="vg-studio-logo-tile lg" style={{ borderColor: `${meta.accent}44` }}>
+            <ShopBrandLogo brand={product.brand} size={30} />
+          </div>
+          <div style={{ textAlign: 'start' }}>
+            <div className="vg-studio-kicker" dir="ltr" style={{ color: meta.accent }}>
+              {meta.subtitle}
+            </div>
+            <div className="vg-studio-wordmark" dir="ltr">
+              {meta.label}
+            </div>
+          </div>
         </div>
-        <div className="vg-shop-cover-pills">
-          {product.heroPills.slice(0, 3).map((pill, idx) => (
-            <span key={pill} className={`vg-shop-cover-pill${idx === 0 ? ' primary' : ''}`}>
-              {pill}
+        <div className="vg-studio-pills" dir="ltr">
+          {product.heroPills.slice(0, 3).map((pill) => (
+            <span key={pill} className="vg-studio-pill">
+              {pill.replace(/^[^\w$∞+]+/, '').trim()}
             </span>
           ))}
         </div>
@@ -222,22 +311,44 @@ export function ShopProductCover({
 
   return (
     <div
-      className={`vg-shop-cover vg-shop-cover-${variant}${isLight ? ' is-light' : ''}`}
-      style={{ background: bg, color: isLight ? '#111318' : '#FFFFFF', ...style }}
+      className={`vg-studio-cover vg-studio-${variant}`}
+      style={{
+        background: `radial-gradient(220px 130px at 50% 0%, ${meta.surfaceTint}, transparent 75%), linear-gradient(180deg, #151821 0%, #101219 100%)`,
+        ...style,
+      }}
     >
-      <div className="vg-shop-cover-center">
-        <ShopBrandGlyph brand={product.brand} size={variant === 'detail' ? 44 : 30} dark={isLight} />
-        {!['linkedin', 'elevenlabs', 'airtable', 'apple'].includes(product.brand.toLowerCase()) && (
-          <div className="vg-shop-cover-name">{product.brand}</div>
-        )}
-        {sub && <div className="vg-shop-cover-sub">{sub}</div>}
-      </div>
-      {variant === 'grid' && (
-        <span className="vg-shop-rating-pill" dir="ltr">
-          ★ {product.rating.toFixed(1)}
+      <div className="vg-studio-top-meta">
+        <span className="vg-studio-badge-soft">
+          {isInstant ? (
+            <>
+              <Icon name="bolt" size={11} style={{ color: '#FF6A1A' }} />
+              <span>{edition === 'fa' ? 'تحویل آنی' : 'Instant'}</span>
+            </>
+          ) : (
+            <span>{badge || (edition === 'fa' ? 'اورجینال' : 'Official')}</span>
+          )}
         </span>
-      )}
-      {variant === 'detail' && badge && <span className="vg-shop-detail-badge">{badge}</span>}
+        <span className="vg-studio-rating" dir="ltr">
+          <Icon name="star" size={11} style={{ color: '#EAB308' }} />
+          <span>{product.rating.toFixed(1)}</span>
+        </span>
+      </div>
+
+      <div className="vg-studio-center">
+        <div
+          className={`vg-studio-logo-tile ${variant === 'detail' ? 'xl' : variant === 'web' ? 'lg' : 'md'}`}
+          style={{ borderColor: `${meta.accent}33`, boxShadow: `0 12px 30px -10px ${meta.accent}55` }}
+        >
+          <ShopBrandLogo brand={product.brand} size={variant === 'detail' ? 42 : variant === 'web' ? 34 : 28} />
+        </div>
+        <div className="vg-studio-brand-row">
+          <span className="vg-studio-brand-label" dir="ltr">
+            {meta.label}
+          </span>
+          {duration && <span className="vg-studio-dot-sep">·</span>}
+          {duration && <span className="vg-studio-dur">{duration}</span>}
+        </div>
+      </div>
     </div>
   );
 }
