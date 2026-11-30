@@ -18,7 +18,7 @@ interface DockItem {
   exit?: boolean;
 }
 
-const HIDDEN_PREFIXES = ['/embed', '/signin', '/signup', '/auth', '/fa-app/signin', '/fa-app/signup', '/chat'];
+const HIDDEN_PREFIXES = ['/embed', '/signin', '/signup', '/auth', '/fa-app/signin', '/fa-app/signup', '/chat', '/fa-app/chat'];
 
 /**
  * Unified Context-Aware Floating Glass Bottom Dock (mobile `<= 860px`).

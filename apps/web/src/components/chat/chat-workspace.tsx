@@ -198,6 +198,23 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
   const composerModelRef = useRef<HTMLDivElement | null>(null);
   const promptsRef = useRef<HTMLDivElement | null>(null);
 
+  // Lock outer document scroll on /chat so mobile browsers never scroll the top bar out of view
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevBodyOverflow = body.style.overflow;
+    const prevOverscroll = html.style.overscrollBehavior;
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      body.style.overflow = prevBodyOverflow;
+      html.style.overscrollBehavior = prevOverscroll;
+    };
+  }, []);
+
   // Hydrate saved threads, preferred model, local hour, and display name on client mount
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */

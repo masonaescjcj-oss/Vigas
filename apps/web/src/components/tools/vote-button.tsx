@@ -76,9 +76,24 @@ export function VoteButton({
           ? `${state.voted ? 'حذف رأی از' : 'ثبت رأی برای'} ${name} (${count} رأی)`
           : `${state.voted ? 'Remove upvote from' : 'Upvote'} ${name} (${count} votes)`
       }
-      style={large ? { width: 76, height: 72, fontSize: 14, marginLeft: 0, marginRight: 0 } : undefined}
+      style={
+        large
+          ? {
+              width: 'auto',
+              height: 48,
+              padding: '0 18px',
+              borderRadius: 999,
+              flexDirection: 'row',
+              gap: 7,
+              fontSize: 14.5,
+              fontWeight: 600,
+              marginLeft: 0,
+              marginRight: 0,
+            }
+          : undefined
+      }
     >
-      <Icon name="up" size={large ? 18 : 15} />
+      <Icon name="up" size={large ? 16 : 15} />
       {count}
     </button>
   );
@@ -115,22 +130,18 @@ export function ToolVote({
     };
   }, [signedIn, slug, setState]);
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
       <VoteButton name={name} state={v.state} busy={v.busy} onClick={v.toggle} large lang={lang} />
-      <span style={{ fontSize: 13, color: v.error ? 'var(--vg-red)' : 'var(--vg-ink3)', maxWidth: 200 }} role="status">
-        {v.error ??
-          (v.state.voted
-            ? isFa
-              ? 'شما به این ابزار رأی داده‌اید.'
-              : 'You upvoted this tool.'
-            : signedIn
-              ? isFa
-                ? 'اگر این ابزار برایتان مفید است رأی دهید.'
-                : 'Upvote if it earns a spot in your stack.'
-              : isFa
-                ? 'برای ثبت رأی وارد شوید.'
-                : 'Sign in to upvote.')}
-      </span>
+      {v.error && (
+        <span style={{ fontSize: 12.5, color: 'var(--vg-red)' }} role="status">
+          {v.error}
+        </span>
+      )}
+      {!v.error && v.state.voted && (
+        <span style={{ fontSize: 12.5, color: 'var(--vg-green)' }} role="status">
+          {isFa ? 'رأی ثبت شد' : 'Upvoted'}
+        </span>
+      )}
     </span>
   );
 }
