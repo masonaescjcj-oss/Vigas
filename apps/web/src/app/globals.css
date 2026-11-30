@@ -3412,7 +3412,7 @@ details[open] .pm {
   }
 }
 
-/* ── Unified Native Web Chat (/chat) — Obsidian Signal 2026 ────────────── */
+/* ── Unified Native Web Chat (/chat) — Claude-Grade Minimal Obsidian ────── */
 .vchat-page {
   display: flex;
   flex-direction: column;
@@ -3433,7 +3433,7 @@ details[open] .pm {
   background: var(--vg-bg);
 }
 .vchat-side {
-  width: 268px;
+  width: 262px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -3441,8 +3441,41 @@ details[open] .pm {
   border-inline-end: 1px solid var(--vg-line);
   min-height: 0;
 }
+.vchat-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 6px;
+}
+.vchat-side-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--vg-ink);
+  text-decoration: none;
+}
 .vchat-side-top {
-  padding: 14px 12px 10px;
+  padding: 6px 12px 8px;
+}
+.vchat-new-btn {
+  width: 100%;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 12px;
+  border: 1px solid var(--vg-line2);
+  background: var(--vg-surface);
+  color: var(--vg-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+.vchat-new-btn:hover {
+  background: var(--vg-raised);
+  border-color: var(--vg-line3);
 }
 .vchat-side-list {
   flex: 1;
@@ -3454,7 +3487,7 @@ details[open] .pm {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-radius: 12px;
+  border-radius: 10px;
   padding: 2px 4px;
   transition: background 0.14s;
 }
@@ -3463,15 +3496,13 @@ details[open] .pm {
 }
 .vchat-thread.on {
   background: var(--vg-raised);
-  box-shadow: inset 0 0 0 1px var(--vg-line2);
 }
 .vchat-thread-btn {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
+  height: 34px;
   padding: 0 8px;
   border: 0;
   background: transparent;
@@ -3490,8 +3521,8 @@ details[open] .pm {
   white-space: nowrap;
 }
 .vchat-thread-del {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -3499,7 +3530,7 @@ details[open] .pm {
   display: grid;
   place-items: center;
   cursor: pointer;
-  opacity: 0.65;
+  opacity: 0.55;
   flex-shrink: 0;
 }
 .vchat-thread-del:hover {
@@ -3508,25 +3539,11 @@ details[open] .pm {
   opacity: 1;
 }
 .vchat-side-foot {
-  padding: 12px;
+  padding: 10px 12px 12px;
   border-top: 1px solid var(--vg-line);
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.vchat-wallet-card {
-  display: block;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--vg-surface);
-  border: 1px solid var(--vg-line);
-  color: var(--vg-ink);
-  text-decoration: none;
-  transition: border-color 0.15s;
-}
-.vchat-wallet-card:hover {
-  border-color: var(--vg-orange-edge);
-  color: var(--vg-ink);
 }
 .vchat-side-links {
   display: flex;
@@ -3543,13 +3560,22 @@ details[open] .pm {
   font-size: 13px;
   color: var(--vg-ink2);
   text-decoration: none;
+  transition: background 0.14s, color 0.14s;
 }
 .vchat-side-links a:hover {
   background: var(--vg-raised);
   color: var(--vg-ink);
 }
+.vchat-side-prefs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vg-line);
+}
 .vchat-drawer {
-  width: min(310px, 86vw);
+  width: min(304px, 84vw);
   height: 100%;
   margin-inline-end: auto;
   background: var(--vg-bg2);
@@ -3566,61 +3592,91 @@ details[open] .pm {
   flex-direction: column;
   position: relative;
 }
+
+/* Single ultra-clean Claude-style top bar */
 .vchat-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 14px;
+  background: transparent;
+  flex-shrink: 0;
+  z-index: 20;
+}
+.vchat-bar-side {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  height: 54px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--vg-line);
-  background: var(--vg-bg);
-  flex-shrink: 0;
-  z-index: 15;
+  gap: 4px;
+  min-width: 0;
 }
-.vchat-bar-btn {
+.vchat-bar-side.end {
+  justify-content: flex-end;
+}
+.vchat-bar-center {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.vchat-ghost-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--vg-ink2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 36px;
-  min-width: 36px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--vg-line2);
-  background: var(--vg-surface);
-  color: var(--vg-ink2);
-  font-size: 13px;
-  font-weight: 500;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s, color 0.14s;
 }
-.vchat-bar-btn:hover {
-  background: var(--vg-raised);
+.vchat-ghost-ico:hover {
+  background: var(--vg-hover-wash);
   color: var(--vg-ink);
 }
 .vchat-mob-only {
   display: none;
 }
-.vchat-model-wrap {
-  position: relative;
-  min-width: 0;
-}
-.vchat-model-btn {
+.vchat-back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 38px;
-  max-width: 100%;
-  padding: 0 12px 0 8px;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid var(--vg-line2);
-  background: var(--vg-surface);
+  color: var(--vg-ink2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+.vchat-back-btn:hover {
+  background: var(--vg-hover-wash);
+  color: var(--vg-ink);
+}
+.vchat-model-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  max-width: 100%;
+  padding: 0 11px 0 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--vg-ink);
   cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
 }
-.vchat-model-btn:hover {
-  background: var(--vg-raised);
-  border-color: var(--vg-line3);
+.vchat-model-trigger:hover,
+.vchat-model-trigger[aria-expanded='true'] {
+  background: var(--vg-surface);
+  border-color: var(--vg-line);
 }
 .vchat-model-name {
   font-size: 13.5px;
@@ -3629,9 +3685,16 @@ details[open] .pm {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.vchat-free-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--vg-green);
+  flex-shrink: 0;
+}
 .vchat-badge {
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
   background: var(--vg-orange-soft);
@@ -3645,8 +3708,9 @@ details[open] .pm {
 .vchat-model-pop {
   position: absolute;
   top: calc(100% + 8px);
-  inset-inline-start: 0;
-  width: min(340px, calc(100vw - 24px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(336px, calc(100vw - 24px));
   padding: 6px;
   border-radius: 20px;
   background: var(--vg-surface);
@@ -3655,13 +3719,20 @@ details[open] .pm {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  z-index: 40;
+  z-index: 50;
+}
+.vchat-model-pop.up {
+  top: auto;
+  bottom: calc(100% + 10px);
+  left: auto;
+  inset-inline-start: 0;
+  transform: none;
 }
 .vchat-model-opt {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px;
+  padding: 9px 10px;
   border-radius: 14px;
   border: 0;
   background: transparent;
@@ -3675,32 +3746,16 @@ details[open] .pm {
   background: var(--vg-raised);
   box-shadow: inset 0 0 0 1px var(--vg-line2);
 }
-.vchat-bal-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--vg-line2);
-  background: var(--vg-surface);
-  color: var(--vg-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.vchat-bal-pill:hover {
-  border-color: var(--vg-orange-edge);
-  color: var(--vg-orange-text);
-}
+
+/* Serene Claude-grade Empty State */
 .vchat-scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 16px 12px;
+  padding: 12px 16px 12px;
 }
 .vchat-empty {
-  max-width: 680px;
+  max-width: 560px;
   min-height: 100%;
   margin: 0 auto;
   display: flex;
@@ -3708,41 +3763,65 @@ details[open] .pm {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 16px 4px 24px;
+  padding: 0 12px 44px;
 }
-.vchat-starters {
-  width: 100%;
+.vchat-emblem {
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 26px;
-  text-align: start;
+  place-items: center;
+  background: radial-gradient(circle, rgba(255, 90, 31, 0.16) 0%, rgba(255, 90, 31, 0) 72%);
+  margin-bottom: 14px;
 }
-.vchat-starter {
-  padding: 15px 16px;
-  border-radius: 18px;
-  border: 1px solid var(--vg-line);
-  background: var(--vg-surface);
+.vchat-greeting {
+  margin: 0;
+  font-size: clamp(27px, 5.2vw, 38px);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
   color: var(--vg-ink);
-  cursor: pointer;
-  text-align: start;
-  transition:
-    border-color 0.15s,
-    transform 0.12s,
-    background 0.15s;
 }
-.vchat-starter:hover {
-  border-color: var(--vg-orange-edge);
+.vchat-greeting.fa-ui {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.vchat-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 15px;
+  margin-top: 22px;
+  border-radius: 999px;
+  background: var(--vg-surface);
+  border: 1px solid var(--vg-line);
+  color: var(--vg-ink3);
+  font-size: 13px;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.vchat-plan-pill strong {
+  color: var(--vg-ink);
+  font-weight: 600;
+}
+.vchat-plan-pill:hover {
   background: var(--vg-raised);
-  transform: translateY(-1px);
+  border-color: var(--vg-line2);
+  color: var(--vg-ink2);
 }
+.vchat-plan-sep {
+  opacity: 0.45;
+}
+
+/* Conversation Thread */
 .vchat-msgs {
-  max-width: 780px;
+  max-width: 740px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding-bottom: 12px;
+  gap: 20px;
+  padding: 8px 0 16px;
 }
 .vchat-row {
   display: flex;
@@ -3753,30 +3832,30 @@ details[open] .pm {
   justify-content: flex-end;
 }
 .vchat-bot-icon {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
-  border: 1px solid var(--vg-line2);
+  border: 1px solid var(--vg-line);
   background: var(--vg-surface);
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .vchat-bubble {
-  max-width: min(680px, 100%);
+  max-width: min(660px, 100%);
   min-width: 0;
   font-size: 15px;
   line-height: 1.8;
   color: var(--vg-ink);
 }
 .vchat-bubble.user {
-  max-width: min(560px, 86%);
-  padding: 12px 16px;
+  max-width: min(540px, 86%);
+  padding: 11px 16px;
   border-radius: 22px;
   border-end-end-radius: 6px;
   background: var(--vg-raised);
-  border: 1px solid var(--vg-line2);
+  border: 1px solid var(--vg-line);
 }
 .vchat-bubble.err {
   padding: 12px 16px;
@@ -3904,11 +3983,11 @@ details[open] .pm {
   color: var(--vg-ink);
 }
 .vchat-auth-banner {
-  max-width: 780px;
+  max-width: 720px;
   width: calc(100% - 32px);
   margin: 0 auto 8px;
   padding: 12px 14px;
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--vg-surface);
   border: 1px solid var(--vg-orange-edge);
   display: flex;
@@ -3917,22 +3996,26 @@ details[open] .pm {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* Claude-style Floating Rounded Composer */
 .vchat-composer-wrap {
   flex-shrink: 0;
-  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
-  background: linear-gradient(to top, var(--vg-bg) 75%, transparent);
+  padding: 6px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, var(--vg-bg) 78%, transparent);
 }
 .vchat-composer {
-  max-width: 780px;
+  max-width: 720px;
   margin: 0 auto;
-  border-radius: 24px;
+  border-radius: 26px;
   border: 1px solid var(--vg-line2);
   background: var(--vg-surface);
-  padding: 10px 12px 8px 16px;
-  box-shadow: 0 12px 36px -18px rgba(0, 0, 0, 0.35);
+  padding: 14px 14px 10px 16px;
+  box-shadow: 0 14px 40px -20px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.16s, box-shadow 0.16s;
 }
 .vchat-composer:focus-within {
-  border-color: var(--vg-orange-edge);
+  border-color: var(--vg-line3);
+  box-shadow: 0 16px 44px -18px rgba(0, 0, 0, 0.55);
 }
 .vchat-input {
   width: 100%;
@@ -3941,9 +4024,10 @@ details[open] .pm {
   outline: 0;
   background: transparent;
   color: var(--vg-ink);
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: 15.5px;
+  line-height: 1.6;
   max-height: 168px;
+  padding: 0 2px;
 }
 .vchat-input::placeholder {
   color: var(--vg-ink3);
@@ -3953,31 +4037,130 @@ details[open] .pm {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 10px;
 }
-.vchat-send {
-  width: 38px;
-  height: 38px;
+.vchat-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vchat-pop-anchor {
+  position: relative;
+}
+.vchat-plus-btn {
+  width: 34px;
+  height: 34px;
   border-radius: 999px;
-  border: 0;
-  background: linear-gradient(180deg, #ff6a2b 0%, #ff4d14 100%);
-  color: #ffffff;
+  border: 1px solid var(--vg-line);
+  background: var(--vg-raised);
+  color: var(--vg-ink2);
   display: grid;
   place-items: center;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 8px 22px -6px rgba(255, 90, 31, 0.65);
+  transition: background 0.14s, color 0.14s, transform 0.16s;
+}
+.vchat-plus-btn:hover,
+.vchat-plus-btn.on {
+  background: var(--vg-hover-wash);
+  color: var(--vg-ink);
+}
+.vchat-plus-btn.on {
+  transform: rotate(45deg);
+}
+.vchat-prompts-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  inset-inline-start: 0;
+  width: 210px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--vg-surface);
+  border: 1px solid var(--vg-line2);
+  box-shadow: var(--vg-shadow-pop);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 45;
+}
+.vchat-prompt-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--vg-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: start;
+}
+.vchat-prompt-item:hover {
+  background: var(--vg-raised);
+}
+.vchat-comp-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--vg-line);
+  background: var(--vg-raised);
+  color: var(--vg-ink);
+  font-size: 12.5px;
+  cursor: pointer;
+  max-width: 210px;
+  transition: background 0.14s, border-color 0.14s;
+}
+.vchat-comp-model:hover {
+  border-color: var(--vg-line3);
+}
+.vchat-comp-model-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vchat-comp-model-tag {
+  color: var(--vg-ink3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.vchat-send {
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--vg-raised);
+  color: var(--vg-ink3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s, transform 0.12s, box-shadow 0.15s;
+}
+.vchat-send.ready {
+  background: var(--vg-ink);
+  color: var(--vg-bg);
+}
+.vchat-send.ready:hover {
+  background: #ff551a;
+  color: #ffffff;
+  box-shadow: 0 6px 20px -6px rgba(255, 85, 26, 0.65);
 }
 .vchat-send:disabled {
-  opacity: 0.35;
+  opacity: 0.45;
   cursor: not-allowed;
-  box-shadow: none;
 }
 .vchat-send.stop {
   background: var(--vg-raised);
   color: var(--vg-red);
   border: 1px solid var(--vg-line2);
-  box-shadow: none;
 }
 @media (max-width: 860px) {
   .vchat-side {
@@ -3986,14 +4169,31 @@ details[open] .pm {
   .vchat-mob-only {
     display: inline-flex;
   }
-  .vchat-desk-label {
-    display: none;
-  }
   .vchat-bar {
-    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 10px;
   }
-  .vchat-starters {
-    grid-template-columns: 1fr;
+  .vchat-bar-center {
+    flex: 1;
+    min-width: 0;
+  }
+  .vchat-back-btn {
+    padding: 0 7px;
+    font-size: 12.5px;
+  }
+  .vchat-model-name {
+    max-width: 155px;
+    font-size: 13px;
+  }
+  .vchat-composer-wrap {
+    padding: 4px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .vchat-composer {
+    border-radius: 24px;
+    padding: 12px 12px 9px 14px;
   }
 }
 

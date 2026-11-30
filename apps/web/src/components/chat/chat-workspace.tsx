@@ -7,13 +7,15 @@ import { useAdminHint } from '@/lib/client/admin-fetch';
 import { useSignedInHint } from '@/lib/client/session';
 import { getSupabase } from '@/lib/client/supabase';
 import { getStoredSessionSnapshot } from '@/lib/client/supabase-config';
-import { SignalRings } from '../obsidian-viz';
+import { LanguageSwitch } from '../language-switch';
+import { ThemeToggle } from '../theme-toggle';
 import { Icon, LogoMark, OrgMark } from '../ui';
 import { ChatMarkdown } from './markdown-body';
 
 interface ChatModelOption {
   id: string;
   name: string;
+  shortName: string;
   org: string;
   badgeEn: string;
   badgeFa: string;
@@ -26,8 +28,9 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
   {
     id: 'google/gemini-4-hydrogen:free',
     name: 'Gemini 4 Hydrogen',
+    shortName: 'Hydrogen',
     org: 'Google',
-    badgeEn: 'FREE',
+    badgeEn: 'Free',
     badgeFa: 'رایگان',
     descEn: '1M context · Fast & free for everyone',
     descFa: 'کانتکست ۱M · سریع و کاملاً رایگان',
@@ -36,8 +39,9 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
   {
     id: 'google/gemini-4-hydrogen',
     name: 'Gemini 4 Hydrogen Pro',
+    shortName: 'Hydrogen Pro',
     org: 'Google',
-    badgeEn: '$5 CREDIT',
+    badgeEn: '$5 credit',
     badgeFa: 'اعتبار ۵$',
     descEn: 'Priority pool · Uses welcome credit',
     descFa: 'مسیر اختصاصی · با اعتبار هدیه ۵ دلار',
@@ -45,8 +49,9 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
   {
     id: 'google/gemini-4-carbon',
     name: 'Gemini 4 Carbon',
+    shortName: 'Carbon',
     org: 'Google',
-    badgeEn: 'REASONING',
+    badgeEn: 'Reasoning',
     badgeFa: 'استدلال',
     descEn: 'Deep reasoning & complex synthesis',
     descFa: 'استدلال عمیق و تحلیل پیچیده',
@@ -54,8 +59,9 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
   {
     id: 'anthropic/claude-sonnet-5.5',
     name: 'Claude Sonnet 5.5',
+    shortName: 'Sonnet 5.5',
     org: 'Anthropic',
-    badgeEn: 'CODING',
+    badgeEn: 'Coding',
     badgeFa: 'کدنویسی',
     descEn: 'Top coding & architecture precision',
     descFa: 'بهترین دقت در کدنویسی و معماری',
@@ -63,8 +69,9 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
   {
     id: 'google/gemini-4-neon',
     name: 'Gemini 4 Neon',
+    shortName: 'Neon',
     org: 'Google',
-    badgeEn: 'FAST',
+    badgeEn: 'Fast',
     badgeFa: 'فوق‌سریع',
     descEn: 'Ultra-low-latency replies',
     descFa: 'پاسخ‌دهی با کمترین تأخیر',
@@ -72,8 +79,9 @@ const CHAT_MODELS: readonly ChatModelOption[] = [
   {
     id: 'google/gemini-4-argon',
     name: 'Gemini 4 Argon',
+    shortName: 'Argon',
     org: 'Google',
-    badgeEn: 'PRO',
+    badgeEn: 'Pro',
     badgeFa: 'حرفه‌ای',
     descEn: 'High-accuracy general & analysis',
     descFa: 'دقت بالا برای پژوهش و تحلیل',
@@ -103,18 +111,18 @@ const STORAGE_KEY = 'vigas_web_chat_threads_v1';
 const MODEL_STORAGE_KEY = 'vigas_web_chat_model_v1';
 const MAX_THREADS = 30;
 
-const STARTERS_FA = [
-  { glyph: '</>', title: 'کدنویسی', desc: 'یک اندپوینت امن Express با محدودیت نرخ بنویس', prompt: 'یک middleware امن برای rate-limit در Express با TypeScript برای هر کلید API بنویس.' },
-  { glyph: '⌁', title: 'دیباگ سریع', desc: 'چرا درخواست‌های هم‌زمان در Next.js کند می‌شوند؟', prompt: 'چطور گلوگاه‌های waterfall در Next.js App Router را پیدا و برطرف کنیم؟' },
-  { glyph: '?', title: 'مقایسه و تحلیل', desc: 'تفاوت RAG و Fine-tuning برای محصول واقعی', prompt: 'تفاوت عملی RAG و Fine-tuning چیست و برای یک دستیار فارسی کدام بهتر است؟' },
-  { glyph: '◧', title: 'طراحی UI', desc: 'کارت قیمت‌گذاری مدرن با React و CSS بساز', prompt: 'یک کامپوننت کارت قیمت‌گذاری مدرن و واکنش‌گرا با React و CSS تمیز بنویس.' },
+const QUICK_PROMPTS_FA = [
+  { glyph: '</>', title: 'کدنویسی', prompt: 'یک middleware امن برای rate-limit در Express با TypeScript برای هر کلید API بنویس.' },
+  { glyph: '⌁', title: 'دیباگ سریع', prompt: 'چطور گلوگاه‌های waterfall در Next.js App Router را پیدا و برطرف کنیم؟' },
+  { glyph: '?', title: 'مقایسه و تحلیل', prompt: 'تفاوت عملی RAG و Fine-tuning چیست و برای یک دستیار فارسی کدام بهتر است؟' },
+  { glyph: '◧', title: 'طراحی UI', prompt: 'یک کامپوننت کارت قیمت‌گذاری مدرن و واکنش‌گرا با React و CSS تمیز بنویس.' },
 ] as const;
 
-const STARTERS_EN = [
-  { glyph: '</>', title: 'Code', desc: 'Write a per-key rate-limit middleware', prompt: 'Write a clean TypeScript Express rate-limit middleware per Vigas API key.' },
-  { glyph: '⌁', title: 'Debug', desc: 'Fix slow async waterfalls in Next.js', prompt: 'How do I diagnose and remove client-side request waterfalls in Next.js App Router?' },
-  { glyph: '?', title: 'Explain', desc: 'RAG vs fine-tuning for production apps', prompt: 'Compare RAG vs fine-tuning for production assistants and when to choose each.' },
-  { glyph: '◧', title: 'Build UI', desc: 'Responsive pricing card in React + CSS', prompt: 'Create a sleek responsive pricing card component in React with clean CSS.' },
+const QUICK_PROMPTS_EN = [
+  { glyph: '</>', title: 'Write code', prompt: 'Write a clean TypeScript Express rate-limit middleware per Vigas API key.' },
+  { glyph: '⌁', title: 'Debug faster', prompt: 'How do I diagnose and remove client-side request waterfalls in Next.js App Router?' },
+  { glyph: '?', title: 'Deep compare', prompt: 'Compare RAG vs fine-tuning for production assistants and when to choose each.' },
+  { glyph: '◧', title: 'Design UI', prompt: 'Create a sleek responsive pricing card component in React with clean CSS.' },
 ] as const;
 
 function uid(): string {
@@ -143,28 +151,54 @@ function saveThreads(threads: ChatThread[]) {
   }
 }
 
+function getGreeting(isFa: boolean, hour: number, firstName: string | null): string {
+  if (isFa) {
+    const base = hour < 12 ? 'صبح بخیر' : hour < 18 ? 'عصر بخیر' : 'شب بخیر';
+    return firstName ? `${base}، ${firstName}` : 'چطور می‌تونم کمکت کنم؟';
+  }
+  const base = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  return firstName ? `${base}, ${firstName}` : `${base}`;
+}
+
+/** Claude-style minimal asymmetric two-line drawer icon */
+function MinimalMenuIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <path d="M2.75 6.25H15.25" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M2.75 11.75H10.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
   const isFa = lang === 'fa';
+  const homeHref = isFa ? '/fa' : '/';
   const signedIn = useSignedInHint();
   const isAdmin = useAdminHint();
 
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<string>(CHAT_MODELS[0]!.id);
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [modelMenuOpen, setModelMenuOpen] = useState<'header' | 'composer' | null>(null);
+  const [promptsOpen, setPromptsOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [authPrompt, setAuthPrompt] = useState(false);
   const [balanceMicros, setBalanceMicros] = useState<number | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [userFirstName, setUserFirstName] = useState<string | null>(null);
+  const [greetingHour, setGreetingHour] = useState<number>(14);
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const modelMenuRef = useRef<HTMLDivElement | null>(null);
+  const headerModelRef = useRef<HTMLDivElement | null>(null);
+  const composerModelRef = useRef<HTMLDivElement | null>(null);
+  const promptsRef = useRef<HTMLDivElement | null>(null);
 
-  // Hydrate saved threads & preferred model on client mount (post-SSR to avoid hydration mismatch)
+  // Hydrate saved threads, preferred model, local hour, and display name on client mount
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
     const saved = loadThreads();
@@ -180,6 +214,13 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
     const qModel = new URLSearchParams(window.location.search).get('model');
     if (qModel && CHAT_MODELS.some((x) => x.id === qModel)) {
       setSelectedModel(qModel);
+    }
+    setGreetingHour(new Date().getHours());
+    const snap = getStoredSessionSnapshot();
+    if (snap) {
+      const rawName = snap.name?.trim() || snap.email.split('@')[0] || '';
+      const first = rawName.split(/\s+/)[0]?.slice(0, 18) || null;
+      if (first) setUserFirstName(first);
     }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
@@ -220,16 +261,27 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
     };
   }, [signedIn]);
 
-  // Close model dropdown on outside click
+  // Close popovers on outside click / Escape
   useEffect(() => {
-    if (!modelMenuOpen) return;
+    if (!modelMenuOpen && !promptsOpen) return;
     const onClick = (e: MouseEvent) => {
-      if (modelMenuRef.current && !modelMenuRef.current.contains(e.target as Node)) {
-        setModelMenuOpen(false);
+      const target = e.target as Node;
+      if (
+        modelMenuOpen &&
+        !headerModelRef.current?.contains(target) &&
+        !composerModelRef.current?.contains(target)
+      ) {
+        setModelMenuOpen(null);
+      }
+      if (promptsOpen && !promptsRef.current?.contains(target)) {
+        setPromptsOpen(false);
       }
     };
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') setModelMenuOpen(false);
+      if (e.key === 'Escape') {
+        setModelMenuOpen(null);
+        setPromptsOpen(false);
+      }
     };
     window.addEventListener('mousedown', onClick);
     window.addEventListener('keydown', onKey);
@@ -237,7 +289,7 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
       window.removeEventListener('mousedown', onClick);
       window.removeEventListener('keydown', onKey);
     };
-  }, [modelMenuOpen]);
+  }, [modelMenuOpen, promptsOpen]);
 
   const activeThread = useMemo(() => threads.find((t) => t.id === activeId) ?? null, [threads, activeId]);
   const messages = useMemo(() => activeThread?.messages ?? [], [activeThread]);
@@ -245,13 +297,12 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
     () => CHAT_MODELS.find((m) => m.id === selectedModel) ?? CHAT_MODELS[0]!,
     [selectedModel],
   );
+  const activeBalanceMicros = signedIn ? balanceMicros : null;
 
-  // Scroll to bottom when new messages arrive
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length, sending]);
 
-  // Auto-size textarea
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -259,144 +310,156 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
     el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
   }, [input]);
 
-  const selectModel = (id: string) => {
+  const persist = useCallback((next: ChatThread[]) => {
+    setThreads(next);
+    saveThreads(next);
+  }, []);
+
+  const selectModel = useCallback((id: string) => {
     setSelectedModel(id);
-    setModelMenuOpen(false);
+    setModelMenuOpen(null);
     try {
       window.localStorage.setItem(MODEL_STORAGE_KEY, id);
     } catch {
       // Ignore
     }
-  };
+  }, []);
 
-  const startNewChat = () => {
+  const startNewChat = useCallback(() => {
     abortRef.current?.abort();
     setSending(false);
     setActiveId(null);
     setAuthPrompt(false);
     setDrawerOpen(false);
-    setTimeout(() => textareaRef.current?.focus(), 40);
-  };
+    setPromptsOpen(false);
+    textareaRef.current?.focus();
+  }, []);
 
-  const deleteThread = (id: string) => {
-    setThreads((prev) => {
-      const next = prev.filter((t) => t.id !== id);
-      saveThreads(next);
-      return next;
-    });
-    if (activeId === id) setActiveId(null);
-  };
-
-  const resolveBearerToken = async (): Promise<string | null> => {
-    const snap = getStoredSessionSnapshot();
-    if (snap?.accessToken) return snap.accessToken;
-    try {
-      const { data } = await getSupabase().auth.getSession();
-      return data.session?.access_token ?? null;
-    } catch {
-      return null;
-    }
-  };
+  const deleteThread = useCallback(
+    (id: string) => {
+      const next = threads.filter((t) => t.id !== id);
+      persist(next);
+      if (activeId === id) setActiveId(null);
+    },
+    [threads, activeId, persist],
+  );
 
   const sendPrompt = useCallback(
     async (rawText: string) => {
-      const prompt = rawText.trim();
-      if (!prompt || sending) return;
+      const text = rawText.trim();
+      if (!text || sending) return;
 
-      if (!signedIn) {
-        setAuthPrompt(true);
-        return;
-      }
-
-      setAuthPrompt(false);
       setInput('');
-      setSending(true);
+      setAuthPrompt(false);
+      setPromptsOpen(false);
 
       const userMsg: ChatMsg = {
         id: uid(),
         role: 'user',
-        content: prompt,
+        content: text,
         createdAt: Date.now(),
       };
 
-      const targetId = activeId ?? uid();
-      const prevMessages = activeThread?.messages ?? [];
-      const historyForApi = prevMessages
+      const threadId = activeId ?? uid();
+      const existing = threads.find((t) => t.id === threadId);
+      const historyForApi = (existing?.messages ?? [])
         .filter((m) => !m.error)
-        .slice(-16)
+        .slice(-14)
         .map((m) => ({ role: m.role, content: m.content }));
 
-      setActiveId(targetId);
-      setThreads((prev) => {
-        const exists = prev.some((t) => t.id === targetId);
-        const title = prompt.length > 46 ? `${prompt.slice(0, 44)}…` : prompt;
-        const next = exists
-          ? prev.map((t) =>
-              t.id === targetId
-                ? { ...t, model: selectedModel, updatedAt: Date.now(), messages: [...t.messages, userMsg] }
-                : t,
-            )
-          : [{ id: targetId, title, model: selectedModel, updatedAt: Date.now(), messages: [userMsg] }, ...prev];
-        saveThreads(next);
-        return next;
-      });
+      const updatedThread: ChatThread = existing
+        ? {
+            ...existing,
+            model: selectedModel,
+            updatedAt: Date.now(),
+            messages: [...existing.messages, userMsg],
+          }
+        : {
+            id: threadId,
+            title: text.slice(0, 56),
+            model: selectedModel,
+            updatedAt: Date.now(),
+            messages: [userMsg],
+          };
 
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
+      const nextThreads = [updatedThread, ...threads.filter((t) => t.id !== threadId)].slice(0, MAX_THREADS);
+      persist(nextThreads);
+      setActiveId(threadId);
+      setSending(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
 
       try {
-        const token = await resolveBearerToken();
+        const snap = getStoredSessionSnapshot();
+        let token = snap?.accessToken ?? null;
+        if (!token) {
+          try {
+            const { data } = await getSupabase().auth.getSession();
+            token = data.session?.access_token ?? null;
+          } catch {
+            // Guest or Postgres cookie session
+          }
+        }
+
         const res = await fetch('/api/app/chat-ask', {
           method: 'POST',
           credentials: 'include',
+          signal: controller.signal,
           headers: {
             'Content-Type': 'application/json',
             Accept: 'application/json',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify({
-            prompt,
             model: selectedModel,
+            message: text,
             history: historyForApi,
+            mode: 'chat',
           }),
-          signal: ctrl.signal,
         });
 
-        const data = (await res.json().catch(() => null)) as {
+        if (res.status === 401) {
+          setAuthPrompt(true);
+          const reverted = existing
+            ? threads
+            : threads.filter((t) => t.id !== threadId);
+          persist(reverted);
+          if (!existing) setActiveId(null);
+          setInput(text);
+          return;
+        }
+
+        const data = (await res.json().catch(() => ({}))) as {
           text?: string;
           follow_ups?: string[];
           model?: string;
           cost_micros?: number;
           balance_micros?: number;
-          error?: { message?: string; code?: string } | string;
-          message?: string;
-        } | null;
+          error?: string;
+        };
 
-        if (res.status === 401) {
-          setAuthPrompt(true);
-          return;
-        }
+        if (!res.ok || !data.text) {
+          const errText =
+            res.status === 402
+              ? isFa
+                ? 'اعتبار کیف‌پول برای این مدل کافی نیست. می‌توانید با مدل رایگان Gemini 4 Hydrogen ادامه دهید یا کیف‌پول را شارژ کنید.'
+                : 'Insufficient wallet balance for this model. Switch to free Gemini 4 Hydrogen or top up your wallet.'
+              : data.error || (isFa ? 'خطا در ارتباط با مدل. دوباره تلاش کنید.' : 'Could not reach the model. Please try again.');
 
-        if (!res.ok || !data?.text) {
-          const errMsg =
-            (typeof data?.error === 'object' ? data.error?.message : data?.error) ||
-            data?.message ||
-            (isFa ? 'خطایی در ارتباط با مدل رخ داد. دوباره تلاش کنید.' : 'Model request failed. Please try again.');
-          const assistantErr: ChatMsg = {
+          const errMsg: ChatMsg = {
             id: uid(),
             role: 'assistant',
-            content: errMsg,
-            model: selectedModel,
+            content: errText,
             error: true,
             createdAt: Date.now(),
           };
-          setThreads((prev) => {
-            const next = prev.map((t) =>
-              t.id === targetId ? { ...t, updatedAt: Date.now(), messages: [...t.messages, assistantErr] } : t,
-            );
-            saveThreads(next);
-            return next;
-          });
+          const withErr: ChatThread = {
+            ...updatedThread,
+            updatedAt: Date.now(),
+            messages: [...updatedThread.messages, errMsg],
+          };
+          persist([withErr, ...nextThreads.filter((t) => t.id !== threadId)]);
           return;
         }
 
@@ -404,46 +467,44 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
           setBalanceMicros(data.balance_micros);
         }
 
-        const assistantMsg: ChatMsg = {
+        const botMsg: ChatMsg = {
           id: uid(),
           role: 'assistant',
           content: data.text,
           model: data.model ?? selectedModel,
-          costMicros: typeof data.cost_micros === 'number' ? data.cost_micros : 0,
-          followUps: Array.isArray(data.follow_ups) ? data.follow_ups : [],
+          costMicros: data.cost_micros,
+          followUps: Array.isArray(data.follow_ups) ? data.follow_ups.slice(0, 3) : undefined,
           createdAt: Date.now(),
         };
-
-        setThreads((prev) => {
-          const next = prev.map((t) =>
-            t.id === targetId ? { ...t, updatedAt: Date.now(), messages: [...t.messages, assistantMsg] } : t,
-          );
-          saveThreads(next);
-          return next;
-        });
+        const withBot: ChatThread = {
+          ...updatedThread,
+          updatedAt: Date.now(),
+          messages: [...updatedThread.messages, botMsg],
+        };
+        persist([withBot, ...nextThreads.filter((t) => t.id !== threadId)]);
       } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
-        const assistantErr: ChatMsg = {
+        if ((err as { name?: string })?.name === 'AbortError') {
+          return;
+        }
+        const netMsg: ChatMsg = {
           id: uid(),
           role: 'assistant',
-          content: isFa ? 'اتصال به سرور برقرار نشد. لطفاً دوباره امتحان کنید.' : 'Connection interrupted. Please try again.',
-          model: selectedModel,
+          content: isFa ? 'اتصال به سرور برقرار نشد. لطفاً دوباره امتحان کنید.' : 'Network error while contacting Vigas. Please retry.',
           error: true,
           createdAt: Date.now(),
         };
-        setThreads((prev) => {
-          const next = prev.map((t) =>
-            t.id === targetId ? { ...t, updatedAt: Date.now(), messages: [...t.messages, assistantErr] } : t,
-          );
-          saveThreads(next);
-          return next;
-        });
+        const withErr: ChatThread = {
+          ...updatedThread,
+          updatedAt: Date.now(),
+          messages: [...updatedThread.messages, netMsg],
+        };
+        persist([withErr, ...nextThreads.filter((t) => t.id !== threadId)]);
       } finally {
-        if (abortRef.current === ctrl) abortRef.current = null;
         setSending(false);
+        abortRef.current = null;
       }
     },
-    [activeId, activeThread?.messages, isFa, selectedModel, sending, signedIn],
+    [activeId, isFa, persist, selectedModel, sending, threads],
   );
 
   const onSubmit = (e: FormEvent) => {
@@ -452,40 +513,90 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
   };
 
   const onTextareaKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void sendPrompt(input);
     }
   };
 
-  const copyMessage = async (msg: ChatMsg) => {
-    try {
-      await navigator.clipboard.writeText(msg.content);
+  const copyMessage = (msg: ChatMsg) => {
+    navigator.clipboard?.writeText(msg.content).then(() => {
       setCopiedMsgId(msg.id);
-      setTimeout(() => setCopiedMsgId(null), 1600);
-    } catch {
-      // Ignore
-    }
+      setTimeout(() => setCopiedMsgId((cur) => (cur === msg.id ? null : cur)), 1600);
+    });
   };
 
-  const starters = isFa ? STARTERS_FA : STARTERS_EN;
+  const quickPrompts = isFa ? QUICK_PROMPTS_FA : QUICK_PROMPTS_EN;
+  const greetingText = getGreeting(isFa, greetingHour, signedIn ? userFirstName : null);
+
+  const renderModelList = (placement: 'down' | 'up') => (
+    <div className={`vchat-model-pop${placement === 'up' ? ' up' : ''}`} role="listbox" aria-label={isFa ? 'انتخاب مدل' : 'Select model'}>
+      {CHAT_MODELS.map((m) => {
+        const active = m.id === selectedModel;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            role="option"
+            aria-selected={active}
+            className={`vchat-model-opt${active ? ' on' : ''}`}
+            onClick={() => selectModel(m.id)}
+          >
+            <OrgMark org={m.org} size={28} radius={8} fontSize={12} />
+            <span style={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <strong dir="ltr" style={{ fontSize: 13.5, fontWeight: 600 }}>
+                  {m.name}
+                </strong>
+                <span className={`vchat-badge${m.free ? ' free' : ''}`}>{isFa ? m.badgeFa : m.badgeEn}</span>
+              </span>
+              <span style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)', marginTop: 1.5 }}>
+                {isFa ? m.descFa : m.descEn}
+              </span>
+            </span>
+            {active && <Icon name="check" size={15} style={{ color: 'var(--vg-orange-text)', flexShrink: 0 }} />}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   const sidebarContent = (
     <>
+      <div className="vchat-side-head">
+        <Link href={homeHref} className="vchat-side-brand" onClick={() => setDrawerOpen(false)}>
+          <LogoMark size={20} />
+          <span className="sf" dir="ltr" style={{ fontSize: 21, lineHeight: 1 }}>
+            Vigas
+          </span>
+        </Link>
+        <button
+          type="button"
+          className="vchat-ghost-ico"
+          aria-label={isFa ? 'بستن سایدبار' : 'Close sidebar'}
+          onClick={() => {
+            setDrawerOpen(false);
+            setSidebarOpen(false);
+          }}
+        >
+          <Icon name="x" size={16} />
+        </button>
+      </div>
+
       <div className="vchat-side-top">
-        <button type="button" className="btn key" onClick={startNewChat} style={{ width: '100%', minHeight: 42, fontSize: 13.5 }}>
-          <Icon name="plus" size={16} />
-          {isFa ? 'گفتگوی جدید' : 'New chat'}
+        <button type="button" className="vchat-new-btn" onClick={startNewChat}>
+          <Icon name="plus" size={15} />
+          <span>{isFa ? 'گفتگوی جدید' : 'New chat'}</span>
         </button>
       </div>
 
       <div className="vchat-side-list">
-        <div className="lbl" style={{ padding: '6px 10px 8px' }}>
-          {isFa ? 'تاریخچه گفتگوها' : 'Conversations'}
+        <div className="lbl" style={{ padding: '6px 10px 8px', opacity: 0.72 }}>
+          {isFa ? 'گفتگوهای اخیر' : 'Recents'}
         </div>
         {threads.length === 0 ? (
-          <p style={{ margin: '6px 10px', fontSize: 12.5, color: 'var(--vg-ink3)', lineHeight: 1.6 }}>
-            {isFa ? 'هنوز گفتگویی ثبت نشده است. اولین سوال خود را بپرسید.' : 'No conversations yet. Start asking below.'}
+          <p style={{ margin: '6px 10px', fontSize: 12.5, color: 'var(--vg-ink3)', lineHeight: 1.65 }}>
+            {isFa ? 'تاریخچه گفتگوهای شما اینجا ذخیره می‌شود.' : 'Your recent conversations will appear here.'}
           </p>
         ) : (
           threads.map((t) => {
@@ -501,7 +612,6 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
                     setDrawerOpen(false);
                   }}
                 >
-                  <Icon name="chat" size={14} style={{ color: on ? 'var(--vg-orange-text)' : 'var(--vg-ink3)' }} />
                   <span dir="auto">{t.title}</span>
                 </button>
                 <button
@@ -519,45 +629,30 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
       </div>
 
       <div className="vchat-side-foot">
-        {signedIn ? (
-          <Link href="/dashboard#credits" className="vchat-wallet-card" onClick={() => setDrawerOpen(false)}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, color: 'var(--vg-ink3)' }}>
-              <span>{isFa ? 'موجودی کیف‌پول' : 'Wallet balance'}</span>
-              <Icon name="wallet" size={14} />
-            </div>
-            <div className="mn" dir="ltr" style={{ fontSize: 22, fontWeight: 700, marginTop: 4, textAlign: isFa ? 'right' : 'left' }}>
-              {balanceMicros !== null ? formatUsd(balanceMicros) : '$5.00'}
-            </div>
-            <div style={{ fontSize: 11.5, color: 'var(--vg-green)', marginTop: 3 }}>
-              {isFa ? 'مدل رایگان Hydrogen فعال ✓' : 'Free Hydrogen model active ✓'}
-            </div>
-          </Link>
-        ) : (
-          <Link href="/signup?next=/chat" className="vchat-wallet-card" onClick={() => setDrawerOpen(false)}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--vg-ink)' }}>
-              {isFa ? '۵ دلار اعتبار هدیه بگیرید' : 'Claim $5.00 welcome credit'}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--vg-ink3)', marginTop: 3 }}>
-              {isFa ? 'ثبت‌نام سریع با گوگل یا ایمیل ←' : 'Sign up with Google or email →'}
-            </div>
-          </Link>
-        )}
-
         <div className="vchat-side-links">
-          <Link href="/dashboard#keys" onClick={() => setDrawerOpen(false)}>
-            <Icon name="key" size={15} />
-            <span>{isFa ? 'کلیدهای API' : 'API Keys'}</span>
+          <Link href={homeHref} onClick={() => setDrawerOpen(false)}>
+            <Icon name="arrow" size={14} style={{ transform: isFa ? undefined : 'rotate(180deg)' }} />
+            <span>{isFa ? 'صفحه اصلی ویگاس' : 'Back to Vigas'}</span>
           </Link>
           <Link href="/models" onClick={() => setDrawerOpen(false)}>
-            <Icon name="cpu" size={15} />
+            <Icon name="cpu" size={14} />
             <span>{isFa ? 'مدل‌ها و تعرفه' : 'Models & Pricing'}</span>
+          </Link>
+          <Link href="/dashboard#keys" onClick={() => setDrawerOpen(false)}>
+            <Icon name="key" size={14} />
+            <span>{isFa ? 'کلیدهای API و کیف‌پول' : 'API Keys & Wallet'}</span>
           </Link>
           {isAdmin && (
             <Link href="/admin/providers" onClick={() => setDrawerOpen(false)} style={{ color: 'var(--vg-orange-text)' }}>
-              <Icon name="shield" size={15} />
+              <Icon name="shield" size={14} />
               <span>{isFa ? 'پنل ادمین' : 'Admin Panel'}</span>
             </Link>
           )}
+        </div>
+
+        <div className="vchat-side-prefs">
+          <ThemeToggle variant="icon" lang={lang} />
+          <LanguageSwitch variant="header" lang={lang} />
         </div>
       </div>
     </>
@@ -565,10 +660,12 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
 
   return (
     <div className="vchat-shell">
-      {/* Desktop Sidebar */}
-      <aside className="vchat-side" aria-label={isFa ? 'تاریخچه گفتگوها' : 'Chat sidebar'}>
-        {sidebarContent}
-      </aside>
+      {/* Collapsible Desktop Sidebar */}
+      {sidebarOpen && (
+        <aside className="vchat-side" aria-label={isFa ? 'تاریخچه گفتگوها' : 'Chat sidebar'}>
+          {sidebarContent}
+        </aside>
+      )}
 
       {/* Mobile Slide-Over History Drawer */}
       {drawerOpen && (
@@ -582,137 +679,94 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
           }}
         >
           <div className="vchat-drawer" dir={isFa ? 'rtl' : 'ltr'}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid var(--vg-line)' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 15 }}>
-                <LogoMark size={20} />
-                <span>{isFa ? 'گفتگوهای ویگاس' : 'Vigas Chats'}</span>
-              </span>
-              <button type="button" className="ib boxed" aria-label={isFa ? 'بستن' : 'Close'} onClick={() => setDrawerOpen(false)}>
-                <Icon name="x" size={16} />
-              </button>
-            </div>
             {sidebarContent}
           </div>
         </div>
       )}
 
-      {/* Main Conversation Column */}
+      {/* Main Claude-Grade Conversation Canvas */}
       <div className="vchat-main">
-        {/* Clean single-row chat utility bar */}
-        <div className="vchat-bar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        {/* Single Minimal Top Bar: Menu + Back + Model Selector + New Chat */}
+        <header className="vchat-bar">
+          <div className="vchat-bar-side">
             <button
               type="button"
-              className="vchat-bar-btn vchat-mob-only"
-              onClick={() => setDrawerOpen(true)}
-              aria-label={isFa ? 'تاریخچه گفتگوها' : 'Open chat history'}
+              className={`vchat-ghost-ico${sidebarOpen ? ' vchat-mob-only' : ''}`}
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth <= 860) {
+                  setDrawerOpen(true);
+                } else {
+                  setSidebarOpen((v) => !v);
+                }
+              }}
+              aria-label={isFa ? 'منو و تاریخچه گفتگوها' : 'Toggle sidebar'}
             >
-              <Icon name="menu" size={17} />
+              <MinimalMenuIcon />
             </button>
 
-            <div className="vchat-model-wrap" ref={modelMenuRef}>
-              <button
-                type="button"
-                className="vchat-model-btn"
-                aria-expanded={modelMenuOpen}
-                onClick={() => setModelMenuOpen((v) => !v)}
-              >
-                <OrgMark org={currentModel.org} size={22} radius={7} fontSize={11} />
-                <span dir="ltr" className="vchat-model-name">
-                  {currentModel.name}
-                </span>
-                <span className={`vchat-badge${currentModel.free ? ' free' : ''}`}>
-                  {isFa ? currentModel.badgeFa : currentModel.badgeEn}
-                </span>
-                <Icon name="chevDown" size={14} style={{ color: 'var(--vg-ink3)' }} />
-              </button>
-
-              {modelMenuOpen && (
-                <div className="vchat-model-pop" role="listbox" aria-label={isFa ? 'انتخاب مدل' : 'Select model'}>
-                  {CHAT_MODELS.map((m) => {
-                    const active = m.id === selectedModel;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        role="option"
-                        aria-selected={active}
-                        className={`vchat-model-opt${active ? ' on' : ''}`}
-                        onClick={() => selectModel(m.id)}
-                      >
-                        <OrgMark org={m.org} size={30} radius={9} fontSize={13} />
-                        <span style={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <strong dir="ltr" style={{ fontSize: 13.5 }}>
-                              {m.name}
-                            </strong>
-                            <span className={`vchat-badge${m.free ? ' free' : ''}`}>{isFa ? m.badgeFa : m.badgeEn}</span>
-                          </span>
-                          <span style={{ display: 'block', fontSize: 12, color: 'var(--vg-ink3)', marginTop: 2 }}>
-                            {isFa ? m.descFa : m.descEn}
-                          </span>
-                        </span>
-                        {active && <Icon name="check" size={15} style={{ color: 'var(--vg-orange-text)' }} />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <Link href={homeHref} className="vchat-back-btn" aria-label={isFa ? 'بازگشت به سایت' : 'Back to Vigas'}>
+              <Icon name="arrow" size={15} style={{ transform: isFa ? undefined : 'rotate(180deg)' }} />
+              <span>{isFa ? 'بازگشت' : 'Back'}</span>
+            </Link>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {signedIn && balanceMicros !== null && (
-              <Link href="/dashboard#credits" className="vchat-bal-pill mn" dir="ltr">
-                <span className="led" style={{ width: 6, height: 6 }} />
-                {formatUsd(balanceMicros)}
-              </Link>
-            )}
-            <button type="button" className="vchat-bar-btn" onClick={startNewChat} title={isFa ? 'گفتگوی جدید' : 'New chat'}>
-              <Icon name="plus" size={16} />
-              <span className="vchat-desk-label">{isFa ? 'جدید' : 'New'}</span>
+          <div className="vchat-bar-center" ref={headerModelRef}>
+            <button
+              type="button"
+              className="vchat-model-trigger"
+              aria-expanded={modelMenuOpen === 'header'}
+              onClick={() => setModelMenuOpen((v) => (v === 'header' ? null : 'header'))}
+            >
+              <OrgMark org={currentModel.org} size={20} radius={6} fontSize={10} />
+              <span dir="ltr" className="vchat-model-name">
+                {currentModel.name}
+              </span>
+              {currentModel.free && <span className="vchat-free-dot" aria-hidden="true" />}
+              <Icon name="chevDown" size={13} style={{ color: 'var(--vg-ink3)', flexShrink: 0 }} />
+            </button>
+            {modelMenuOpen === 'header' && renderModelList('down')}
+          </div>
+
+          <div className="vchat-bar-side end">
+            <button
+              type="button"
+              className="vchat-ghost-ico"
+              onClick={startNewChat}
+              title={isFa ? 'گفتگوی جدید' : 'New chat'}
+              aria-label={isFa ? 'گفتگوی جدید' : 'New chat'}
+            >
+              <Icon name="plus" size={17} />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Messages or Empty State */}
+        {/* Scrollable Messages or Serene Claude-Style Empty State */}
         <div className="vchat-scroll">
           {messages.length === 0 ? (
             <div className="vchat-empty">
-              <div style={{ position: 'relative', display: 'grid', placeItems: 'center' }}>
-                <SignalRings size={118} />
-                <span style={{ position: 'absolute', display: 'grid', placeItems: 'center' }}>
-                  <LogoMark size={30} />
-                </span>
+              <div className="vchat-emblem" aria-hidden="true">
+                <LogoMark size={38} />
               </div>
-              <h1
-                className={isFa ? 'fa-ui' : 'dsp'}
-                style={{
-                  fontSize: isFa ? 'clamp(28px, 5vw, 40px)' : 'clamp(30px, 4.8vw, 44px)',
-                  fontWeight: 800,
-                  margin: '18px 0 6px',
-                  lineHeight: 1.2,
-                }}
-              >
-                {isFa ? 'امروز چه بسازیم؟' : 'What are we building?'}
-              </h1>
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--vg-ink3)' }}>
-                {isFa
-                  ? `${currentModel.name} · ${currentModel.free ? 'رایگان · کانتکست ۱M' : 'با اعتبار هدیه ۵ دلار ویگاس'}`
-                  : `${currentModel.name} · ${currentModel.free ? 'Free · 1M context' : 'Powered by your $5 Vigas credit'}`}
-              </p>
 
-              <div className="vchat-starters">
-                {starters.map((s) => (
-                  <button key={s.title} type="button" className="vchat-starter" onClick={() => void sendPrompt(s.prompt)}>
-                    <span className="mn" style={{ color: 'var(--vg-orange-text)', fontSize: 14, fontWeight: 600 }}>
-                      {s.glyph}
-                    </span>
-                    <strong style={{ display: 'block', marginTop: 8, fontSize: 14 }}>{s.title}</strong>
-                    <span style={{ display: 'block', marginTop: 3, fontSize: 12.5, color: 'var(--vg-ink3)', lineHeight: 1.55 }}>{s.desc}</span>
-                  </button>
-                ))}
-              </div>
+              <h1 className={`vchat-greeting${isFa ? ' fa-ui' : ' sf'}`}>
+                {greetingText}
+              </h1>
+
+              {signedIn ? (
+                <Link href="/dashboard#credits" className="vchat-plan-pill">
+                  <span>{isFa ? 'اعتبار فعال ویگاس' : 'Welcome credit'}</span>
+                  <span className="vchat-plan-sep" aria-hidden="true">·</span>
+                  <strong className="mn" dir="ltr">
+                    {activeBalanceMicros !== null ? formatUsd(activeBalanceMicros) : '$5.00'}
+                  </strong>
+                </Link>
+              ) : (
+                <Link href="/signup?next=/chat" className="vchat-plan-pill">
+                  <span>{isFa ? 'نسخه رایگان' : 'Free plan'}</span>
+                  <span className="vchat-plan-sep" aria-hidden="true">·</span>
+                  <strong>{isFa ? 'دریافت ۵ دلار اعتبار' : 'Claim $5 credit'}</strong>
+                </Link>
+              )}
             </div>
           ) : (
             <div className="vchat-msgs">
@@ -723,7 +777,7 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
                   <div key={m.id} className={`vchat-row ${isUser ? 'user' : 'bot'}`}>
                     {!isUser && (
                       <span className="vchat-bot-icon" aria-hidden="true">
-                        <LogoMark size={17} />
+                        <LogoMark size={16} />
                       </span>
                     )}
                     <div className={`vchat-bubble${isUser ? ' user' : ''}${m.error ? ' err' : ''}`}>
@@ -770,11 +824,11 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
               {sending && (
                 <div className="vchat-row bot">
                   <span className="vchat-bot-icon" aria-hidden="true">
-                    <LogoMark size={17} />
+                    <LogoMark size={16} />
                   </span>
                   <div className="vchat-bubble vchat-thinking">
                     <span className="spin" aria-hidden="true" />
-                    <span>{isFa ? `در حال پاسخ از ${currentModel.name}…` : `Thinking with ${currentModel.name}…`}</span>
+                    <span>{isFa ? `در حال پاسخ از ${currentModel.shortName}…` : `Thinking with ${currentModel.shortName}…`}</span>
                   </div>
                 </div>
               )}
@@ -787,30 +841,30 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
         {authPrompt && (
           <div className="vchat-auth-banner">
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              <Icon name="spark" size={18} style={{ color: 'var(--vg-orange-text)', flexShrink: 0 }} />
-              <div style={{ fontSize: 13.5, lineHeight: 1.55 }}>
+              <Icon name="spark" size={17} style={{ color: 'var(--vg-orange-text)', flexShrink: 0 }} />
+              <div style={{ fontSize: 13.5, lineHeight: 1.5 }}>
                 <strong style={{ display: 'block', color: 'var(--vg-ink)' }}>
                   {isFa ? 'برای گفتگو وارد حساب ویگاس شوید' : 'Sign in to start chatting on Vigas'}
                 </strong>
                 <span style={{ color: 'var(--vg-ink2)' }}>
                   {isFa
-                    ? 'با ورود سریع، مدل رایگان Gemini 4 Hydrogen و ۵ دلار اعتبار هدیه بلافاصله فعال می‌شود.'
-                    : 'Unlock free Gemini 4 Hydrogen plus $5.00 welcome credit across frontier models.'}
+                    ? 'مدل رایگان Gemini 4 Hydrogen و ۵ دلار اعتبار هدیه بلافاصله فعال می‌شود.'
+                    : 'Free Gemini 4 Hydrogen + $5.00 welcome credit unlocked immediately.'}
                 </span>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-              <Link href="/signin?next=/chat" className="btn key" style={{ minHeight: 38, padding: '0 16px', fontSize: 13 }}>
+              <Link href="/signin?next=/chat" className="btn key" style={{ minHeight: 36, padding: '0 16px', fontSize: 13 }}>
                 {isFa ? 'ورود / ثبت‌نام' : 'Sign in'}
               </Link>
-              <button type="button" className="ib" aria-label={isFa ? 'بستن' : 'Dismiss'} onClick={() => setAuthPrompt(false)}>
+              <button type="button" className="vchat-ghost-ico" aria-label={isFa ? 'بستن' : 'Dismiss'} onClick={() => setAuthPrompt(false)}>
                 <Icon name="x" size={15} />
               </button>
             </div>
           </div>
         )}
 
-        {/* Sticky Floating Pill Composer */}
+        {/* Claude-Style Floating Rounded Composer */}
         <form className="vchat-composer-wrap" onSubmit={onSubmit}>
           <div className="vchat-composer">
             <textarea
@@ -820,14 +874,64 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={onTextareaKeyDown}
               dir="auto"
-              placeholder={isFa ? `پیام به ${currentModel.name}…` : `Message ${currentModel.name}…`}
+              placeholder={isFa ? 'چت با ویگاس…' : 'Chat with Vigas…'}
               aria-label={isFa ? 'متن پیام شما' : 'Your message'}
               className="vchat-input"
             />
             <div className="vchat-composer-foot">
-              <span className="mn" style={{ fontSize: 11.5, color: 'var(--vg-ink3)' }}>
-                {isFa ? 'Enter برای ارسال · Shift+Enter خط جدید' : 'Enter to send · Shift+Enter new line'}
-              </span>
+              <div className="vchat-composer-tools">
+                <div className="vchat-pop-anchor" ref={promptsRef}>
+                  <button
+                    type="button"
+                    className={`vchat-plus-btn${promptsOpen ? ' on' : ''}`}
+                    aria-expanded={promptsOpen}
+                    aria-label={isFa ? 'پیشنهادهای سریع' : 'Quick prompts'}
+                    onClick={() => {
+                      setPromptsOpen((v) => !v);
+                      setModelMenuOpen(null);
+                    }}
+                  >
+                    <Icon name="plus" size={16} />
+                  </button>
+
+                  {promptsOpen && (
+                    <div className="vchat-prompts-pop">
+                      {quickPrompts.map((p) => (
+                        <button
+                          key={p.title}
+                          type="button"
+                          className="vchat-prompt-item"
+                          onClick={() => void sendPrompt(p.prompt)}
+                        >
+                          <span className="mn" style={{ color: 'var(--vg-orange-text)', width: 22, textAlign: 'center', fontSize: 12 }}>
+                            {p.glyph}
+                          </span>
+                          <span>{p.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="vchat-pop-anchor" ref={composerModelRef}>
+                  <button
+                    type="button"
+                    className="vchat-comp-model"
+                    aria-expanded={modelMenuOpen === 'composer'}
+                    onClick={() => {
+                      setModelMenuOpen((v) => (v === 'composer' ? null : 'composer'));
+                      setPromptsOpen(false);
+                    }}
+                  >
+                    <span dir="ltr" className="vchat-comp-model-name">
+                      {currentModel.shortName}
+                    </span>
+                    <span className="vchat-comp-model-tag">{isFa ? currentModel.badgeFa : currentModel.badgeEn}</span>
+                  </button>
+                  {modelMenuOpen === 'composer' && renderModelList('up')}
+                </div>
+              </div>
+
               {sending ? (
                 <button
                   type="button"
@@ -835,12 +939,12 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
                   onClick={() => abortRef.current?.abort()}
                   aria-label={isFa ? 'توقف پاسخ' : 'Stop response'}
                 >
-                  <Icon name="stop" size={15} />
+                  <Icon name="stop" size={14} />
                 </button>
               ) : (
                 <button
                   type="submit"
-                  className="vchat-send"
+                  className={`vchat-send${input.trim() ? ' ready' : ''}`}
                   disabled={!input.trim()}
                   aria-label={isFa ? 'ارسال پیام' : 'Send message'}
                 >
