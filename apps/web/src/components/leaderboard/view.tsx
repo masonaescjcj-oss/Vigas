@@ -60,8 +60,10 @@ async function getCachedBoardPayload(category: LeaderboardCategory, lang: 'en' |
   const scores = pts.map((e) => e.rating);
   const cMin = costs.length ? Math.min(...costs) * 0.8 : 1000;
   const cMax = costs.length ? Math.max(...costs) * 1.25 : 100_000;
-  const sMin = scores.length ? Math.floor((Math.min(...scores) - 10) / 10) * 10 : 1200;
-  const sMax = scores.length ? Math.ceil((Math.max(...scores) + 10) / 10) * 10 : 1600;
+  const isIndexScale = scores.length > 0 && Math.max(...scores) <= 100;
+  const sStep = isIndexScale ? 5 : 10;
+  const sMin = scores.length ? Math.floor((Math.min(...scores) - sStep) / sStep) * sStep : 1200;
+  const sMax = scores.length ? Math.ceil((Math.max(...scores) + sStep) / sStep) * sStep : 1600;
   const cDenom = Math.max(0.0001, Math.log10(cMax) - Math.log10(cMin));
   const sDenom = Math.max(1, sMax - sMin);
   const lx = (c: number) => ((Math.log10(c) - Math.log10(cMin)) / cDenom) * 100;
@@ -88,6 +90,7 @@ async function getCachedBoardPayload(category: LeaderboardCategory, lang: 'en' |
   const pageUrl = absoluteUrl(path);
   const homeHref = isFa ? '/fa' : '/';
   const boardHomeLabel = isFa ? 'لیدربورد' : 'Leaderboard';
+  const fmtRating = (v: number) => (v < 100 ? v.toFixed(1) : String(Math.round(v)));
 
   const itemList = {
     '@context': 'https://schema.org',
@@ -102,8 +105,8 @@ async function getCachedBoardPayload(category: LeaderboardCategory, lang: 'en' |
       name: e.name,
       url: absoluteUrl(`/models?q=${encodeURIComponent(e.modelId)}`),
       description: isFa
-        ? `${e.org} · سهم برد ${e.winRate.toFixed(2)}% · امتیاز ${Math.round(e.rating)} · ${formatUsd(e.costPerTaskMicros)} به‌ازای هر تسک`
-        : `${e.org} · ${e.winRate.toFixed(2)}% win share · score ${Math.round(e.rating)} · ${formatUsd(e.costPerTaskMicros)} per task`,
+        ? `${e.org} · سهم برد ${e.winRate.toFixed(2)}% · امتیاز ${fmtRating(e.rating)} · ${formatUsd(e.costPerTaskMicros)} به‌ازای هر تسک`
+        : `${e.org} · ${e.winRate.toFixed(2)}% win share · score ${fmtRating(e.rating)} · ${formatUsd(e.costPerTaskMicros)} per task`,
     })),
   };
 
@@ -112,13 +115,13 @@ async function getCachedBoardPayload(category: LeaderboardCategory, lang: 'en' |
     '@type': 'Dataset',
     name: isFa ? `رده‌بندی مدل‌ها و ایجنت‌های هوش مصنوعی ویگاس (${label})` : `Vigas ${label} AI Model & Agent Leaderboard`,
     description: isFa
-      ? `${catSeo.intro} ساخته‌شده بر اساس ${board.totalSessions.toLocaleString('en-US')} نشست واقعی گیت‌وی و بنچمارک‌های معتبر.`
-      : `${catSeo.intro} Built from ${board.totalSessions.toLocaleString('en-US')} real gateway sessions and verified benchmarks.`,
+      ? `${catSeo.intro} همگام‌سازی‌شده با Arena.ai بر اساس ${board.totalSessions.toLocaleString('en-US')} نشست و رأی واقعی.`
+      : `${catSeo.intro} Synchronized with Arena.ai across ${board.totalSessions.toLocaleString('en-US')} real sessions and verified benchmarks.`,
     url: pageUrl,
     dateModified: board.updatedAt,
     inLanguage: lang,
     isAccessibleForFree: true,
-    creator: { '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: SITE_NAME, url: SITE_URL },
+    creator: { '@type': 'Organization', '@id': `${SITE_URL}/#organization`, name: isFa ? 'ویگاس' : SITE_NAME, url: isFa ? `${SITE_URL}/fa` : SITE_URL },
     variableMeasured: isFa
       ? ['درصد سهم برد', 'امتیاز برادلی-تری (ELO)', 'هزینه به‌ازای هر تسک تکمیل‌شده (دلار)', 'بازه اطمینان ۹۵٪']
       : ['Win Share Percentage', 'Bradley-Terry ELO Score', 'Cost Per Completed Task (USD)', '95% Confidence Interval'],
@@ -229,8 +232,8 @@ export async function LeaderboardView({
           <div className="lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
             <span className="led" />
             {isFa
-              ? `رتبه‌بندی ویگاس · به‌روزرسانی ${faAgo(agoText)}`
-              : `Vigas Ranks · updated ${agoText === 'now' ? 'just now' : `${agoText} ago`}`}
+              ? `رتبه‌بندی ویگاس · همگام با Arena.ai · به‌روزرسانی ${faAgo(agoText)}`
+              : `Vigas Ranks · synced with Arena.ai · updated ${agoText === 'now' ? 'just now' : `${agoText} ago`}`}
           </div>
           <h1
             className="sf"
@@ -412,7 +415,7 @@ export async function LeaderboardView({
                   </Link>
                 </b>
                 <span className="mn podium-meta" style={{ fontSize: 12, color: 'var(--vg-ink3)', marginTop: 2 }}>
-                  {p.org} · {Math.round(p.rating)} {isFa ? 'امتیاز' : 'score'}
+                  {p.org} · {p.rating < 100 ? p.rating.toFixed(1) : Math.round(p.rating)} {isFa ? 'امتیاز' : 'score'}
                 </span>
                 <span className="sf podium-pct" style={{ color: t.vc }}>
                   {p.winRate.toFixed(2)}%

@@ -130,7 +130,9 @@ export function RankingTable({
           <tbody>
             {rows.map((a) => {
               const s = spark(a.trend);
-              const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'][a.rank - 1] ?? String(a.rank);
+              const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI'][a.rank - 1] ?? String(a.rank);
+              const fmtScore = (v: number) => (v < 100 ? v.toFixed(1) : String(Math.round(v)));
+              const fmtCi = (v: number) => (v < 2 ? v.toFixed(1) : String(Math.round(v)));
               return (
                 <tr key={a.modelId} className="hov" style={{ borderTop: '1px solid var(--vg-line)' }}>
                   <td
@@ -179,7 +181,7 @@ export function RankingTable({
                     </span>
                   </td>
                   <td className="mn" dir="ltr" style={{ ...td, fontSize: 13, textAlign: isFa ? 'left' : 'right' }}>
-                    {Math.round(a.rating)} <span style={{ color: 'var(--vg-ink3)' }}>±{Math.round(a.ci)}</span>
+                    {fmtScore(a.rating)} <span style={{ color: 'var(--vg-ink3)' }}>±{fmtCi(a.ci)}</span>
                   </td>
                   <td className="mn" dir="ltr" style={{ ...td, fontSize: 13, textAlign: isFa ? 'left' : 'right' }}>
                     {formatUsd(a.costPerTaskMicros)}
@@ -256,7 +258,8 @@ export function RankingTable({
             </div>
             <div className="mn" style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', fontSize: 12, color: 'var(--vg-ink2)' }}>
               <span>
-                {isFa ? 'امتیاز' : 'Score'} {Math.round(a.rating)} <span style={{ color: 'var(--vg-ink3)' }}>±{Math.round(a.ci)}</span>
+                {isFa ? 'امتیاز' : 'Score'} {a.rating < 100 ? a.rating.toFixed(1) : Math.round(a.rating)}{' '}
+                <span style={{ color: 'var(--vg-ink3)' }}>±{a.ci < 2 ? a.ci.toFixed(1) : Math.round(a.ci)}</span>
               </span>
               <span dir="ltr">{formatUsd(a.costPerTaskMicros)}/{isFa ? 'تسک' : 'task'}</span>
               <span>

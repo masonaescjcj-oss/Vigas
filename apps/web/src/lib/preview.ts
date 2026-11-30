@@ -13,7 +13,15 @@ import type {
   ToolCategory,
   ToolItem,
 } from '@vigas/core';
-import { SEED_TOTAL_SESSIONS, seedArticles, seedLeaderboard, seedModels, seedTools } from '@vigas/core/seed';
+import {
+  SEED_CATEGORY_SESSIONS,
+  SEED_LEADERBOARD_UPDATED_AT,
+  SEED_TOTAL_SESSIONS,
+  seedArticles,
+  seedLeaderboard,
+  seedModels,
+  seedTools,
+} from '@vigas/core/seed';
 import { loadLocalArticles } from './local-articles';
 
 export const PREVIEW_MODE = !process.env.DATABASE_URL;
@@ -86,7 +94,12 @@ export function previewTools(opts: { category?: ToolCategory | null; q?: string 
 }
 
 export function previewLeaderboard(category: LeaderboardCategory): LeaderboardResponse {
-  return { category, updatedAt: new Date().toISOString(), totalSessions: SEED_TOTAL_SESSIONS, entries: seedLeaderboard(category) };
+  return {
+    category,
+    updatedAt: SEED_LEADERBOARD_UPDATED_AT,
+    totalSessions: SEED_CATEGORY_SESSIONS[category] ?? SEED_TOTAL_SESSIONS,
+    entries: seedLeaderboard(category),
+  };
 }
 
 export function previewSitemap(): { articles: Array<{ slug: string; updatedAt: string }>; tools: Array<{ slug: string }> } {

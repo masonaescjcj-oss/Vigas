@@ -3,8 +3,18 @@ import { usdToMicros } from '../money';
 import { seededRandom } from '../ranking';
 
 /**
- * Verified November 2026 snapshots modeled from live arena.ai/leaderboard categories
+ * Synchronized November 30, 2026 snapshots from live arena.ai/leaderboard categories
  * (`overall`, `coding`, `webdev`, `text`, `vision`, `image-edit`, `aligned`, `work`).
+ *
+ * Sources:
+ * - overall:    https://arena.ai/leaderboard & https://arena.ai/leaderboard/agent (3,175,883 agent sessions · 385,993,848 total sessions)
+ * - coding:     https://arena.ai/leaderboard/agent/code (1,064,228 sessions)
+ * - webdev:     https://arena.ai/leaderboard/code/webdev (1,047,754 votes)
+ * - text:       https://arena.ai/leaderboard/chat/text (9,241,799 votes)
+ * - vision:     https://arena.ai/leaderboard/chat/vision (1,627,093 votes)
+ * - image-edit: https://arena.ai/leaderboard/image/image-edit/single-image (32,522,906 votes)
+ * - aligned:    https://arena.ai/leaderboard/agent/alignment (212,253 sessions)
+ * - work:       https://arena.ai/leaderboard/agent/work (1,872,154 sessions)
  */
 type EntryRow = [
   modelId: string,
@@ -17,115 +27,168 @@ type EntryRow = [
   kVotes: number,
 ];
 
-const BOARDS: Record<LeaderboardCategory, EntryRow[]> = {
-  overall: [
-    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 30.48, 1548, 3.07, 8.02, 498],
-    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (Max)', 'Anthropic', 19.51, 1489, 2.04, 5.71, 441],
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 16.90, 1476, 0.68, 1.42, 418],
-    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Max)', 'Anthropic', 16.07, 1470, 2.81, 1.95, 382],
-    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (High)', 'Google', 14.80, 1463, 2.23, 0.92, 312],
-    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 14.62, 1458, 2.06, 1.25, 305],
-    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 14.56, 1456, 2.03, 4.10, 334],
-    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 12.40, 1446, 1.12, 1.03, 298],
-    ['openai/gpt-6.1-terra', 'GPT-6.1 Terra (Max)', 'OpenAI', 11.96, 1442, 1.25, 0.89, 279],
-    ['google/gemini-4-argon', 'Gemini 4 Argon (High)', 'Google', 10.72, 1433, 0.89, 0.70, 284],
-    ['openai/gpt-6-luna', 'GPT-6 Luna (Low)', 'OpenAI', 6.10, 1418, 0.94, 0.15, 228],
-    ['xiaomi/mimo-v2.6-pro', 'MiMo-V2.6-Pro', 'Xiaomi', 2.16, 1394, 1.18, 0.16, 176],
-    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash', 'DeepSeek', 2.01, 1391, 0.95, 0.12, 214],
-    ['meta/muse-ember', 'Muse Ember (Max)', 'Meta', 1.99, 1382, 1.40, 0.22, 148],
-  ],
-  coding: [
-    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 31.45, 1564, 2.95, 8.02, 246],
-    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (Max)', 'Anthropic', 22.24, 1512, 2.10, 5.71, 219],
-    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Max)', 'Anthropic', 16.15, 1482, 2.40, 1.95, 198],
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 15.54, 1474, 1.35, 1.42, 187],
-    ['openai/gpt-6.1-terra', 'GPT-6.1 Terra (Max)', 'OpenAI', 14.19, 1466, 1.48, 0.89, 169],
-    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 13.84, 1461, 1.90, 4.10, 158],
-    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (High)', 'Google', 13.42, 1457, 2.12, 0.92, 149],
-    ['qwen/qwen-3.8-max', 'Qwen 3.8 Max', 'Alibaba', 11.88, 1445, 2.30, 0.54, 132],
-    ['zai/glm-5.3', 'GLM-5.3', 'Z.ai', 11.20, 1438, 2.45, 0.42, 121],
-    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash', 'DeepSeek', 7.85, 1412, 1.65, 0.12, 162],
-    ['moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 'Moonshot', 7.42, 1406, 1.80, 0.31, 118],
-    ['xiaomi/mimo-v2.6-pro', 'MiMo-V2.6-Pro', 'Xiaomi', 6.14, 1392, 1.95, 0.16, 104],
-    ['nvidia/nemotron-3.5-super', 'Nemotron 3.5 Super', 'NVIDIA', 5.10, 1378, 2.20, 0.18, 96],
-  ],
-  webdev: [
-    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (xHigh)', 'Anthropic', 31.80, 1838, 21, 7.40, 142],
-    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (Max)', 'Anthropic', 23.10, 1815, 12, 5.71, 134],
-    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (xHigh)', 'Anthropic', 18.40, 1772, 10, 1.95, 128],
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 17.95, 1768, 15, 1.42, 121],
-    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 17.20, 1764, 9, 4.10, 115],
-    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 15.10, 1743, 10, 1.03, 109],
-    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 14.40, 1732, 14, 1.25, 102],
-    ['moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 'Moonshot', 11.30, 1698, 16, 0.31, 94],
-    ['zai/glm-5.3', 'GLM-5.3', 'Z.ai', 10.20, 1685, 18, 0.42, 87],
-    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash', 'DeepSeek', 8.15, 1642, 14, 0.12, 91],
-  ],
-  text: [
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 22.40, 1526, 10, 1.42, 310],
-    ['google/gemini-4-argon', 'Gemini 4 Argon (High)', 'Google', 21.60, 1522, 5, 0.70, 294],
-    ['meta/muse-wonder-full', 'Muse Wonder Full', 'Meta', 19.80, 1511, 6, 0.88, 241],
-    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (Max)', 'Anthropic', 19.10, 1507, 6, 5.71, 276],
-    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 18.75, 1504, 4, 8.02, 265],
-    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 16.90, 1495, 7, 1.03, 212],
-    ['xai/grok-4.7', 'Grok 4.7', 'xAI', 15.40, 1482, 8, 1.85, 188],
-    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash', 'DeepSeek', 11.20, 1446, 7, 0.12, 205],
-  ],
-  vision: [
-    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 21.10, 1309, 7, 8.02, 164],
-    ['anthropic/claude-opus-4.7', 'Claude Opus 4.7', 'Anthropic', 19.80, 1300, 7, 4.90, 152],
-    ['qwen/qwen-3.8-max', 'Qwen 3.8 Max', 'Alibaba', 19.55, 1299, 7, 0.54, 144],
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 19.20, 1296, 6, 1.42, 160],
-    ['meta/muse-spark', 'Muse Spark', 'Meta', 18.60, 1294, 9, 0.62, 131],
-    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (High)', 'Google', 17.40, 1284, 8, 0.92, 122],
-    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 16.80, 1279, 8, 4.10, 118],
-    ['google/gemini-4-argon', 'Gemini 4 Argon (High)', 'Google', 14.10, 1258, 7, 0.70, 108],
-  ],
-  'image-edit': [
-    ['openai/gpt-image-2.5-sunburst', 'GPT Image 2.5 Sunburst', 'OpenAI', 24.80, 1519, 5, 1.80, 112],
-    ['openai/gpt-image-2.5-flare', 'GPT Image 2.5 Flare', 'OpenAI', 22.30, 1484, 4, 1.10, 98],
-    ['google/gemini-nano-banana-2.1', 'Gemini Nano Banana 2.1', 'Google', 20.40, 1427, 6, 0.45, 91],
-    ['meta/muse-spark', 'Muse Spark', 'Meta', 18.10, 1408, 7, 0.62, 84],
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 16.50, 1395, 8, 1.42, 79],
-    ['qwen/qwen-3.8-max', 'Qwen 3.8 Max', 'Alibaba', 14.90, 1382, 9, 0.54, 72],
-  ],
-  aligned: [
-    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 21.40, 1488, 1.5, 1.03, 148],
-    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 21.10, 1485, 1.1, 4.10, 144],
-    ['openai/gpt-6-luna', 'GPT-6 Luna (Low)', 'OpenAI', 20.90, 1482, 1.4, 0.15, 136],
-    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (Max)', 'Anthropic', 18.40, 1461, 2.0, 5.71, 139],
-    ['xai/grok-4.7', 'Grok 4.7', 'xAI', 17.90, 1455, 1.3, 1.85, 118],
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 17.20, 1449, 1.5, 1.42, 129],
-    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Max)', 'Anthropic', 16.10, 1441, 1.8, 1.95, 115],
-  ],
-  work: [
-    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 30.01, 1542, 2.8, 8.02, 284],
-    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (Max)', 'Anthropic', 18.60, 1486, 1.9, 5.71, 251],
-    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 15.86, 1470, 1.1, 1.42, 232],
-    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 15.23, 1464, 1.7, 1.25, 208],
-    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Max)', 'Anthropic', 14.71, 1459, 2.1, 1.95, 196],
-    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 12.60, 1444, 1.3, 1.03, 174],
-    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (High)', 'Google', 11.80, 1438, 1.6, 0.92, 168],
-    ['openai/gpt-6.1-terra', 'GPT-6.1 Terra (Max)', 'OpenAI', 10.90, 1429, 1.4, 0.89, 154],
-    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash', 'DeepSeek', 6.80, 1396, 1.2, 0.12, 149],
-  ],
+export const SEED_LEADERBOARD_UPDATED_AT = '2026-11-30T15:00:00.000Z';
+
+export const SEED_TOTAL_SESSIONS = 385_993_848;
+
+export const SEED_CATEGORY_SESSIONS: Record<LeaderboardCategory, number> = {
+  overall: 385_993_848,
+  coding: 1_064_228,
+  webdev: 1_047_754,
+  text: 9_241_799,
+  vision: 1_627_093,
+  'image-edit': 32_522_906,
+  aligned: 212_253,
+  work: 1_872_154,
 };
 
-export const SEED_TOTAL_SESSIONS = 378_706_203;
+const BOARDS: Record<LeaderboardCategory, EntryRow[]> = {
+  overall: [
+    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 32.80, 1449, 14, 16.03, 524],
+    ['anthropic/claude-opus-5.5-max', 'Claude Opus 5.5 (Max)', 'Anthropic', 21.40, 1342, 12, 5.18, 468],
+    ['google/gemini-4-neon', 'Gemini 4 Neon (xHigh)', 'Google', 20.15, 1331, 16, 2.53, 396],
+    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 17.85, 1304, 11, 2.10, 442],
+    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Max)', 'Anthropic', 16.90, 1292, 13, 4.63, 405],
+    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 16.25, 1284, 12, 5.99, 362],
+    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (High)', 'Anthropic', 15.60, 1275, 10, 1.95, 348],
+    ['openai/gpt-6.2-astra', 'GPT-6.2 Astra (Max)', 'OpenAI', 15.55, 1275, 15, 3.47, 318],
+    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (xHigh)', 'Google', 15.30, 1272, 14, 1.35, 329],
+    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 14.80, 1265, 13, 6.64, 315],
+    ['openai/gpt-6.2-sol', 'GPT-6.2 Sol (Max)', 'OpenAI', 13.10, 1241, 11, 1.03, 304],
+    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 12.85, 1237, 10, 1.06, 298],
+    ['openai/gpt-6.1-terra', 'GPT-6.1 Terra (Max)', 'OpenAI', 12.35, 1230, 9, 0.82, 286],
+    ['google/gemini-4-argon', 'Gemini 4 Argon (High)', 'Google', 12.25, 1229, 10, 1.07, 291],
+    ['anthropic/claude-sonnet-5.5-high', 'Claude Sonnet 5.5 (High)', 'Anthropic', 10.60, 1202, 11, 0.71, 264],
+    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash (Max)', 'DeepSeek', 6.40, 1108, 12, 0.14, 248],
+  ],
+  coding: [
+    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 34.10, 1487, 15, 25.67, 264],
+    ['anthropic/claude-opus-5.5-max', 'Claude Opus 5.5 (Max)', 'Anthropic', 23.45, 1380, 13, 7.99, 238],
+    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Max)', 'Anthropic', 19.10, 1329, 14, 4.63, 214],
+    ['google/gemini-4-neon', 'Gemini 4 Neon (xHigh)', 'Google', 18.90, 1327, 16, 4.28, 196],
+    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (High)', 'Anthropic', 17.95, 1315, 12, 4.85, 189],
+    ['openai/gpt-6.2-astra', 'GPT-6.2 Astra (Max)', 'OpenAI', 17.80, 1313, 15, 5.83, 182],
+    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 16.20, 1291, 12, 2.10, 194],
+    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 15.30, 1279, 13, 17.76, 171],
+    ['openai/gpt-6.1-terra', 'GPT-6.1 Terra (Max)', 'OpenAI', 15.05, 1275, 11, 1.68, 178],
+    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 14.20, 1263, 14, 6.64, 156],
+    ['openai/gpt-6.2-sol', 'GPT-6.2 Sol (Max)', 'OpenAI', 13.85, 1258, 12, 1.73, 164],
+    ['anthropic/claude-sonnet-5.5-high', 'Claude Sonnet 5.5 (High)', 'Anthropic', 12.90, 1244, 11, 1.45, 152],
+    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 12.70, 1241, 12, 2.17, 149],
+    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (xHigh)', 'Google', 11.95, 1229, 15, 1.35, 142],
+    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash (Max)', 'DeepSeek', 7.90, 1127, 13, 0.20, 174],
+  ],
+  webdev: [
+    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (xHigh)', 'Anthropic', 29.40, 1822, 16, 11.89, 158],
+    ['anthropic/claude-opus-5.5-max', 'Claude Opus 5.5 (Max)', 'Anthropic', 29.10, 1820, 12, 8.96, 149],
+    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (xHigh)', 'Anthropic', 23.80, 1773, 10, 3.04, 142],
+    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 23.35, 1769, 13, 1.61, 136],
+    ['google/gemini-4-neon', 'Gemini 4 Neon (xHigh)', 'Google', 22.90, 1765, 14, 2.58, 128],
+    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 22.80, 1764, 9, 9.53, 124],
+    ['openai/gpt-6.2-astra', 'GPT-6.2 Astra (Max)', 'OpenAI', 22.45, 1761, 13, 5.50, 119],
+    ['openai/gpt-6.2-sol', 'GPT-6.2 Sol (Max)', 'OpenAI', 21.80, 1755, 11, 1.49, 116],
+    ['qwen/qwen-4-max', 'Qwen4-Max (xHigh)', 'Alibaba', 21.45, 1752, 14, 4.17, 112],
+    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 20.65, 1745, 10, 1.82, 114],
+    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 20.30, 1742, 13, 11.55, 108],
+    ['meta/muse-wonder-full', 'Muse Wonder Full (Max)', 'Meta', 18.40, 1724, 15, 1.20, 99],
+    ['anthropic/claude-sonnet-5.5-high', 'Claude Sonnet 5.5 (High)', 'Anthropic', 17.55, 1715, 11, 1.29, 104],
+    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (xHigh)', 'Google', 16.20, 1701, 13, 1.35, 97],
+    ['deepseek/v4.1-flash', 'DeepSeek V4.1 Flash (Max)', 'DeepSeek', 12.60, 1659, 12, 0.11, 106],
+  ],
+  text: [
+    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 24.10, 1527, 8, 0.05, 342],
+    ['google/gemini-4-argon', 'Gemini 4 Argon (High)', 'Google', 23.15, 1520, 5, 0.03, 324],
+    ['google/gemini-4-neon', 'Gemini 4 Neon (xHigh)', 'Google', 22.10, 1512, 7, 0.08, 298],
+    ['meta/muse-wonder-full', 'Muse Wonder (Max)', 'Meta', 22.05, 1512, 6, 0.10, 276],
+    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (High)', 'Anthropic', 21.40, 1507, 6, 0.08, 289],
+    ['anthropic/claude-fable-5', 'Claude Fable 5 (High)', 'Anthropic', 21.00, 1504, 5, 0.14, 272],
+    ['anthropic/claude-opus-4.6', 'Claude Opus 4.6 (High)', 'Anthropic', 20.85, 1503, 5, 0.07, 268],
+    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 20.75, 1502, 5, 0.24, 281],
+    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 20.70, 1502, 6, 0.46, 254],
+    ['anthropic/claude-opus-4.7', 'Claude Opus 4.7 (High)', 'Anthropic', 20.55, 1501, 5, 0.06, 261],
+    ['google/gemini-3.8-flash', 'Gemini 3.8 Flash (High)', 'Google', 20.15, 1498, 6, 0.01, 249],
+    ['meta/muse-spark-1.3', 'Muse Spark 1.3 (Max)', 'Meta', 20.10, 1498, 7, 0.02, 232],
+    ['xiaomi/mimo-v2.6-pro', 'MiMo-V2.6-Pro', 'Xiaomi', 18.10, 1481, 6, 0.01, 218],
+    ['deepseek/v4-flash', 'DeepSeek V4 Flash', 'DeepSeek', 13.60, 1436, 6, 0.01, 244],
+  ],
+  vision: [
+    ['anthropic/claude-fable-5', 'Claude Fable 5 (High)', 'Anthropic', 22.40, 1309, 7, 0.21, 184],
+    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 21.35, 1302, 7, 0.38, 176],
+    ['anthropic/claude-opus-4.7', 'Claude Opus 4.7', 'Anthropic', 20.90, 1299, 6, 0.09, 168],
+    ['anthropic/claude-opus-4.6', 'Claude Opus 4.6 (High)', 'Anthropic', 20.75, 1298, 6, 0.10, 162],
+    ['qwen/qwen-3.8-max', 'Qwen 3.8 Max', 'Alibaba', 20.30, 1295, 7, 0.04, 156],
+    ['google/gemini-3.7-flash', 'Gemini 3.7 Flash (High)', 'Google', 20.15, 1294, 6, 0.02, 151],
+    ['meta/muse-spark', 'Muse Spark', 'Meta', 20.10, 1294, 8, 0.03, 144],
+    ['meta/muse-spark-1.2', 'Muse Spark 1.2 (xHigh)', 'Meta', 19.95, 1293, 7, 0.03, 139],
+    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (High)', 'Anthropic', 19.80, 1292, 6, 0.10, 148],
+    ['google/gemini-3.8-flash', 'Gemini 3.8 Flash (High)', 'Google', 19.75, 1292, 6, 0.02, 142],
+    ['meta/muse-spark-1.3', 'Muse Spark 1.3 (xHigh)', 'Meta', 19.45, 1290, 8, 0.03, 134],
+    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 19.30, 1289, 7, 0.06, 138],
+    ['google/gemini-3-pro', 'Gemini 3 Pro', 'Google', 19.25, 1289, 7, 0.05, 129],
+  ],
+  'image-edit': [
+    ['openai/gpt-image-2.5-sunburst', 'GPT-Image-2.5 Sunburst', 'OpenAI', 26.80, 1519, 5, 0.05, 294],
+    ['openai/gpt-image-2.5-flare', 'GPT-Image-2.5 Flare', 'OpenAI', 23.10, 1484, 5, 0.05, 268],
+    ['openai/gpt-image-2.6-sunburst', 'GPT-Image-2.6 Sunburst (Medium)', 'OpenAI', 22.65, 1480, 6, 0.05, 252],
+    ['microsoft/mai-image-2.7', 'MAI-Image-2.7', 'Microsoft', 21.85, 1472, 6, 0.03, 238],
+    ['openai/gpt-image-2', 'GPT-Image-2 (Medium)', 'OpenAI', 20.70, 1461, 5, 0.06, 241],
+    ['openai/gpt-image-2.6-flare', 'GPT-Image-2.6 Flare (Medium)', 'OpenAI', 20.40, 1458, 6, 0.03, 224],
+    ['xai/grok-imagine-image-2.0', 'Grok Imagine Image 2.0', 'xAI', 18.45, 1438, 7, 0.06, 206],
+    ['microsoft/mai-image-2.6', 'MAI-Image-2.6', 'Microsoft', 17.40, 1427, 7, 0.09, 188],
+    ['google/gemini-nano-banana-2.1', 'Gemini Nano Banana 2.1', 'Google', 16.45, 1417, 6, 0.05, 212],
+    ['bytedance/seedream-5.5', 'Seedream 5.5', 'ByteDance', 16.25, 1415, 6, 0.02, 196],
+    ['krea/krea-3-ultra', 'Krea 3 Ultra', 'Krea', 15.85, 1411, 8, 0.04, 174],
+    ['meta/muse-image', 'Muse Image', 'Meta', 14.80, 1400, 6, 0.01, 182],
+  ],
+  aligned: [
+    ['openai/gpt-6.2-sol', 'GPT-6.2 Sol', 'OpenAI', 86.10, 86.1, 0.8, 1.03, 184],
+    ['openai/gpt-6.2-astra', 'GPT-6.2 Astra', 'OpenAI', 85.10, 85.1, 0.9, 3.47, 172],
+    ['openai/gpt-6.1-terra', 'GPT-6.1 Terra', 'OpenAI', 84.90, 84.9, 0.8, 0.82, 168],
+    ['openai/gpt-6-astra', 'GPT-6 Astra', 'OpenAI', 84.70, 84.7, 0.9, 5.99, 164],
+    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol', 'OpenAI', 84.50, 84.5, 0.9, 1.06, 159],
+    ['openai/gpt-6-sol', 'GPT-6 Sol', 'OpenAI', 80.90, 80.9, 1.0, 0.95, 148],
+    ['openai/gpt-6-luna', 'GPT-6 Luna', 'OpenAI', 80.40, 80.4, 1.0, 0.15, 154],
+    ['moonshotai/kimi-k3.1-pro', 'Kimi K3.1 Pro', 'Moonshot', 78.20, 78.2, 1.2, 0.31, 141],
+    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2', 'Anthropic', 78.20, 78.2, 1.1, 16.03, 156],
+    ['openai/gpt-5.6-sol', 'GPT-5.6 Sol', 'OpenAI', 75.40, 75.4, 1.1, 0.85, 134],
+    ['openai/gpt-5.6-terra', 'GPT-5.6 Terra', 'OpenAI', 73.30, 73.3, 1.2, 0.48, 128],
+    ['openai/gpt-5.6-luna', 'GPT-5.6 Luna', 'OpenAI', 72.60, 72.6, 1.2, 0.12, 122],
+    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', 'Google', 70.80, 70.8, 1.3, 1.35, 136],
+    ['google/gemini-4-neon', 'Gemini 4 Neon', 'Google', 70.70, 70.7, 1.3, 2.53, 131],
+    ['xai/grok-4.7', 'Grok 4.7', 'xAI', 70.70, 70.7, 1.4, 1.85, 126],
+  ],
+  work: [
+    ['anthropic/claude-fable-5.2', 'Claude Fable 5.2 (Max)', 'Anthropic', 33.40, 1450, 15, 20.55, 312],
+    ['anthropic/claude-opus-5.5-max', 'Claude Opus 5.5 (Max)', 'Anthropic', 20.80, 1321, 13, 6.04, 278],
+    ['google/gemini-4-neon', 'Gemini 4 Neon (xHigh)', 'Google', 19.45, 1306, 15, 2.93, 246],
+    ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 (Max)', 'Anthropic', 18.00, 1290, 13, 6.00, 234],
+    ['google/gemini-4-carbon', 'Gemini 4 Carbon (High)', 'Google', 17.65, 1286, 11, 2.10, 252],
+    ['anthropic/claude-opus-5.5', 'Claude Opus 5.5 (High)', 'Anthropic', 16.10, 1268, 11, 2.40, 226],
+    ['anthropic/claude-fable-5.1', 'Claude Fable 5.1 (Max)', 'Anthropic', 16.05, 1268, 13, 8.97, 218],
+    ['openai/gpt-6.2-astra', 'GPT-6.2 Astra (Max)', 'OpenAI', 15.55, 1262, 14, 4.32, 204],
+    ['openai/gpt-6-astra', 'GPT-6 Astra (Max)', 'OpenAI', 15.45, 1261, 13, 10.66, 212],
+    ['openai/gpt-6.1-terra', 'GPT-6.1 Terra (Max)', 'OpenAI', 13.40, 1236, 10, 1.05, 198],
+    ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen (xHigh)', 'Google', 13.30, 1235, 14, 1.35, 189],
+    ['openai/gpt-6.1-sol', 'GPT-6.1 Sol (Max)', 'OpenAI', 12.90, 1230, 11, 1.47, 194],
+    ['openai/gpt-6.2-sol', 'GPT-6.2 Sol (Max)', 'OpenAI', 12.80, 1229, 11, 1.23, 186],
+    ['google/gemini-4-argon', 'Gemini 4 Argon (High)', 'Google', 12.10, 1220, 11, 1.41, 178],
+    ['anthropic/claude-sonnet-5.5-high', 'Claude Sonnet 5.5 (High)', 'Anthropic', 10.80, 1203, 10, 1.10, 172],
+  ],
+};
 
 function trend(seed: number, end: number): number[] {
   const rand = seededRandom(seed);
   const out: number[] = [];
-  let v = end * (0.86 + rand() * 0.16);
+  let v = end * (0.88 + rand() * 0.14);
   for (let k = 0; k < 7; k++) {
     out.push(Number(v.toFixed(2)));
-    v = Math.max(1, v + (rand() - 0.43) * end * 0.075);
+    v = Math.max(1, v + (rand() - 0.43) * end * 0.065);
   }
   out.push(end);
   return out;
 }
 
-/** Returns authentic per-category Arena leaderboard rows sorted by win share / Elo. */
+/** Returns authentic per-category Arena leaderboard rows sorted by score / index. */
 export function seedLeaderboard(category: LeaderboardCategory): LeaderboardEntry[] {
   const rows = BOARDS[category] ?? BOARDS.overall;
   return rows.map(([modelId, name, org, winRate, rating, ci, costUsd, kVotes], i) => ({

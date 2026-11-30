@@ -819,24 +819,26 @@ export function getLeaderboardFaq(
     .filter((e) => e.costPerTaskMicros > 0 && e.rank <= 10)
     .sort((a, b) => a.costPerTaskMicros - b.costPerTaskMicros)[0];
 
+  const fmtRating = (v: number) => (v < 100 ? v.toFixed(1) : String(Math.round(v)));
+
   if (lang === 'fa') {
     const items: FaqItem[] = [];
     if (leader) {
       items.push({
         q: `در حال حاضر رتبه اول لیدربورد ${label} کدام مدل است؟`,
-        a: `مدل ${shortModelName(leader.name)} (${leader.org}) با سهم برد ${leader.winRate.toFixed(2)}% و امتیاز برادلی-تری ${Math.round(leader.rating)} در صدر بخش ${label} قرار دارد${runnerUp ? ` و جلوتر از رتبه دوم یعنی ${shortModelName(runnerUp.name)} (${runnerUp.winRate.toFixed(2)}%) است` : ''}.`,
+        a: `مدل ${shortModelName(leader.name)} (${leader.org}) با سهم برد ${leader.winRate.toFixed(2)}% و امتیاز ${fmtRating(leader.rating)} در صدر بخش ${label} قرار دارد${runnerUp ? ` و جلوتر از رتبه دوم یعنی ${shortModelName(runnerUp.name)} (${runnerUp.winRate.toFixed(2)}%) است` : ''}.`,
       });
     }
     if (valuePick) {
       items.push({
         q: `کدام مدل در جمع ۱۰ مدل برتر ${label} کمترین هزینه به‌ازای هر کار را دارد؟`,
-        a: `مدل ${shortModelName(valuePick.name)} با رتبه #${valuePick.rank} (امتیاز ${Math.round(valuePick.rating)}) و میانگین هزینه ${formatUsd(valuePick.costPerTaskMicros)} به‌ازای هر تسک تکمیل‌شده، بهترین توازن ارزش را دارد.`,
+        a: `مدل ${shortModelName(valuePick.name)} با رتبه #${valuePick.rank} (امتیاز ${fmtRating(valuePick.rating)}) و میانگین هزینه ${formatUsd(valuePick.costPerTaskMicros)} به‌ازای هر تسک تکمیل‌شده، بهترین توازن ارزش را دارد.`,
       });
     }
     items.push(
       {
         q: 'امتیاز و سهم برد لیدربورد ویگاس چگونه محاسبه می‌شود؟',
-        a: 'ویگاس نتایج واقعی اجرای تسک‌ها در درخواست‌های API و ایجنت‌ها را با ارزیابی‌های معتبر ترکیب کرده و از مدل آماری Bradley-Terry با بازه اطمینان ۹۵٪ استفاده می‌کند.',
+        a: 'ویگاس رتبه‌بندی‌های به‌روز Arena.ai را با نتایج واقعی اجرای تسک‌ها در درخواست‌های API و ایجنت‌ها ترکیب کرده و از مدل آماری Bradley-Terry با بازه اطمینان ۹۵٪ استفاده می‌کند.',
       },
       {
         q: `آیا می‌توانم همه مدل‌های برتر بخش ${label} را با یک کلید API فراخوانی کنم؟`,
@@ -850,13 +852,13 @@ export function getLeaderboardFaq(
   if (leader) {
     items.push({
       q: `What is the #1 AI model on the ${label} leaderboard right now?`,
-      a: `${shortModelName(leader.name)} (${leader.org}) leads ${label.toLowerCase()} with a ${leader.winRate.toFixed(2)}% real-work win share and a Bradley-Terry score of ${Math.round(leader.rating)}${runnerUp ? `, ahead of #2 ${shortModelName(runnerUp.name)} (${runnerUp.winRate.toFixed(2)}%)` : ''}.`,
+      a: `${shortModelName(leader.name)} (${leader.org}) leads ${label.toLowerCase()} with a ${leader.winRate.toFixed(2)}% real-work win share and a score of ${fmtRating(leader.rating)}${runnerUp ? `, ahead of #2 ${shortModelName(runnerUp.name)} (${runnerUp.winRate.toFixed(2)}%)` : ''}.`,
     });
   }
   if (valuePick) {
     items.push({
       q: `Which top-10 model offers the lowest cost per task for ${label.toLowerCase()}?`,
-      a: `${shortModelName(valuePick.name)} balances #${valuePick.rank} performance (score ${Math.round(valuePick.rating)}) at ${formatUsd(valuePick.costPerTaskMicros)} per completed task on Vigas.`,
+      a: `${shortModelName(valuePick.name)} balances #${valuePick.rank} performance (score ${fmtRating(valuePick.rating)}) at ${formatUsd(valuePick.costPerTaskMicros)} per completed task on Vigas.`,
     });
   }
   items.push(

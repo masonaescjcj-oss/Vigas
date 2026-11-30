@@ -72,6 +72,8 @@ export const orgMarks: Record<string, { color: string; letter: string }> = {
   Alibaba: { color: '#FF8A4C', letter: 'Q' },
   'Z.ai': { color: '#5DB7B0', letter: 'Z' },
   MiniMax: { color: '#9A9DFA', letter: 'MM' },
+  ByteDance: { color: '#5DB7B0', letter: 'BD' },
+  Krea: { color: '#9A9DFA', letter: 'Kr' },
 };
 
 export function orgMark(org: string): { color: string; letter: string } {

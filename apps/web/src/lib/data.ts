@@ -29,6 +29,7 @@ import {
   type RecentSession,
   type ToolSort,
 } from '@vigas/db';
+import { SEED_LEADERBOARD_UPDATED_AT } from '@vigas/core/seed';
 import { loadLocalArticles } from './local-articles';
 import {
   PREVIEW_MODE,
@@ -185,7 +186,12 @@ export async function getLeaderboardData(category: LeaderboardCategory): Promise
   if (PREVIEW_MODE) return previewLeaderboard(category);
   try {
     const res = await getLeaderboard(getDb(), category);
-    return res.entries.length > 0 ? res : previewLeaderboard(category);
+    const seedUpdatedMs = Date.parse(SEED_LEADERBOARD_UPDATED_AT);
+    const dbUpdatedMs = Date.parse(res.updatedAt);
+    if (res.entries.length > 0 && Number.isFinite(dbUpdatedMs) && dbUpdatedMs >= seedUpdatedMs) {
+      return res;
+    }
+    return previewLeaderboard(category);
   } catch {
     return previewLeaderboard(category);
   }

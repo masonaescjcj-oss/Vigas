@@ -1,6 +1,16 @@
 import { eq, sql } from 'drizzle-orm';
 import { LEADERBOARD_CATEGORIES, usdToMicros } from '@vigas/core';
-import { SEED_TOTAL_SESSIONS, seedArticles, seedAuthors, seedEndpoints, seedLeaderboard, seedModels, seedTools } from '@vigas/core/seed';
+import {
+  SEED_CATEGORY_SESSIONS,
+  SEED_LEADERBOARD_UPDATED_AT,
+  SEED_TOTAL_SESSIONS,
+  seedArticles,
+  seedAuthors,
+  seedEndpoints,
+  seedLeaderboard,
+  seedModels,
+  seedTools,
+} from '@vigas/core/seed';
 import { hashPassword } from '@vigas/core/server';
 import { createUser, findUserByEmail } from './auth';
 import { completeTopup, createApiKey } from './billing';
@@ -93,11 +103,15 @@ export async function seedDatabase(db: Db, opts: SeedOptions = {}): Promise<Seed
       .values(toolValues)
       .onConflictDoUpdate({ target: tools.slug, set: toolValues });
   }
+  const seedUpdatedMs = Date.parse(SEED_LEADERBOARD_UPDATED_AT);
   for (const c of LEADERBOARD_CATEGORIES) {
-    const [existing] = await db.execute<{ n: number }>(
-      sql`select count(*)::int as n from leaderboard_entries where category = ${c.id}`,
+    const [existing] = await db.execute<{ n: number; updated_at: string | null }>(
+      sql`select count(*)::int as n, max(updated_at)::text as updated_at from leaderboard_entries where category = ${c.id}`,
     );
-    if (!existing || Number(existing.n) === 0) await replaceLeaderboard(db, c.id, seedLeaderboard(c.id), SEED_TOTAL_SESSIONS);
+    const existingUpdatedMs = existing?.updated_at ? Date.parse(existing.updated_at) : 0;
+    if (!existing || Number(existing.n) === 0 || existingUpdatedMs < seedUpdatedMs) {
+      await replaceLeaderboard(db, c.id, seedLeaderboard(c.id), SEED_CATEGORY_SESSIONS[c.id] ?? SEED_TOTAL_SESSIONS);
+    }
   }
 
   const result: SeedResult = {};

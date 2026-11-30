@@ -81,6 +81,7 @@ export function ParetoChart({
         {points.map((e) => {
           const isSelected = active?.modelId === e.modelId;
           const s = e.onFrontier ? 12 : 9;
+          const scoreStr = e.rating < 100 ? e.rating.toFixed(1) : String(Math.round(e.rating));
           return (
             <button
               key={e.modelId}
@@ -89,10 +90,10 @@ export function ParetoChart({
               aria-pressed={isSelected}
               aria-label={
                 isFa
-                  ? `${short(e.name)}، امتیاز ${Math.round(e.rating)}، ${formatUsd(e.costPerTaskMicros)} برای هر تسک`
-                  : `${short(e.name)}, score ${Math.round(e.rating)}, ${formatUsd(e.costPerTaskMicros)} per task`
+                  ? `${short(e.name)}، امتیاز ${scoreStr}، ${formatUsd(e.costPerTaskMicros)} برای هر تسک`
+                  : `${short(e.name)}, score ${scoreStr}, ${formatUsd(e.costPerTaskMicros)} per task`
               }
-              title={`${short(e.name)} · ${Math.round(e.rating)} · ${formatUsd(e.costPerTaskMicros)}/task`}
+              title={`${short(e.name)} · ${scoreStr} · ${formatUsd(e.costPerTaskMicros)}/task`}
               onClick={() => setSelectedId(e.modelId)}
               onFocus={() => setSelectedId(e.modelId)}
               onMouseEnter={() => setSelectedId(e.modelId)}
@@ -154,8 +155,8 @@ export function ParetoChart({
               </div>
               <div className="mn" style={{ fontSize: 12, color: 'var(--vg-ink2)', marginTop: 3 }}>
                 {isFa
-                  ? `امتیاز ${Math.round(active.rating)} · ${active.winRate.toFixed(2)}% سهم برد · ${formatUsd(active.costPerTaskMicros)}/تسک`
-                  : `Score ${Math.round(active.rating)} · ${active.winRate.toFixed(2)}% win · ${formatUsd(active.costPerTaskMicros)}/task`}
+                  ? `امتیاز ${active.rating < 100 ? active.rating.toFixed(1) : Math.round(active.rating)} · ${active.winRate.toFixed(2)}% سهم برد · ${formatUsd(active.costPerTaskMicros)}/تسک`
+                  : `Score ${active.rating < 100 ? active.rating.toFixed(1) : Math.round(active.rating)} · ${active.winRate.toFixed(2)}% win · ${formatUsd(active.costPerTaskMicros)}/task`}
               </div>
             </div>
           </div>

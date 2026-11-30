@@ -26,6 +26,11 @@ export {
   youComModels,
   type YouComModelSpec,
 } from './providers/youcom';
-export { seedLeaderboard, SEED_TOTAL_SESSIONS } from './leaderboard';
+export {
+  seedLeaderboard,
+  SEED_TOTAL_SESSIONS,
+  SEED_CATEGORY_SESSIONS,
+  SEED_LEADERBOARD_UPDATED_AT,
+} from './leaderboard';
 export { seedTools } from './tools';
 export { seedAuthors, seedArticles } from './news';
