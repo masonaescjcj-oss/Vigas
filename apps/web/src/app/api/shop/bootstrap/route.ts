@@ -20,6 +20,59 @@ import {
   verifyUserJoinGate,
 } from '@/lib/shop-server';
 
+async function buildFallbackBootstrap(preferredEdition: ShopEdition | null, dbUnavailable = false) {
+  const preview = getPreviewShopCatalog();
+  const ed: ShopEdition = preferredEdition ?? 'fa';
+  return NextResponse.json(
+    {
+      previewMode: true,
+      dbUnavailable,
+      fromTelegram: false,
+      sessionToken: 'preview',
+      gateRequired: false,
+      gatePassed: true,
+      user: {
+        id: 'preview_user',
+        tgId: null,
+        tgUsername: null,
+        firstName: ed === 'fa' ? 'کاربر ویگاس' : 'Vigas Member',
+        lastName: null,
+        photoUrl: null,
+        edition: ed,
+        email: null,
+        vigasUserId: null,
+        refCode: 'VGPREVIEW',
+        referredBy: null,
+        referralCount: 0,
+        channelJoined: true,
+        groupJoined: true,
+        streakDays: 1,
+        lastCheckinDay: null,
+        ordersCount: 0,
+        isBanned: false,
+        wallet: {
+          cashIrt: 0,
+          bonusIrt: 35_000,
+          totalIrt: 35_000,
+          cashUsdMicros: 0,
+          bonusUsdMicros: 380_000,
+          totalUsdMicros: 380_000,
+        },
+      },
+      settings: preview.settings,
+      categories: preview.categories,
+      products: preview.products,
+      tasks: SHOP_SEED_TASKS.map((t) => ({ ...t, claimed: false, canClaim: t.kind !== 'first_purchase', enabled: true })),
+      orders: [],
+      walletTx: [],
+      paymentCapabilities: await getShopPaymentCapabilities(null),
+      referralBotLink: `https://t.me/${preview.settings.botUsername}?start=ref_VGPREVIEW`,
+      referralWebLink: absoluteUrl('/shop?ref=VGPREVIEW'),
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
+}
+
 async function handleBootstrap(req: Request, body: { initData?: string; refCode?: string; edition?: ShopEdition; reconcileOrder?: string }) {
   const url = new URL(req.url);
   const preferredEdition: ShopEdition | null =
@@ -32,108 +85,71 @@ async function handleBootstrap(req: Request, body: { initData?: string; refCode?
   const reconcileOrder = body.reconcileOrder ?? url.searchParams.get('order') ?? null;
 
   if (PREVIEW_MODE) {
-    const preview = getPreviewShopCatalog();
-    const ed: ShopEdition = preferredEdition ?? 'fa';
-    return NextResponse.json(
+    return buildFallbackBootstrap(preferredEdition, false);
+  }
+
+  try {
+    const db = getDb();
+    const resolved = await resolveOrCreateShopUser(db, req, {
+      initData: body.initData ?? null,
+      refCode,
+      preferredEdition,
+    });
+
+    if (reconcileOrder) {
+      await reconcileShopAvexPayOrder(db, reconcileOrder).catch(() => undefined);
+    }
+
+    const catalog = await getShopCatalog(db);
+    let user = resolved.user;
+
+    if (resolved.fromTelegram && user.tgId && (!user.channelJoined || !user.groupJoined)) {
+      const gateCheck = await verifyUserJoinGate(catalog.settings, user.tgId, {
+        channelJoined: user.channelJoined,
+        groupJoined: user.groupJoined,
+      });
+      if (gateCheck.channelJoined !== user.channelJoined || gateCheck.groupJoined !== user.groupJoined) {
+        await updateShopUserGateStatus(db, user.id, gateCheck);
+        user = { ...user, ...gateCheck };
+      }
+    }
+
+    const [tasks, orders, walletTx, paymentCapabilities] = await Promise.all([
+      listShopTasksForUser(db, user.id),
+      listShopOrdersForUser(db, user.id, 40),
+      listShopUserWalletTx(db, user.id, 40),
+      getShopPaymentCapabilities(db),
+    ]);
+
+    const gateRequired = resolved.fromTelegram ? catalog.settings.requireJoinTg : catalog.settings.requireJoinWeb;
+    const gatePassed = !gateRequired || (user.channelJoined && user.groupJoined);
+
+    const res = NextResponse.json(
       {
-        previewMode: true,
-        fromTelegram: false,
-        sessionToken: 'preview',
-        gateRequired: false,
-        gatePassed: true,
-        user: {
-          id: 'preview_user',
-          tgId: null,
-          tgUsername: null,
-          firstName: ed === 'fa' ? 'کاربر پیش‌نمایش' : 'Preview Guest',
-          lastName: null,
-          photoUrl: null,
-          edition: ed,
-          email: null,
-          vigasUserId: null,
-          refCode: 'VGPREVIEW',
-          referredBy: null,
-          referralCount: 0,
-          channelJoined: true,
-          groupJoined: true,
-          streakDays: 1,
-          lastCheckinDay: null,
-          ordersCount: 0,
-          isBanned: false,
-          wallet: { cashIrt: 0, bonusIrt: 25_000, totalIrt: 25_000, cashUsdMicros: 0, bonusUsdMicros: 250_000, totalUsdMicros: 250_000 },
-        },
-        settings: preview.settings,
-        categories: preview.categories,
-        products: preview.products,
-        tasks: SHOP_SEED_TASKS.map((t) => ({ ...t, claimed: false, canClaim: t.kind !== 'first_purchase', enabled: true })),
-        orders: [],
-        walletTx: [],
-        paymentCapabilities: await getShopPaymentCapabilities(null),
-        referralBotLink: `https://t.me/${preview.settings.botUsername}?start=ref_VGPREVIEW`,
-        referralWebLink: absoluteUrl('/shop?ref=VGPREVIEW'),
+        previewMode: false,
+        fromTelegram: resolved.fromTelegram,
+        sessionToken: resolved.sessionToken,
+        gateRequired,
+        gatePassed,
+        user,
+        settings: catalog.settings,
+        categories: catalog.categories,
+        products: catalog.products,
+        tasks,
+        orders,
+        walletTx,
+        paymentCapabilities,
+        referralBotLink: `https://t.me/${catalog.settings.botUsername}?start=ref_${user.refCode}`,
+        referralWebLink: absoluteUrl(`/shop?ref=${user.refCode}`),
       },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
+    attachShopSessionCookie(res, resolved.sessionToken);
+    return res;
+  } catch (err) {
+    console.error('[shop/bootstrap] DB unavailable, falling back to built-in catalog:', err instanceof Error ? err.message : err);
+    return buildFallbackBootstrap(preferredEdition, true);
   }
-
-  const db = getDb();
-  const resolved = await resolveOrCreateShopUser(db, req, {
-    initData: body.initData ?? null,
-    refCode,
-    preferredEdition,
-  });
-
-  if (reconcileOrder) {
-    await reconcileShopAvexPayOrder(db, reconcileOrder).catch(() => undefined);
-  }
-
-  const catalog = await getShopCatalog(db);
-  let user = resolved.user;
-
-  // Live verify Telegram membership if inside Telegram & not yet passed
-  if (resolved.fromTelegram && user.tgId && (!user.channelJoined || !user.groupJoined)) {
-    const gateCheck = await verifyUserJoinGate(catalog.settings, user.tgId, {
-      channelJoined: user.channelJoined,
-      groupJoined: user.groupJoined,
-    });
-    if (gateCheck.channelJoined !== user.channelJoined || gateCheck.groupJoined !== user.groupJoined) {
-      await updateShopUserGateStatus(db, user.id, gateCheck);
-      user = { ...user, ...gateCheck };
-    }
-  }
-
-  const [tasks, orders, walletTx, paymentCapabilities] = await Promise.all([
-    listShopTasksForUser(db, user.id),
-    listShopOrdersForUser(db, user.id, 40),
-    listShopUserWalletTx(db, user.id, 40),
-    getShopPaymentCapabilities(db),
-  ]);
-
-  const gateRequired = resolved.fromTelegram ? catalog.settings.requireJoinTg : catalog.settings.requireJoinWeb;
-  const gatePassed = !gateRequired || (user.channelJoined && user.groupJoined);
-
-  const res = NextResponse.json(
-    {
-      previewMode: false,
-      fromTelegram: resolved.fromTelegram,
-      sessionToken: resolved.sessionToken,
-      gateRequired,
-      gatePassed,
-      user,
-      settings: catalog.settings,
-      categories: catalog.categories,
-      products: catalog.products,
-      tasks,
-      orders,
-      walletTx,
-      paymentCapabilities,
-      referralBotLink: `https://t.me/${catalog.settings.botUsername}?start=ref_${user.refCode}`,
-      referralWebLink: absoluteUrl(`/shop?ref=${user.refCode}`),
-    },
-    { headers: { 'Cache-Control': 'private, no-store' } },
-  );
-  attachShopSessionCookie(res, resolved.sessionToken);
-  return res;
 }
 
 export async function GET(req: Request) {

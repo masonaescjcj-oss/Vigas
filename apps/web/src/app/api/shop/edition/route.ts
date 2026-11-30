@@ -15,11 +15,18 @@ export async function POST(req: Request) {
   if (PREVIEW_MODE) {
     return NextResponse.json({ edition });
   }
-  const db = getDb();
-  const { user } = await resolveOrCreateShopUser(db, req, { preferredEdition: edition });
-  const updated = await updateShopUserEdition(db, user.id, edition);
-  const token = signShopSessionToken({ userId: user.id, tgId: user.tgId, edition });
-  const res = NextResponse.json({ edition, user: updated, sessionToken: token }, { headers: { 'Cache-Control': 'private, no-store' } });
-  attachShopSessionCookie(res, token);
-  return res;
+  try {
+    const db = getDb();
+    const { user } = await resolveOrCreateShopUser(db, req, { preferredEdition: edition });
+    const updated = await updateShopUserEdition(db, user.id, edition);
+    const token = signShopSessionToken({ userId: user.id, tgId: user.tgId, edition });
+    const res = NextResponse.json(
+      { edition, user: updated, sessionToken: token },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+    attachShopSessionCookie(res, token);
+    return res;
+  } catch {
+    return NextResponse.json({ edition, previewMode: true });
+  }
 }
