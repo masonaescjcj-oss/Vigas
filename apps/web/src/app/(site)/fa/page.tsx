@@ -9,7 +9,7 @@ import { NewsletterForm } from '@/components/newsletter-form';
 import { RouterViz } from '@/components/obsidian-viz';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
-import { ArrowLink, Avatar, Icon, JsonLd, OrgMark, ToolMark } from '@/components/ui';
+import { ArrowLink, Icon, JsonLd, OrgMark, ToolMark } from '@/components/ui';
 import { getHomeFeed, getLeaderboardData, getModels, getNews, getTools } from '@/lib/data';
 import { articleImageUrl } from '@/lib/media';
 import { organizationLd, pageMetadata, websiteLd } from '@/lib/seo';
@@ -665,9 +665,8 @@ res = client.chat.completions.create(
                       {lead.title}
                     </h3>
                     <p style={{ margin: '0 0 12px', color: 'var(--vg-ink2)', fontSize: 15.5, lineHeight: 1.8 }}>{lead.dek}</p>
-                    <div style={{ fontSize: 12, color: 'var(--vg-ink3)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Avatar name={lead.author.name} color={lead.author.color} />
-                      {lead.author.name} · {toFaDigits(lead.readingMinutes)} دقیقه مطالعه
+                    <div style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
+                      {toFaDigits(lead.readingMinutes)} دقیقه مطالعه
                     </div>
                   </Link>
                 </article>
@@ -693,7 +692,7 @@ res = client.chat.completions.create(
                             {n.title}
                           </h3>
                           <div style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
-                            {n.author.name}
+                            {toFaDigits(n.readingMinutes)} دقیقه مطالعه
                           </div>
                         </div>
                         <div style={{ width: 112, height: 112, flexShrink: 0, borderRadius: 14, overflow: 'hidden', border: line, background: 'var(--vg-media-bg)' }}>

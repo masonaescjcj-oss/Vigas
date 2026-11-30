@@ -11,7 +11,7 @@ import { breadcrumbLd, faqLd } from '@/lib/seo';
 import { shortName } from '../colonnade';
 import { LanguageSwitch } from '../language-switch';
 import { newsCategoryPath } from '../news/news-feed';
-import { Avatar, Breadcrumb, Icon, JsonLd, OrgMark, SplitTitle } from '../ui';
+import { Breadcrumb, Icon, JsonLd, OrgMark, SplitTitle } from '../ui';
 import { ShareButton } from './share-button';
 
 const DATA_CATEGORIES = new Set(['Models', 'Agents', 'Analysis', 'Tools']);
@@ -112,7 +112,13 @@ export async function ArticleView({ slug }: { slug: string }) {
       mainEntityOfPage: { '@type': 'WebPage', '@id': url },
       url,
       image: [absoluteUrl(coverImage), absoluteUrl(`/og/news/${article.slug}`)],
-      author: [{ '@type': 'Person', name: article.author.name, jobTitle: article.author.role }],
+      author: [
+        {
+          '@type': 'Organization',
+          name: isFa ? 'تحریریه ویگاس' : 'Vigas Newsroom',
+          url: isFa ? `${SITE_URL}/fa` : SITE_URL,
+        },
+      ],
       publisher: {
         '@type': 'Organization',
         '@id': `${SITE_URL}/#organization`,
@@ -145,8 +151,8 @@ export async function ArticleView({ slug }: { slug: string }) {
   return (
     <>
       <JsonLd data={ld} />
-      <article dir={isFa ? 'rtl' : 'ltr'} lang={lang} className={isFa ? 'fa-ui' : undefined}>
-        <header style={{ maxWidth: 900, margin: '0 auto', padding: '40px var(--vg-gutter) 28px', textAlign: 'center' }}>
+      <article dir={isFa ? 'rtl' : 'ltr'} lang={lang} className={isFa ? 'fa-ui' : undefined} style={{ overflowX: 'clip' }}>
+        <header style={{ maxWidth: 900, margin: '0 auto', padding: '32px var(--vg-gutter) 24px', textAlign: 'center' }}>
           <Breadcrumb
             center
             lang={lang}
@@ -159,7 +165,7 @@ export async function ArticleView({ slug }: { slug: string }) {
           <div
             className={isFa ? 'fa-ui' : 'mn'}
             style={{
-              marginTop: 26,
+              marginTop: 22,
               fontSize: 12,
               fontWeight: 600,
               letterSpacing: isFa ? 0 : '.12em',
@@ -184,11 +190,11 @@ export async function ArticleView({ slug }: { slug: string }) {
           <h1
             className={isFa ? 'fa-ui' : 'sf'}
             style={{
-              fontSize: isFa ? 'clamp(30px,4.4vw,52px)' : 'clamp(36px,5.6vw,76px)',
+              fontSize: isFa ? 'clamp(28px,4.4vw,52px)' : 'clamp(34px,5.6vw,76px)',
               lineHeight: isFa ? 1.32 : 1.02,
               letterSpacing: isFa ? 0 : '-.03em',
               fontWeight: isFa ? 700 : 400,
-              margin: '18px 0',
+              margin: '16px 0',
             }}
           >
             <SplitTitle title={article.title} />
@@ -196,36 +202,28 @@ export async function ArticleView({ slug }: { slug: string }) {
           <p
             className={isFa ? 'fa-ui' : 'sf'}
             style={{
-              fontSize: isFa ? 'clamp(17px,1.5vw,20px)' : 'clamp(19px,1.8vw,23px)',
+              fontSize: isFa ? 'clamp(16px,1.5vw,20px)' : 'clamp(18px,1.8vw,23px)',
               color: 'var(--vg-ink2)',
               lineHeight: isFa ? 1.75 : 1.45,
-              margin: '0 auto 26px',
+              margin: '0 auto 22px',
               maxWidth: 720,
             }}
           >
             {article.dek}
           </p>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, textAlign: isFa ? 'right' : 'left' }}>
-              <Avatar name={article.author.name} color={article.author.color} size={40} />
-              <span>
-                <a href="#author" style={{ fontWeight: 500, display: 'block' }}>
-                  {article.author.name}
-                </a>
-                <span className={isFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
-                  <time dateTime={article.publishedAt}>
-                    {fmtDate(article.publishedAt, isFa)}
-                    {' UTC'}
-                  </time>
-                  {updated && (
-                    <>
-                      {' '}
-                      · {isFa ? 'به‌روزرسانی' : 'Updated'} <time dateTime={article.updatedAt}>{fmtTime(article.updatedAt, isFa)}</time>
-                    </>
-                  )}{' '}
-                  · {isFa ? `${article.readingMinutes} دقیقه مطالعه` : `${article.readingMinutes} min read`}
-                </span>
-              </span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <span className={isFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12.5, color: 'var(--vg-ink3)' }}>
+              <time dateTime={article.publishedAt}>
+                {fmtDate(article.publishedAt, isFa)}
+                {' UTC'}
+              </time>
+              {updated && (
+                <>
+                  {' '}
+                  · {isFa ? 'به‌روزرسانی' : 'Updated'} <time dateTime={article.updatedAt}>{fmtTime(article.updatedAt, isFa)}</time>
+                </>
+              )}{' '}
+              · {isFa ? `${article.readingMinutes} دقیقه مطالعه` : `${article.readingMinutes} min read`}
             </span>
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <ShareButton title={article.title} url={url} lang={lang} />
@@ -255,8 +253,8 @@ export async function ArticleView({ slug }: { slug: string }) {
           </div>
         </header>
 
-        <figure style={{ maxWidth: 1240, margin: '0 auto 48px', padding: '0 var(--vg-gutter)' }}>
-          <div style={{ position: 'relative', aspectRatio: '21/9', minHeight: 240, maxHeight: 540, borderRadius: 30, overflow: 'hidden', border: '1px solid var(--vg-line)', background: 'var(--vg-media-bg)' }}>
+        <figure style={{ maxWidth: 1240, width: '100%', margin: '0 auto 40px', padding: '0 var(--vg-gutter)' }}>
+          <div className="article-cover-frame">
             <img
               src={coverImage}
               alt={article.title}
@@ -315,21 +313,6 @@ export async function ArticleView({ slug }: { slug: string }) {
                 ))}
               </section>
             )}
-
-            <div id="author" className="card article-author-box">
-              <Avatar name={article.author.name} color={article.author.color} size={52} />
-              <div>
-                <b style={{ fontWeight: 600, fontSize: 16 }}>{article.author.name}</b>
-                <div className="mn" dir="ltr" style={{ fontSize: 12, color: 'var(--vg-ink3)', margin: '2px 0 8px', textAlign: isFa ? 'right' : 'left' }}>
-                  {article.author.role}
-                </div>
-                <p style={{ margin: 0, color: 'var(--vg-ink2)', lineHeight: isFa ? 1.8 : 1.55 }}>
-                  {isFa
-                    ? 'عضو تحریریه ویگاس. تمام گزارش‌ها با داده‌های زنده لیدربورد زنده و جدول تعرفه روتر ویگاس راستی‌آزمایی می‌شوند.'
-                    : 'Writes for the Vigas Newsroom. Every story is checked against live data from the Vigas leaderboard and price sheet.'}
-                </p>
-              </div>
-            </div>
           </div>
 
           <aside aria-label={isFa ? 'مدل‌های مرتبط با این گزارش' : 'Mentioned in this story'} style={{ flex: '1 1 280px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>

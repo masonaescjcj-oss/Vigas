@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: PageProps<'/news/[slug]'>): P
     article: {
       publishedTime: article.publishedAt,
       modifiedTime: article.updatedAt,
-      authors: [article.author.name],
+      authors: [lang === 'fa' ? 'تحریریه ویگاس' : 'Vigas Newsroom'],
       section: article.category,
     },
   });

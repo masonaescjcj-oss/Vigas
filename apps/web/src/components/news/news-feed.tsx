@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import { NEWS_CATEGORIES, timeAgo, type NewsCategory, type NewsListItem } from '@vigas/core';
 import { LanguageSwitch } from '@/components/language-switch';
 import { NewsletterForm } from '@/components/newsletter-form';
-import { Avatar, Breadcrumb, Icon, JsonLd } from '@/components/ui';
+import { Breadcrumb, Icon, JsonLd } from '@/components/ui';
 import { getNews } from '@/lib/data';
 import { absoluteUrl } from '@/lib/env';
 import { articleImageUrl } from '@/lib/media';
@@ -297,14 +297,8 @@ export async function NewsContent({
                   >
                     {x.title}
                   </h3>
-                  <span style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                    <Avatar name={x.author.name} color={x.author.color} size={32} />
-                    <span>
-                      <b style={{ fontWeight: 500, display: 'block' }}>{x.author.name}</b>
-                      <span className={xFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
-                        {xFa ? `${toFaDigits(x.readingMinutes)} دقیقه مطالعه` : `${x.readingMinutes} min read`}
-                      </span>
-                    </span>
+                  <span className={xFa ? 'fa-ui' : 'mn'} style={{ marginTop: 'auto', fontSize: 12, color: 'var(--vg-ink3)' }}>
+                    {xFa ? `${toFaDigits(x.readingMinutes)} دقیقه مطالعه` : `${x.readingMinutes} min read`}
                   </span>
                 </Link>
               );
@@ -631,9 +625,8 @@ function TopStories({ items, now }: { items: NewsListItem[]; now: Date }) {
               {lead.title}
             </h2>
             <p style={{ margin: '0 0 12px', color: 'var(--vg-ink2)', fontSize: leadFa ? 15.5 : 17, lineHeight: leadFa ? 1.8 : 1.55 }}>{lead.dek}</p>
-            <div className={leadFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12, color: 'var(--vg-ink3)', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Avatar name={lead.author.name} color={lead.author.color} />
-              {lead.author.name} · {leadFa ? `${toFaDigits(lead.readingMinutes)} دقیقه مطالعه` : `${lead.readingMinutes} min read`}
+            <div className={leadFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
+              {leadFa ? `${toFaDigits(lead.readingMinutes)} دقیقه مطالعه` : `${lead.readingMinutes} min read`}
             </div>
           </div>
         </Link>
@@ -661,7 +654,7 @@ function TopStories({ items, now }: { items: NewsListItem[]; now: Date }) {
                 </h3>
                 <p style={{ margin: '0 0 8px', color: 'var(--vg-ink2)', fontSize: 14, lineHeight: isFa ? 1.75 : 1.5 }}>{n.dek}</p>
                 <div className={isFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
-                  {n.author.name} · {isFa ? `${toFaDigits(n.readingMinutes)} دقیقه` : `${n.readingMinutes} min`}
+                  {isFa ? `${toFaDigits(n.readingMinutes)} دقیقه مطالعه` : `${n.readingMinutes} min read`}
                 </div>
               </Link>
             </article>
@@ -711,9 +704,8 @@ function RiverItem({ n, now }: { n: NewsListItem; now: Date }) {
             {n.title}
           </h3>
           <p style={{ margin: '0 0 10px', color: 'var(--vg-ink2)', lineHeight: isFa ? 1.8 : 1.55 }}>{n.dek}</p>
-          <div className={isFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12, color: 'var(--vg-ink3)', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Avatar name={n.author.name} color={n.author.color} size={22} />
-            {n.author.name} · {isFa ? `${toFaDigits(n.readingMinutes)} دقیقه مطالعه` : `${n.readingMinutes} min read`}
+          <div className={isFa ? 'fa-ui' : 'mn'} style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
+            {isFa ? `${toFaDigits(n.readingMinutes)} دقیقه مطالعه` : `${n.readingMinutes} min read`}
           </div>
         </div>
         <div className="river-cover" style={{ borderRadius: 14, overflow: 'hidden', border: line, background: 'var(--vg-media-bg)' }}>
