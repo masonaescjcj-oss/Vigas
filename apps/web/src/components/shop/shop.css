@@ -290,7 +290,8 @@
 .vg-es-nav {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 22px;
+  flex-shrink: 0;
 }
 
 .vg-es-nav button,
@@ -304,6 +305,7 @@
   text-decoration: none;
   padding: 4px 0;
   font-family: inherit;
+  white-space: nowrap;
   transition: color 0.15s ease;
 }
 
@@ -315,12 +317,13 @@
 
 .vg-es-search-bar {
   flex: 1;
-  max-width: 340px;
+  min-width: 190px;
+  max-width: 300px;
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 40px;
-  padding: 0 13px;
+  height: 38px;
+  padding: 0 12px;
   background: var(--sh-surface);
   border: 1px solid var(--sh-border);
   border-radius: 10px;
@@ -355,6 +358,7 @@
   border: 1px solid var(--sh-border);
   border-radius: 999px;
   padding: 2px;
+  flex-shrink: 0;
 }
 
 .vg-es-lang-seg button {
@@ -367,6 +371,7 @@
   border-radius: 999px;
   cursor: pointer;
   font-family: inherit;
+  white-space: nowrap;
 }
 
 .vg-es-lang-seg button.on {
@@ -389,6 +394,7 @@
   cursor: pointer;
   text-decoration: none;
   font-family: inherit;
+  white-space: nowrap;
   transition: border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -402,17 +408,18 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 40px;
-  padding: 0 18px;
+  height: 38px;
+  padding: 0 16px;
   border-radius: 10px;
   background: var(--sh-orange);
   border: 0;
   color: #fff;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
   font-family: inherit;
+  white-space: nowrap;
   transition: background 0.15s ease, transform 0.12s ease;
 }
 
@@ -429,18 +436,37 @@
   cursor: wait;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1180px) {
   .vg-es-nav {
     display: none;
   }
 }
 
 @media (max-width: 760px) {
+  .vg-es-header-inner {
+    height: 60px;
+    gap: 10px;
+  }
+  .vg-es-brand-tag {
+    display: none;
+  }
+  .vg-es-brand-name {
+    font-size: 16px;
+  }
   .vg-es-search-bar {
     display: none;
   }
   .vg-es-hide-sm {
     display: none !important;
+  }
+  .vg-es-btn-ghost {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .vg-es-lang-seg button {
+    padding: 4px 8px;
+    font-size: 11px;
   }
 }
 

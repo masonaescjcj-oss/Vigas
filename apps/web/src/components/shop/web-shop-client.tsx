@@ -567,9 +567,6 @@ export function WebShopClient({
           </Link>
 
           <nav className="vg-es-nav" aria-label={isFa ? 'دسته‌بندی‌های فروشگاه' : 'Store categories'}>
-            <button type="button" className={activeCategory === 'all' ? 'on' : ''} onClick={() => jumpToCategory('all')}>
-              {isFa ? 'همه محصولات' : 'All'}
-            </button>
             <button type="button" className={activeCategory === 'ai' ? 'on' : ''} onClick={() => jumpToCategory('ai')}>
               {isFa ? 'هوش مصنوعی' : 'AI Plans'}
             </button>
@@ -582,7 +579,6 @@ export function WebShopClient({
             <button type="button" className={activeCategory === 'verify' ? 'on' : ''} onClick={() => jumpToCategory('verify')}>
               {isFa ? 'وریفای' : 'Verify'}
             </button>
-            <a href="#faq">{isFa ? 'سوالات متداول' : 'FAQ'}</a>
           </nav>
 
           {!pdpProduct && (
@@ -592,7 +588,7 @@ export function WebShopClient({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={isFa ? 'جستجو: ChatGPT، Claude، جمنای…' : 'Search ChatGPT, Claude, Gemini…'}
+                placeholder={isFa ? 'جستجوی محصول…' : 'Search products…'}
               />
             </label>
           )}
@@ -600,10 +596,10 @@ export function WebShopClient({
           <div className="vg-es-actions">
             <div className="vg-es-lang-seg" role="group" aria-label="Store edition">
               <button type="button" className={isFa ? 'on' : ''} onClick={() => switchEdition('fa')}>
-                فا · ت
+                فا
               </button>
               <button type="button" className={!isFa ? 'on' : ''} onClick={() => switchEdition('en')}>
-                EN · $
+                EN
               </button>
             </div>
 
@@ -612,11 +608,10 @@ export function WebShopClient({
               <span>{isFa ? 'تسک و پاداش' : 'Earn'}</span>
             </button>
 
-            <button type="button" className="vg-es-btn-ghost" onClick={() => setDrawer('orders')}>
+            <button type="button" className="vg-es-btn-ghost" onClick={() => setDrawer('orders')} aria-label={isFa ? 'سفارش‌ها' : 'Orders'}>
               <Icon name="briefcase" size={14} />
-              <span>
-                {isFa ? 'سفارش‌ها' : 'Orders'} ({boot?.orders.length ?? 0})
-              </span>
+              <span className="vg-es-hide-sm">{isFa ? 'سفارش‌ها' : 'Orders'}</span>
+              <span>({boot?.orders.length ?? 0})</span>
             </button>
 
             <a
