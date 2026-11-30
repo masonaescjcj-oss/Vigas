@@ -3,24 +3,28 @@
 import { useEffect } from 'react';
 
 /**
- * Toggles `data-scrolled="true"` on `.site-header` once the user scrolls past 10px.
- * At the top of the page the header stays seamlessly matched to `--vg-bg`; on scroll
- * it smoothly elevates into frosted glass with a crisp bottom hairline.
+ * Globally toggles `data-scrolled="true"` on `<html>` once the page scrolls past 10px.
+ * Every sticky header across the entire platform (`.site-header`, `.dash-mhdr`, `.adm-topbar`)
+ * stays 100% seamlessly matched to `--vg-bg` at the top and smoothly transitions to frosted
+ * glass with a crisp bottom hairline on scroll.
  */
 export function HeaderScrollObserver() {
   useEffect(() => {
     const sync = () => {
-      const scrolled = window.scrollY > 10;
-      const headers = document.querySelectorAll<HTMLElement>('header.site-header');
-      headers.forEach((h) => {
-        if (scrolled) h.dataset.scrolled = 'true';
-        else delete h.dataset.scrolled;
-      });
+      if (window.scrollY > 10) {
+        document.documentElement.dataset.scrolled = 'true';
+      } else {
+        delete document.documentElement.dataset.scrolled;
+      }
     };
     sync();
     window.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('popstate', sync);
+    window.addEventListener('resize', sync, { passive: true });
     return () => {
       window.removeEventListener('scroll', sync);
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('resize', sync);
     };
   }, []);
 

@@ -621,7 +621,7 @@ details[open] .pm {
     box-shadow 0.22s ease,
     backdrop-filter 0.22s ease;
 }
-.site-header[data-scrolled='true'] {
+html[data-scrolled='true'] .site-header {
   background: var(--vg-hdr-bg);
   backdrop-filter: blur(18px) saturate(160%);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
@@ -977,8 +977,8 @@ details[open] .pm {
   display: flex;
   align-items: center;
   height: 40px;
-  border-bottom: 1px solid var(--vg-line);
-  background: var(--vg-bg2);
+  border-bottom: 1px solid var(--vg-line-soft);
+  background: var(--vg-bg);
   overflow: hidden;
   font-size: 13px;
 }
@@ -2723,10 +2723,20 @@ details[open] .pm {
     min-height: 58px;
     margin: 0 calc(-1 * var(--vg-gutter));
     padding: 10px var(--vg-gutter);
+    background: var(--vg-bg);
+    border-bottom: 1px solid transparent;
+    transition:
+      background 0.22s ease,
+      border-color 0.22s ease,
+      box-shadow 0.22s ease,
+      backdrop-filter 0.22s ease;
+  }
+  html[data-scrolled='true'] .dash-mhdr {
     background: var(--vg-hdr-bg);
     backdrop-filter: blur(20px) saturate(160%);
     -webkit-backdrop-filter: blur(20px) saturate(160%);
-    border-bottom: 1px solid var(--vg-line);
+    border-bottom-color: var(--vg-line);
+    box-shadow: 0 12px 32px -20px rgba(0, 0, 0, 0.45);
   }
   .dash-mhdr-start {
     display: flex;
@@ -2963,10 +2973,20 @@ details[open] .pm {
   gap: 12px;
   min-height: 68px;
   padding: 12px 26px;
+  background: var(--vg-bg);
+  border-bottom: 1px solid transparent;
+  transition:
+    background 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    backdrop-filter 0.22s ease;
+}
+html[data-scrolled='true'] .adm-topbar {
   background: var(--vg-hdr-bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid var(--vg-line);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom-color: var(--vg-line);
+  box-shadow: 0 12px 32px -20px rgba(0, 0, 0, 0.45);
 }
 .adm-topbar-left {
   display: flex;
@@ -3328,13 +3348,15 @@ details[open] .pm {
 /* ── Obsidian Signal 2026: Hero Glow, Router Band, Split Auth & Sheets ── */
 .hero-glow {
   position: absolute;
-  top: -160px;
+  top: 12px;
   inset-inline-end: 8%;
   width: 620px;
-  height: 620px;
+  height: 580px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 90, 31, 0.22) 0%, rgba(255, 90, 31, 0) 68%);
+  background: radial-gradient(circle, rgba(255, 90, 31, 0.2) 0%, rgba(255, 90, 31, 0) 68%);
   filter: blur(48px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 32%, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 32%, #000 100%);
   pointer-events: none;
 }
 .router-band {

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Geist, Geist_Mono, Instrument_Serif, Vazirmatn } from 'next/font/google';
 import { colors, cssVariables } from '@vigas/tokens';
 import { AuthHashBridge } from '@/components/auth-hash-bridge';
+import { HeaderScrollObserver } from '@/components/header-scroll-observer';
 import { SITE_NAME, SITE_URL } from '@/lib/env';
 import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
 import { DEFAULT_DESCRIPTION } from '@/lib/seo';
@@ -86,6 +87,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
           </div>
         )}
         <AuthHashBridge />
+        <HeaderScrollObserver />
         {children}
       </body>
     </html>

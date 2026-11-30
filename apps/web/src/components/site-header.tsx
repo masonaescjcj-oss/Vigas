@@ -3,7 +3,6 @@ import { Suspense } from 'react';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getHomeFeed, getModels } from '@/lib/data';
 import { HeaderAccount } from './header-account';
-import { HeaderScrollObserver } from './header-scroll-observer';
 import { LanguageSwitch } from './language-switch';
 import { MobileNav } from './mobile-nav';
 import { QuickSearch } from './quick-search';
@@ -45,7 +44,6 @@ export function SiteHeader({
 
   return (
     <>
-      <HeaderScrollObserver />
       <header className="site-header">
         <div className="hdr">
           <Suspense
