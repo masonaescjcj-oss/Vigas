@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { api, safeNext } from '@/lib/client/session';
 import { exchangeSupabaseSession } from '@/lib/client/session-sync';
@@ -350,15 +349,15 @@ export function RetroAuth({
     fontFamily: isFa ? 'var(--vg-font-fa)' : 'var(--vg-font-mono)',
     letterSpacing: isFa ? 0 : '0.02em',
     color: 'var(--vg-ink3)',
-    marginBottom: 7,
+    marginBottom: 5,
   } as const;
 
   const inputStyle = {
     width: '100%',
-    height: 46,
-    borderRadius: 12,
-    padding: '0 14px',
-    fontSize: 15,
+    height: 42,
+    borderRadius: 11,
+    padding: '0 13px',
+    fontSize: 14.5,
     background: 'var(--vg-raised)',
     border: '1px solid var(--vg-line2)',
     color: 'var(--vg-ink)',
@@ -430,22 +429,22 @@ export function RetroAuth({
 
       {/* Form Column */}
       <div className="auth-split-form dot-grid">
-        <div style={{ width: '100%', maxWidth: 420 }}>
+        <div style={{ width: '100%', maxWidth: 400 }}>
           {/* Minimal top bar */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              marginBottom: 24,
-              gap: 12,
+              marginBottom: 14,
+              gap: 10,
             }}
           >
             <Link
               href={isFa ? '/fa' : '/'}
               className="mn"
               style={{
-                fontSize: 12,
+                fontSize: 12.5,
                 color: 'var(--vg-ink3)',
                 textDecoration: 'none',
                 display: 'inline-flex',
@@ -454,7 +453,7 @@ export function RetroAuth({
               }}
             >
               <span>{isFa ? '→' : '←'}</span>
-              <span>vigas.app</span>
+              <span>{isFa ? 'بازگشت' : 'vigas.app'}</span>
             </Link>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <ThemeToggle variant="icon" lang={lang} />
@@ -462,569 +461,535 @@ export function RetroAuth({
             </div>
           </div>
 
-          {/* Brand mark + wordmark header */}
-          <div style={{ marginBottom: 22 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-              <LogoMark size={30} />
-              <span className="dsp" dir="ltr" style={{ fontSize: 24, lineHeight: 1 }}>
-                vigas
-              </span>
-            </div>
-
-            <h1
-              className="dsp"
-              style={{
-                margin: 0,
-                fontSize: isFa ? 28 : 36,
-                lineHeight: isFa ? 1.25 : 1.05,
-                color: 'var(--vg-ink)',
-              }}
-            >
-              {step === 'signin' && (isFa ? 'خوش برگشتید.' : 'Welcome back.')}
-              {step === 'signup' && (isFa ? 'ساخت حساب کاربری.' : 'Create an account.')}
-              {step === 'forgot' && (isFa ? 'بازیابی رمز عبور.' : 'Reset password.')}
-              {step === 'verify' && (isFa ? 'تأیید ایمیل.' : 'Check your email.')}
-            </h1>
-            <p style={{ margin: '8px 0 0', fontSize: 15, lineHeight: 1.6, color: 'var(--vg-ink2)' }}>
-              {step === 'signin' &&
-                (isFa
-                  ? 'با یک حساب واحد وارد چت AI، کلیدهای API و کیف‌پول ویگاس شوید.'
-                  : 'One account for Vigas AI Chat, API keys, credits, and your projects.')}
-              {step === 'signup' &&
-                (isFa
-                  ? 'با یک حساب، هم به چت هوش مصنوعی و اپ‌ساز و هم به گیت‌وی API دسترسی دارید.'
-                  : 'Chat with frontier AI, build apps live, and manage your API keys in one place.')}
-              {step === 'forgot' &&
-                (isFa
-                  ? 'ایمیل خود را وارد کنید تا لینک تنظیم رمز عبور جدید برایتان ارسال شود.'
-                  : 'Enter your email and we will send you a password reset link.')}
-              {step === 'verify' &&
-                (isFa
-                  ? 'کد ۶ رقمی ارسال‌شده به ایمیل خود را وارد کنید.'
-                  : 'Enter the 6-digit verification code we sent to your inbox.')}
-            </p>
-            {(step === 'signin' || step === 'signup') && (
-              <div
-                className="mn"
+          {/* Compact centered header */}
+          <div style={{ textAlign: 'center', marginBottom: 14 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+              <LogoMark size={24} />
+              <h1
+                className="dsp"
                 style={{
-                  marginTop: 14,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  padding: '6px 12px',
-                  borderRadius: 999,
-                  background: 'var(--vg-green-soft)',
-                  border: '1px solid var(--vg-green-edge)',
-                  color: 'var(--vg-green)',
-                  fontSize: 12,
-                  fontWeight: 600,
+                  margin: 0,
+                  fontSize: isFa ? 22 : 26,
+                  lineHeight: 1.2,
+                  color: 'var(--vg-ink)',
                 }}
               >
-                <Icon name="spark" size={13} />
-                {isFa ? '۵ دلار اعتبار هدیه هنگام ثبت‌نام' : '$5.00 welcome credit included on signup'}
+                {step === 'signin' && (isFa ? 'ورود به ویگاس' : 'Sign in to Vigas')}
+                {step === 'signup' && (isFa ? 'ساخت حساب کاربری' : 'Create account')}
+                {step === 'forgot' && (isFa ? 'بازیابی رمز عبور' : 'Reset password')}
+                {step === 'verify' && (isFa ? 'تأیید ایمیل' : 'Check your email')}
+              </h1>
+            </div>
+
+            {(step === 'forgot' || step === 'verify') && (
+              <p style={{ margin: '6px 0 0', fontSize: 13.5, lineHeight: 1.55, color: 'var(--vg-ink2)' }}>
+                {step === 'forgot'
+                  ? isFa
+                    ? 'ایمیل خود را وارد کنید تا لینک بازیابی ارسال شود.'
+                    : 'Enter your email and we will send a reset link.'
+                  : isFa
+                    ? 'کد ۶ رقمی ارسال‌شده به ایمیل خود را وارد کنید.'
+                    : 'Enter the 6-digit verification code sent to your inbox.'}
+              </p>
+            )}
+
+            {(step === 'signin' || step === 'signup') && (
+              <div style={{ marginTop: 8 }}>
+                <span
+                  className="mn"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 11px',
+                    borderRadius: 999,
+                    background: 'var(--vg-green-soft)',
+                    border: '1px solid var(--vg-green-edge)',
+                    color: 'var(--vg-green)',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  <Icon name="spark" size={12} />
+                  {isFa ? '۵ دلار اعتبار هدیه رایگان' : '$5.00 welcome credit included'}
+                </span>
               </div>
             )}
           </div>
 
-        {/* RetroCode-style segmented pill switcher for Sign in / Create account */}
-        {(step === 'signin' || step === 'signup') && (
+          {/* Segmented pill switcher for Sign in / Create account */}
+          {(step === 'signin' || step === 'signup') && (
+            <div
+              role="tablist"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 4,
+                padding: 4,
+                borderRadius: 12,
+                background: 'var(--vg-raised)',
+                border: '1px solid var(--vg-line)',
+                marginBottom: 12,
+              }}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={step === 'signin'}
+                onClick={() => switchStep('signin')}
+                style={{
+                  height: 34,
+                  borderRadius: 9,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  background: step === 'signin' ? 'var(--vg-surface)' : 'transparent',
+                  color: step === 'signin' ? 'var(--vg-ink)' : 'var(--vg-ink3)',
+                  boxShadow: step === 'signin' ? '0 1px 3px rgba(0,0,0,0.18)' : 'none',
+                  transition: 'all .15s ease',
+                }}
+              >
+                {isFa ? 'ورود' : 'Sign in'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={step === 'signup'}
+                onClick={() => switchStep('signup')}
+                style={{
+                  height: 34,
+                  borderRadius: 9,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 13.5,
+                  fontWeight: 600,
+                  background: step === 'signup' ? 'var(--vg-surface)' : 'transparent',
+                  color: step === 'signup' ? 'var(--vg-ink)' : 'var(--vg-ink3)',
+                  boxShadow: step === 'signup' ? '0 1px 3px rgba(0,0,0,0.18)' : 'none',
+                  transition: 'all .15s ease',
+                }}
+              >
+                {isFa ? 'ثبت‌نام' : 'Create account'}
+              </button>
+            </div>
+          )}
+
+          {/* Main compact auth card */}
           <div
-            role="tablist"
+            className="card"
             style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 4,
-              padding: 4,
-              borderRadius: 12,
-              background: 'var(--vg-raised)',
-              border: '1px solid var(--vg-line)',
-              marginBottom: 20,
+              borderRadius: 20,
+              padding: '18px',
+              border: '1px solid var(--vg-line2)',
+              background: 'var(--vg-surface)',
             }}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={step === 'signin'}
-              onClick={() => switchStep('signin')}
-              style={{
-                height: 36,
-                borderRadius: 9,
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: 13.5,
-                fontWeight: 600,
-                background: step === 'signin' ? 'var(--vg-surface)' : 'transparent',
-                color: step === 'signin' ? 'var(--vg-ink)' : 'var(--vg-ink3)',
-                boxShadow: step === 'signin' ? '0 1px 3px rgba(0,0,0,0.18)' : 'none',
-                transition: 'all .15s ease',
-              }}
-            >
-              {isFa ? 'ورود' : 'Sign in'}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={step === 'signup'}
-              onClick={() => switchStep('signup')}
-              style={{
-                height: 36,
-                borderRadius: 9,
-                border: 'none',
-                cursor: 'pointer',
-                fontSize: 13.5,
-                fontWeight: 600,
-                background: step === 'signup' ? 'var(--vg-surface)' : 'transparent',
-                color: step === 'signup' ? 'var(--vg-ink)' : 'var(--vg-ink3)',
-                boxShadow: step === 'signup' ? '0 1px 3px rgba(0,0,0,0.18)' : 'none',
-                transition: 'all .15s ease',
-              }}
-            >
-              {isFa ? 'ثبت‌نام' : 'Create account'}
-            </button>
-          </div>
-        )}
-
-        {/* Main clean auth card */}
-        <div
-          className="card"
-          style={{
-            borderRadius: 20,
-            padding: '24px',
-            border: '1px solid var(--vg-line2)',
-            background: 'var(--vg-surface)',
-          }}
-        >
-          {notice && (
-            <div
-              role="status"
-              style={{
-                marginBottom: 16,
-                padding: '11px 14px',
-                borderRadius: 12,
-                fontSize: 13.5,
-                background: 'var(--vg-green-soft)',
-                border: '1px solid var(--vg-green-edge)',
-                color: 'var(--vg-green)',
-              }}
-            >
-              {notice}
-            </div>
-          )}
-
-          {error && (
-            <div
-              role="alert"
-              style={{
-                marginBottom: 16,
-                padding: '11px 14px',
-                borderRadius: 12,
-                fontSize: 13.5,
-                background: 'var(--vg-red-soft)',
-                border: '1px solid var(--vg-red-edge)',
-                color: 'var(--vg-err-ink)',
-              }}
-            >
-              {error}
-            </div>
-          )}
-
-          {step === 'signin' && (
-            <form onSubmit={handleSignIn} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div>
-                <label htmlFor={`${id}-email`} style={labelStyle}>
-                  {isFa ? 'ایمیل' : 'email'}
-                </label>
-                <input
-                  id={`${id}-email`}
-                  type="email"
-                  dir="ltr"
-                  required
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  style={inputStyle}
-                />
+            {notice && (
+              <div
+                role="status"
+                style={{
+                  marginBottom: 12,
+                  padding: '10px 12px',
+                  borderRadius: 11,
+                  fontSize: 13,
+                  background: 'var(--vg-green-soft)',
+                  border: '1px solid var(--vg-green-edge)',
+                  color: 'var(--vg-green)',
+                }}
+              >
+                {notice}
               </div>
+            )}
 
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
-                  <label htmlFor={`${id}-pw`} style={{ ...labelStyle, marginBottom: 0 }}>
+            {error && (
+              <div
+                role="alert"
+                style={{
+                  marginBottom: 12,
+                  padding: '10px 12px',
+                  borderRadius: 11,
+                  fontSize: 13,
+                  background: 'var(--vg-red-soft)',
+                  border: '1px solid var(--vg-red-edge)',
+                  color: 'var(--vg-err-ink)',
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            {/* Primary Google OAuth button at TOP so mobile users always see it above the fold */}
+            {(step === 'signin' || step === 'signup') && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleGoogle()}
+                  disabled={googleBusy || busy}
+                  style={{
+                    width: '100%',
+                    height: 46,
+                    borderRadius: 999,
+                    border: 'none',
+                    background: 'var(--vg-ink)',
+                    color: 'var(--vg-bg)',
+                    fontSize: 14.5,
+                    fontWeight: 600,
+                    cursor: googleBusy ? 'wait' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 10,
+                  }}
+                >
+                  <GoogleMark />
+                  <span>
+                    {googleBusy
+                      ? isFa
+                        ? 'در حال اتصال به گوگل…'
+                        : 'Connecting to Google…'
+                      : isFa
+                        ? 'ادامه با حساب گوگل'
+                        : 'Continue with Google'}
+                  </span>
+                </button>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0 12px' }}>
+                  <div style={{ flex: 1, height: 1, background: 'var(--vg-line)' }} />
+                  <span className="mn" style={{ fontSize: 11.5, color: 'var(--vg-ink3)' }}>
+                    {isFa ? 'یا با ایمیل' : 'or with email'}
+                  </span>
+                  <div style={{ flex: 1, height: 1, background: 'var(--vg-line)' }} />
+                </div>
+              </>
+            )}
+
+            {step === 'signin' && (
+              <form onSubmit={handleSignIn} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <label htmlFor={`${id}-email`} style={labelStyle}>
+                    {isFa ? 'ایمیل' : 'email'}
+                  </label>
+                  <input
+                    id={`${id}-email`}
+                    type="email"
+                    dir="ltr"
+                    required
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                    <label htmlFor={`${id}-pw`} style={{ ...labelStyle, marginBottom: 0 }}>
+                      {isFa ? 'رمز عبور' : 'password'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => switchStep('forgot')}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        fontSize: 12,
+                        fontFamily: isFa ? 'var(--vg-font-fa)' : 'var(--vg-font-mono)',
+                        color: 'var(--vg-orange-text)',
+                      }}
+                    >
+                      {isFa ? 'فراموشی رمز؟' : 'forgot?'}
+                    </button>
+                  </div>
+                  <input
+                    id={`${id}-pw`}
+                    type="password"
+                    dir="ltr"
+                    required
+                    autoComplete="current-password"
+                    placeholder={isFa ? 'رمز عبور شما' : 'Your password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  style={{
+                    height: 44,
+                    marginTop: 2,
+                    borderRadius: 12,
+                    border: 'none',
+                    cursor: busy ? 'wait' : 'pointer',
+                    fontSize: 14.5,
+                    fontWeight: 600,
+                    background: 'var(--vg-orange)',
+                    color: '#FFFFFF',
+                    opacity: busy ? 0.72 : 1,
+                    boxShadow: '0 2px 0 var(--vg-orange-edge)',
+                  }}
+                >
+                  {busy ? (isFa ? 'در حال ورود…' : 'Signing in…') : isFa ? 'ورود به حساب' : 'Sign in'}
+                </button>
+              </form>
+            )}
+
+            {step === 'signup' && (
+              <form onSubmit={handleSignUp} style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+                <div>
+                  <label htmlFor={`${id}-s-email`} style={labelStyle}>
+                    {isFa ? 'ایمیل' : 'email'}
+                  </label>
+                  <input
+                    id={`${id}-s-email`}
+                    type="email"
+                    dir="ltr"
+                    required
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    style={{
+                      ...inputStyle,
+                      borderColor: emailInvalid ? 'var(--vg-red)' : 'var(--vg-line2)',
+                    }}
+                  />
+                  {emailInvalid && (
+                    <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--vg-err-ink)' }}>
+                      {isFa ? 'فرمت ایمیل صحیح نیست.' : 'That does not look like an email address.'}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor={`${id}-s-pw`} style={labelStyle}>
                     {isFa ? 'رمز عبور' : 'password'}
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => switchStep('forgot')}
+                  <input
+                    id={`${id}-s-pw`}
+                    type="password"
+                    dir="ltr"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    placeholder={isFa ? 'حداقل ۶ کاراکتر' : 'At least 6 characters'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                     style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      cursor: 'pointer',
-                      fontSize: 12,
-                      fontFamily: isFa ? 'var(--vg-font-fa)' : 'var(--vg-font-mono)',
-                      color: 'var(--vg-orange-text)',
+                      ...inputStyle,
+                      borderColor: passwordWeak ? 'var(--vg-red)' : 'var(--vg-line2)',
                     }}
-                  >
-                    {isFa ? 'فراموشی رمز؟' : 'forgot?'}
-                  </button>
-                </div>
-                <input
-                  id={`${id}-pw`}
-                  type="password"
-                  dir="ltr"
-                  required
-                  autoComplete="current-password"
-                  placeholder={isFa ? 'رمز عبور شما' : 'Your password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={busy}
-                style={{
-                  height: 48,
-                  borderRadius: 12,
-                  border: 'none',
-                  cursor: busy ? 'wait' : 'pointer',
-                  fontSize: 15,
-                  fontWeight: 600,
-                  background: 'var(--vg-orange)',
-                  color: '#FFFFFF',
-                  opacity: busy ? 0.72 : 1,
-                  boxShadow: '0 2px 0 var(--vg-orange-edge)',
-                }}
-              >
-                {busy ? (isFa ? 'در حال ورود…' : 'Signing in…') : isFa ? 'ورود به حساب' : 'Sign in'}
-              </button>
-            </form>
-          )}
-
-          {step === 'signup' && (
-            <form onSubmit={handleSignUp} style={{ display: 'flex', flexDirection: 'column', gap: 15 }}>
-              <div>
-                <label htmlFor={`${id}-s-email`} style={labelStyle}>
-                  {isFa ? 'ایمیل' : 'email'}
-                </label>
-                <input
-                  id={`${id}-s-email`}
-                  type="email"
-                  dir="ltr"
-                  required
-                  autoComplete="email"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    borderColor: emailInvalid ? 'var(--vg-red)' : 'var(--vg-line2)',
-                  }}
-                />
-                {emailInvalid && (
-                  <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--vg-err-ink)' }}>
-                    {isFa ? 'فرمت ایمیل صحیح نیست.' : 'That does not look like an email address.'}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor={`${id}-s-pw`} style={labelStyle}>
-                  {isFa ? 'رمز عبور' : 'password'}
-                </label>
-                <input
-                  id={`${id}-s-pw`}
-                  type="password"
-                  dir="ltr"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  placeholder={isFa ? 'حداقل ۶ کاراکتر' : 'At least 6 characters'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    borderColor: passwordWeak ? 'var(--vg-red)' : 'var(--vg-line2)',
-                  }}
-                />
-                {passwordHint && (
-                  <p
-                    style={{
-                      margin: '6px 0 0',
-                      fontSize: 12,
-                      color: passwordWeak ? 'var(--vg-err-ink)' : 'var(--vg-ink3)',
-                    }}
-                  >
-                    {passwordHint}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor={`${id}-s-pw2`} style={labelStyle}>
-                  {isFa ? 'تکرار رمز عبور' : 'confirm password'}
-                </label>
-                <input
-                  id={`${id}-s-pw2`}
-                  type="password"
-                  dir="ltr"
-                  required
-                  autoComplete="new-password"
-                  placeholder={isFa ? 'دوباره وارد کنید' : 'Once more'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  style={{
-                    ...inputStyle,
-                    borderColor: mismatch ? 'var(--vg-red)' : 'var(--vg-line2)',
-                  }}
-                />
-                {mismatch && (
-                  <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--vg-err-ink)' }}>
-                    {isFa ? 'رمزهای عبور یکسان نیستند.' : 'Passwords do not match.'}
-                  </p>
-                )}
-              </div>
-
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  cursor: 'pointer',
-                  fontSize: 13,
-                  color: 'var(--vg-ink2)',
-                  userSelect: 'none',
-                  padding: '4px 0',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={acceptedTerms}
-                  onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  style={{ width: 18, height: 18, accentColor: 'var(--vg-orange)', flexShrink: 0 }}
-                />
-                <span>
-                  {isFa ? (
-                    <>
-                      <Link href="/terms" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
-                        قوانین استفاده
-                      </Link>{' '}
-                      و{' '}
-                      <Link href="/privacy" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
-                        حریم خصوصی
-                      </Link>{' '}
-                      را می‌پذیرم.
-                    </>
-                  ) : (
-                    <>
-                      I accept the{' '}
-                      <Link href="/terms" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
-                        Terms of Service
-                      </Link>{' '}
-                      and{' '}
-                      <Link href="/privacy" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
-                        Privacy Policy
-                      </Link>
-                    </>
+                  />
+                  {passwordHint && (
+                    <p
+                      style={{
+                        margin: '5px 0 0',
+                        fontSize: 12,
+                        color: passwordWeak ? 'var(--vg-err-ink)' : 'var(--vg-ink3)',
+                      }}
+                    >
+                      {passwordHint}
+                    </p>
                   )}
-                </span>
-              </label>
+                </div>
 
-              <button
-                type="submit"
-                disabled={busy}
-                style={{
-                  height: 48,
-                  borderRadius: 12,
-                  border: 'none',
-                  cursor: busy ? 'wait' : 'pointer',
-                  fontSize: 15,
-                  fontWeight: 600,
-                  background: 'var(--vg-orange)',
-                  color: '#FFFFFF',
-                  opacity: busy ? 0.72 : 1,
-                  boxShadow: '0 2px 0 var(--vg-orange-edge)',
-                }}
-              >
-                {busy ? (isFa ? 'در حال ساخت حساب…' : 'Creating account…') : isFa ? 'ساخت حساب کاربری' : 'Create account'}
-              </button>
-            </form>
-          )}
+                <div>
+                  <label htmlFor={`${id}-s-pw2`} style={labelStyle}>
+                    {isFa ? 'تکرار رمز عبور' : 'confirm password'}
+                  </label>
+                  <input
+                    id={`${id}-s-pw2`}
+                    type="password"
+                    dir="ltr"
+                    required
+                    autoComplete="new-password"
+                    placeholder={isFa ? 'دوباره وارد کنید' : 'Once more'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    style={{
+                      ...inputStyle,
+                      borderColor: mismatch ? 'var(--vg-red)' : 'var(--vg-line2)',
+                    }}
+                  />
+                  {mismatch && (
+                    <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--vg-err-ink)' }}>
+                      {isFa ? 'رمزهای عبور یکسان نیستند.' : 'Passwords do not match.'}
+                    </p>
+                  )}
+                </div>
 
-          {step === 'forgot' && (
-            <form onSubmit={handleForgot} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div>
-                <label htmlFor={`${id}-f-email`} style={labelStyle}>
-                  {isFa ? 'ایمیل' : 'email'}
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    cursor: 'pointer',
+                    fontSize: 12.5,
+                    color: 'var(--vg-ink2)',
+                    userSelect: 'none',
+                    padding: '2px 0',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => setAcceptedTerms(e.target.checked)}
+                    style={{ width: 16, height: 16, accentColor: 'var(--vg-orange)', flexShrink: 0 }}
+                  />
+                  <span>
+                    {isFa ? (
+                      <>
+                        <Link href="/terms" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
+                          قوانین
+                        </Link>{' '}
+                        و{' '}
+                        <Link href="/privacy" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
+                          حریم خصوصی
+                        </Link>{' '}
+                        را می‌پذیرم.
+                      </>
+                    ) : (
+                      <>
+                        I accept the{' '}
+                        <Link href="/terms" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
+                          Terms
+                        </Link>{' '}
+                        and{' '}
+                        <Link href="/privacy" style={{ color: 'var(--vg-ink)', textDecoration: 'underline' }}>
+                          Privacy Policy
+                        </Link>
+                      </>
+                    )}
+                  </span>
                 </label>
-                <input
-                  id={`${id}-f-email`}
-                  type="email"
-                  dir="ltr"
-                  required
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  style={inputStyle}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                style={{
-                  height: 48,
-                  borderRadius: 12,
-                  border: 'none',
-                  cursor: busy ? 'wait' : 'pointer',
-                  fontSize: 15,
-                  fontWeight: 600,
-                  background: 'var(--vg-orange)',
-                  color: '#FFFFFF',
-                }}
-              >
-                {busy ? (isFa ? 'در حال ارسال…' : 'Sending…') : isFa ? 'ارسال لینک بازیابی' : 'Send reset link'}
-              </button>
-              <button
-                type="button"
-                onClick={() => switchStep('signin')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: 13.5,
-                  color: 'var(--vg-ink2)',
-                }}
-              >
-                {isFa ? 'بازگشت به ورود' : 'Back to sign in'}
-              </button>
-            </form>
-          )}
 
-          {step === 'verify' && (
-            <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div>
-                <label htmlFor={`${id}-otp`} style={labelStyle}>
-                  {isFa ? 'کد تأیید ۶ رقمی' : '6-digit code'}
-                </label>
-                <input
-                  id={`${id}-otp`}
-                  type="text"
-                  dir="ltr"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={8}
-                  placeholder="123456"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  style={{ ...inputStyle, textAlign: 'center', letterSpacing: '0.35em', fontFamily: 'var(--vg-font-mono)', fontSize: 20 }}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                style={{
-                  height: 48,
-                  borderRadius: 12,
-                  border: 'none',
-                  cursor: busy ? 'wait' : 'pointer',
-                  fontSize: 15,
-                  fontWeight: 600,
-                  background: 'var(--vg-orange)',
-                  color: '#FFFFFF',
-                }}
-              >
-                {busy ? (isFa ? 'در حال بررسی…' : 'Verifying…') : isFa ? 'تأیید و ورود' : 'Verify & continue'}
-              </button>
-              <button
-                type="button"
-                onClick={() => switchStep('signin')}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: 13.5,
-                  color: 'var(--vg-ink2)',
-                }}
-              >
-                {isFa ? 'بازگشت به ورود' : 'Back to sign in'}
-              </button>
-            </form>
-          )}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  style={{
+                    height: 44,
+                    marginTop: 2,
+                    borderRadius: 12,
+                    border: 'none',
+                    cursor: busy ? 'wait' : 'pointer',
+                    fontSize: 14.5,
+                    fontWeight: 600,
+                    background: 'var(--vg-orange)',
+                    color: '#FFFFFF',
+                    opacity: busy ? 0.72 : 1,
+                    boxShadow: '0 2px 0 var(--vg-orange-edge)',
+                  }}
+                >
+                  {busy ? (isFa ? 'در حال ساخت حساب…' : 'Creating account…') : isFa ? 'ساخت حساب کاربری' : 'Create account'}
+                </button>
+              </form>
+            )}
 
-          {/* Google OAuth divider & button on signin / signup */}
-          {(step === 'signin' || step === 'signup') && (
-            <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '18px 0 14px' }}>
-                <div style={{ flex: 1, height: 1, background: 'var(--vg-line)' }} />
-                <span className="mn" style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
-                  {isFa ? 'یا' : 'or'}
-                </span>
-                <div style={{ flex: 1, height: 1, background: 'var(--vg-line)' }} />
-              </div>
+            {step === 'forgot' && (
+              <form onSubmit={handleForgot} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div>
+                  <label htmlFor={`${id}-f-email`} style={labelStyle}>
+                    {isFa ? 'ایمیل' : 'email'}
+                  </label>
+                  <input
+                    id={`${id}-f-email`}
+                    type="email"
+                    dir="ltr"
+                    required
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    style={inputStyle}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    border: 'none',
+                    cursor: busy ? 'wait' : 'pointer',
+                    fontSize: 14.5,
+                    fontWeight: 600,
+                    background: 'var(--vg-orange)',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  {busy ? (isFa ? 'در حال ارسال…' : 'Sending…') : isFa ? 'ارسال لینک بازیابی' : 'Send reset link'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchStep('signin')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    color: 'var(--vg-ink2)',
+                  }}
+                >
+                  {isFa ? 'بازگشت به ورود' : 'Back to sign in'}
+                </button>
+              </form>
+            )}
 
-              <button
-                type="button"
-                onClick={() => void handleGoogle()}
-                disabled={googleBusy || busy}
-                style={{
-                  width: '100%',
-                  height: 52,
-                  borderRadius: 999,
-                  border: 'none',
-                  background: 'var(--vg-ink)',
-                  color: 'var(--vg-bg)',
-                  fontSize: 15,
-                  fontWeight: 600,
-                  cursor: googleBusy ? 'wait' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 10,
-                }}
-              >
-                <GoogleMark />
-                <span>
-                  {googleBusy
-                    ? isFa
-                      ? 'در حال اتصال به گوگل…'
-                      : 'Connecting to Google…'
-                    : isFa
-                      ? 'ادامه با حساب گوگل'
-                      : 'Continue with Google'}
-                </span>
-              </button>
-              <p style={{ margin: '10px 0 0', fontSize: 12, textAlign: 'center', color: 'var(--vg-ink3)' }}>
-                {isFa
-                  ? 'ورود با گوگل به منزله پذیرش قوانین و حریم خصوصی است.'
-                  : 'Continuing with Google accepts the Terms of Service and Privacy Policy.'}
-              </p>
-            </>
-          )}
-        </div>
-
-        {/* Unified SSO summary strip */}
-        <div
-          style={{
-            marginTop: 18,
-            padding: '12px 14px',
-            borderRadius: 14,
-            border: '1px solid var(--vg-line)',
-            background: 'var(--vg-bg2)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-            fontSize: 12.5,
-            color: 'var(--vg-ink3)',
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-            <Icon name="shield" size={14} style={{ color: 'var(--vg-green)' }} />
-            {isFa ? 'یک حساب واحد برای پنل API، کیف‌پول و چت هوش مصنوعی' : 'One account for API Console, wallet credits & AI Chat'}
-          </span>
-        </div>
+            {step === 'verify' && (
+              <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div>
+                  <label htmlFor={`${id}-otp`} style={labelStyle}>
+                    {isFa ? 'کد تأیید ۶ رقمی' : '6-digit code'}
+                  </label>
+                  <input
+                    id={`${id}-otp`}
+                    type="text"
+                    dir="ltr"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={8}
+                    placeholder="123456"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value)}
+                    style={{ ...inputStyle, textAlign: 'center', letterSpacing: '0.35em', fontFamily: 'var(--vg-font-mono)', fontSize: 20 }}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  style={{
+                    height: 44,
+                    borderRadius: 12,
+                    border: 'none',
+                    cursor: busy ? 'wait' : 'pointer',
+                    fontSize: 14.5,
+                    fontWeight: 600,
+                    background: 'var(--vg-orange)',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  {busy ? (isFa ? 'در حال بررسی…' : 'Verifying…') : isFa ? 'تأیید و ورود' : 'Verify & continue'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchStep('signin')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    color: 'var(--vg-ink2)',
+                  }}
+                >
+                  {isFa ? 'بازگشت به ورود' : 'Back to sign in'}
+                </button>
+              </form>
+            )}
+          </div>
         </div>
       </div>
     </div>
