@@ -138,29 +138,30 @@
 }
 
 /* Signature orange accent CTA */
-.vgs-btn-accent {
+.vgs .vgs-btn-accent {
   background: linear-gradient(180deg, var(--vg-accent-2) 0%, var(--vg-accent) 100%);
-  color: #ffffff !important;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 10px 28px -8px var(--vg-glow);
+  color: #ffffff;
+  border: 0;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28) inset, 0 10px 28px -8px var(--vg-glow);
   transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.2s ease;
 }
 
-.vgs-btn-accent:hover:not(:disabled) {
+.vgs .vgs-btn-accent:hover:not(:disabled) {
   filter: brightness(1.06);
 }
 
-.vgs-btn-accent:active:not(:disabled) {
+.vgs .vgs-btn-accent:active:not(:disabled) {
   transform: scale(0.985);
 }
 
-.vgs-btn-ghost {
+.vgs .vgs-btn-ghost {
   border: 1px solid var(--vg-line-strong);
   background: var(--vg-surface);
   color: var(--vg-ink);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.vgs-btn-ghost:hover:not(:disabled) {
+.vgs .vgs-btn-ghost:hover:not(:disabled) {
   background: var(--vg-raised);
   border-color: var(--vg-ink-3);
 }
@@ -304,8 +305,11 @@
   height: 44px;
   width: 44px;
   border-radius: 12px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0;
   flex-shrink: 0;
 }
 
@@ -427,7 +431,7 @@
 }
 
 /* ── Product Card ─────────────────────────────────────────────────────────── */
-.vgs-card {
+.vgs .vgs-card {
   display: flex;
   flex-direction: column;
   text-align: start;
@@ -438,7 +442,7 @@
   transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.vgs-card:hover {
+.vgs .vgs-card:hover {
   transform: translateY(-2px);
   border-color: var(--vg-line-strong);
   box-shadow: 0 20px 44px -26px rgba(0, 0, 0, 0.55);
@@ -463,7 +467,7 @@
   overflow-y: auto;
 }
 
-.vgs-side-btn {
+.vgs .vgs-side-btn {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -476,12 +480,12 @@
   transition: background 0.14s ease, color 0.14s ease;
 }
 
-.vgs-side-btn:hover {
+.vgs .vgs-side-btn:hover {
   background: var(--vg-raised);
   color: var(--vg-ink);
 }
 
-.vgs-side-btn.is-active {
+.vgs .vgs-side-btn.is-active {
   background: color-mix(in srgb, var(--vg-accent) 13%, transparent);
   color: var(--vg-accent);
   font-weight: 700;
@@ -630,10 +634,12 @@
 /* ── Telegram Mini App Shell ──────────────────────────────────────────────── */
 .vgs-mini-wrap {
   max-width: 460px;
+  width: 100%;
   margin: 0 auto;
   min-height: 100vh;
   padding-bottom: 104px;
   position: relative;
+  overflow-x: hidden;
 }
 
 .vgs-mini-dock {
@@ -655,7 +661,7 @@
   box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.55);
 }
 
-.vgs-mini-tab {
+.vgs .vgs-mini-tab {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -670,7 +676,7 @@
   transition: background 0.16s ease, color 0.16s ease;
 }
 
-.vgs-mini-tab.is-active {
+.vgs .vgs-mini-tab.is-active {
   background: color-mix(in srgb, var(--vg-accent) 14%, transparent);
   color: var(--vg-accent);
   font-weight: 700;

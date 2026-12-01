@@ -363,7 +363,7 @@ function MiniStoreTab({
   }, [cat, products, query]);
 
   return (
-    <div className="vgs-anim-fade" style={{ display: 'grid', gap: 16 }}>
+    <div className="vgs-anim-fade" style={{ display: 'flex', flexDirection: 'column', gap: 16, width: '100%', minWidth: 0 }}>
       {/* Top User + Balance Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -622,19 +622,19 @@ function MiniStoreTab({
             {formatNum(filtered.length, lang)}
           </span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10, width: '100%' }}>
           {filtered.map((p) => (
-            <button key={p.id} type="button" onClick={() => onOpenProduct(p)} className="vgs-card" style={{ padding: 9, borderRadius: 18 }}>
-              <ProductArt p={p} size="md" />
-              <div style={{ padding: '9px 2px 2px' }}>
+            <button key={p.id} type="button" onClick={() => onOpenProduct(p)} className="vgs-card" style={{ padding: 9, borderRadius: 18, minWidth: 0, width: '100%' }}>
+              <ProductArt p={p} size="md" style={{ width: '100%' }} />
+              <div style={{ padding: '9px 2px 2px', width: '100%', minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {tr(p.name, lang)}
                 </div>
                 <div style={{ fontSize: 11, color: 'var(--vg-ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
                   {tr(p.tagline, lang)}
                 </div>
-                <div style={{ marginTop: 8, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                  {p.plans[0] && <Price usd={p.plans[0].usd} short style={{ fontSize: 13.5, fontWeight: 900 }} />}
+                <div style={{ marginTop: 8, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 4 }}>
+                  {p.plans[0] && <Price usd={p.plans[0].usd} short style={{ fontSize: 13, fontWeight: 900 }} />}
                   <Badge type={p.badge} />
                 </div>
               </div>
