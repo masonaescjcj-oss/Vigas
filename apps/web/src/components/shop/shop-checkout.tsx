@@ -2,13 +2,16 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
+  Clock,
   CreditCard,
   Eye,
   EyeOff,
   Loader2,
+  Mail,
   ShieldCheck,
   Ticket,
   Upload,
@@ -16,7 +19,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { CRYPTO, DEST_CARD, genCode, money, num, toToman, tr, type PayMethod, type Plan, type Product } from './shop-data';
+import { CRYPTO, DEST_CARD, genCode, money, num, toToman, tr, type Order, type PayMethod, type Plan, type Product } from './shop-data';
 import { useStore } from './shop-store';
 import { CopyButton, FakeQR, Price, ProductArt } from './shop-ui';
 
@@ -44,7 +47,7 @@ function useCountdown(active: boolean, from = 15 * 60) {
 }
 
 export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, onClose, onViewOrders, initialStep = 'method' }: Props) {
-  const { lang, rate, settings, t, balance, placeOrder, topUp, coupons } = useStore();
+  const { lang, rate, settings, t, balance, user, submitOrder, topUp, coupons } = useStore();
   const usable = mode === 'order' && product ? coupons.filter((c) => !c.used && (!c.cat || c.cat === product.cat)) : [];
   const [coupon, setCoupon] = useState<string | null>(null);
   const pct = usable.find((c) => c.code === coupon)?.percent ?? 0;
@@ -55,7 +58,10 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
   const [method, setMethod] = useState<PayMethod>(canWallet ? 'wallet' : fa ? 'card' : 'crypto');
   const [coin, setCoin] = useState<(typeof CRYPTO)[number]['id']>('usdt-trc');
   const [code, setCode] = useState(() => (initialStep === 'done' ? genCode() : ''));
-  const [reveal, setReveal] = useState(false);
+  const [resultOrder, setResultOrder] = useState<Order | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [customerInput, setCustomerInput] = useState(() => user?.email ?? '');
+  const [reveal, setReveal] = useState(true);
   const [last4, setLast4] = useState('');
   const [receiptName, setReceiptName] = useState('');
   const timer = useCountdown(step === 'card' || step === 'crypto');
@@ -74,22 +80,59 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
   const cardBank = settings.bankName?.trim() || tr(DEST_CARD.bank, lang);
   const cardHolder = settings.cardHolder?.trim() || tr(DEST_CARD.holder, lang);
 
+  const needsInput = mode === 'order' && Boolean(product?.requiresInput);
+  const isEmailInput = Boolean(
+    needsInput &&
+      (product?.supplierType === 'prodseller' ||
+        product?.inputPlaceholder?.includes('@') ||
+        product?.inputLabel?.en.toLowerCase().includes('email')),
+  );
+  const trimmedInput = customerInput.trim();
+  const inputValid = !needsInput
+    ? true
+    : isEmailInput
+      ? trimmedInput
+          .split(/[\n,;]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .every((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) && trimmedInput.length > 0
+      : trimmedInput.length >= 3;
+
   const go = () => {
-    if (method === 'wallet') return finish();
+    setSubmitError(null);
+    if (!inputValid) return;
+    if (method === 'wallet') {
+      void finish();
+      return;
+    }
     setStep(method === 'card' ? 'card' : 'crypto');
   };
 
-  const finish = () => {
+  const finish = async () => {
+    setSubmitError(null);
     setStep('processing');
-    setTimeout(() => {
-      if (mode === 'order' && product && plan) {
-        const o = placeOrder({ productId: product.id, planId: plan.id, qty, usd, method }, coupon ?? undefined, { last4 });
-        setCode(o.code);
-      } else {
-        topUp(usd, method, { last4 });
+    if (mode === 'order' && product && plan) {
+      const res = await submitOrder(
+        { productId: product.id, planId: plan.id, title: product.name, qty, usd, method },
+        coupon ?? undefined,
+        { last4, customerInput: trimmedInput || undefined },
+      );
+      if (res.error || !res.order) {
+        setSubmitError(res.error || t({ en: 'Could not complete order.', fa: 'ثبت سفارش با خطا مواجه شد.' }));
+        setStep('method');
+        return;
       }
+      if (res.checkoutUrl && typeof window !== 'undefined') {
+        window.location.href = res.checkoutUrl;
+        return;
+      }
+      setResultOrder(res.order);
+      setCode(res.order.code);
       setStep('done');
-    }, 2000);
+    } else {
+      topUp(usd, method, { last4 });
+      window.setTimeout(() => setStep('done'), 900);
+    }
   };
 
   const Back = fa ? ArrowRight : ArrowLeft;
@@ -113,7 +156,7 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
     const steps = [
       { en: 'Payment received', fa: 'دریافت پرداخت' },
       { en: 'Verifying with gateway', fa: 'تأیید با درگاه' },
-      { en: mode === 'order' ? 'Issuing your code' : 'Crediting wallet', fa: mode === 'order' ? 'صدور کد شما' : 'شارژ کیف پول' },
+      { en: mode === 'order' ? 'Fulfilling your order' : 'Crediting wallet', fa: mode === 'order' ? 'صدور و تحویل سفارش' : 'ثبت درخواست شارژ کیف پول' },
     ];
     return (
       <div className="flex flex-col items-center py-10 text-center anim-fade">
@@ -121,10 +164,10 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
           <div className="glow-orb absolute inset-0" />
           <Loader2 className="size-10 animate-spin text-accent" />
         </div>
-        <h3 className="mt-5 text-lg font-bold text-ink">{t({ en: 'Confirming payment', fa: 'در حال تأیید پرداخت' })}</h3>
+        <h3 className="mt-5 text-lg font-bold text-ink">{t({ en: 'Confirming payment', fa: 'در حال تأیید و ثبت سفارش' })}</h3>
         <div className="mt-6 w-full max-w-xs space-y-2.5 text-start">
           {steps.map((s, i) => (
-            <div key={i} className="flex items-center gap-3 text-[13px] text-ink-2 anim-fade" style={{ animationDelay: `${i * 0.5}s` }}>
+            <div key={i} className="flex items-center gap-3 text-[13px] text-ink-2 anim-fade" style={{ animationDelay: `${i * 0.4}s` }}>
               <span className="grid size-5 place-items-center rounded-full bg-mint/15">
                 <Check className="size-3 text-mint" />
               </span>
@@ -137,45 +180,83 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
   }
 
   if (step === 'done') {
+    const orderStatus = resultOrder?.status ?? 'delivered';
+    const isDelivered = mode === 'topup' ? method === 'wallet' : orderStatus === 'delivered';
+    const isReview = mode === 'topup' ? method !== 'wallet' : orderStatus === 'review';
+    const postNote = resultOrder?.postPurchaseNote || (product?.postPurchaseNote ? tr(product.postPurchaseNote, lang) : '');
+    const instructions = resultOrder?.activationInstructions || '';
+    const displayCode = resultOrder?.code || code;
+
     return (
       <div className="flex flex-col items-center pt-4 text-center anim-fade">
         <div className="relative grid size-20 place-items-center anim-pop">
-          <div className="absolute inset-0 rounded-full bg-mint/15" />
-          <div className="grid size-14 place-items-center rounded-full bg-mint text-bg">
-            <Check className="size-7" strokeWidth={3} />
+          <div className={`absolute inset-0 rounded-full ${isDelivered ? 'bg-mint/15' : isReview ? 'bg-violet/15' : 'bg-gold/15'}`} />
+          <div className={`grid size-14 place-items-center rounded-full text-bg ${isDelivered ? 'bg-mint' : isReview ? 'bg-violet text-white' : 'bg-gold'}`}>
+            {isDelivered ? <Check className="size-7" strokeWidth={3} /> : <Clock className="size-7" />}
           </div>
         </div>
         <h3 className="mt-5 text-xl font-bold text-ink">
-          {mode === 'order' ? t({ en: 'Delivered instantly', fa: 'تحویل داده شد' }) : t({ en: 'Wallet charged', fa: 'کیف پول شارژ شد' })}
+          {mode === 'order'
+            ? isDelivered
+              ? t({ en: 'Delivered instantly', fa: 'تحویل داده شد' })
+              : isReview
+                ? t({ en: 'Payment submitted for review', fa: 'رسید پرداخت ثبت شد' })
+                : t({ en: 'Activating your order', fa: 'در حال فعال‌سازی سفارش' })
+            : t({ en: 'Top-up request received', fa: 'درخواست شارژ ثبت شد' })}
         </h3>
         <p className="mt-1.5 text-[13px] text-ink-2">
           {mode === 'order'
-            ? t({ en: 'Your code is also saved in Orders and sent to the bot.', fa: 'کد در بخش سفارش‌ها ذخیره و در ربات هم ارسال شد.' })
+            ? isDelivered
+              ? t({ en: 'Your credentials are saved in Orders and sent to @vigasai bot.', fa: 'اطلاعات تحویل در بخش سفارش‌ها ذخیره و در ربات تلگرام @vigasai نیز ارسال شد.' })
+              : isReview
+                ? t({
+                    en: 'Once payment is verified, delivery happens automatically in Orders and via Telegram.',
+                    fa: 'بلافاصله پس از تأیید پرداخت، محصول به‌صورت خودکار صادر و در سفارش‌ها و ربات تلگرام ارسال می‌شود.',
+                  })
+                : t({
+                    en: 'Our supplier is activating your account. Check My Orders shortly for updates.',
+                    fa: 'فعال‌سازی روی ایمیل شما در حال انجام است. وضعیت را از بخش «سفارش‌های من» پیگیری کنید.',
+                  })
             : `+${money(usd, lang, { rate })}`}
         </p>
         {mode === 'order' && product && (
           <div className="mt-6 w-full overflow-hidden rounded-2xl border border-line bg-surface text-start">
             <div className="flex items-center gap-3 border-b border-line p-3">
               <ProductArt p={product} size="xs" className="h-11 w-16 shrink-0 rounded-lg" />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="truncate text-[13.5px] font-semibold text-ink">{tr(product.name, lang)}</div>
                 <div className="text-[11.5px] text-ink-3">
                   {plan && tr(plan.label, lang)} · ×{num(qty, lang)}
+                  {resultOrder?.id ? ` · ${resultOrder.id}` : ''}
                 </div>
               </div>
             </div>
-            <div className="p-3">
-              <div className="kicker mb-2">{t({ en: 'Your code', fa: 'کد شما' })}</div>
-              <div className="flex items-center gap-2">
-                <div dir="ltr" className="flex-1 truncate rounded-lg border border-dashed border-line-strong bg-bg px-3 py-2.5 font-mono text-[13px] font-semibold text-ink">
-                  {reveal ? code : code.replace(/[A-Z0-9]/g, (ch, i) => (i < 3 ? ch : '•'))}
+            {displayCode && (
+              <div className="p-3">
+                <div className="kicker mb-2">{t({ en: 'Delivered credentials / code', fa: 'مشخصات / کد تحویلی شما' })}</div>
+                <div className="flex items-start gap-2">
+                  <div
+                    dir="ltr"
+                    className="flex-1 whitespace-pre-wrap break-all rounded-lg border border-dashed border-line-strong bg-bg px-3 py-2.5 font-mono text-[12.5px] font-semibold text-ink"
+                  >
+                    {reveal ? displayCode : displayCode.replace(/[A-Za-z0-9]/g, (ch, i) => (i < 4 ? ch : '•'))}
+                  </div>
+                  <div className="flex shrink-0 flex-col gap-1.5">
+                    <button type="button" onClick={() => setReveal(!reveal)} className="grid size-10 place-items-center rounded-lg border border-line bg-raised text-ink">
+                      {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                    <CopyButton text={displayCode} className="h-10" />
+                  </div>
                 </div>
-                <button type="button" onClick={() => setReveal(!reveal)} className="grid size-10 place-items-center rounded-lg border border-line bg-raised text-ink">
-                  {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-                <CopyButton text={code} className="h-10" />
               </div>
-            </div>
+            )}
+            {(instructions || postNote) && (
+              <div className="border-t border-line bg-bg/50 p-3">
+                <div className="kicker mb-1.5">{t({ en: 'Activation & usage guide', fa: 'راهنمای استفاده پس از خرید' })}</div>
+                {instructions && <p className="whitespace-pre-line text-[12px] leading-6 text-ink">{instructions}</p>}
+                {postNote && <p className="mt-1 whitespace-pre-line text-[12px] leading-6 text-ink-2">{postNote}</p>}
+              </div>
+            )}
           </div>
         )}
         <div className="mt-6 grid w-full gap-2">
@@ -252,7 +333,7 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
             </span>
           </label>
         </div>
-        <button type="button" onClick={finish} disabled={last4.length < 4} className="btn-accent mt-5 h-12 w-full rounded-full text-[14.5px] font-bold disabled:opacity-40 disabled:shadow-none">
+        <button type="button" onClick={() => void finish()} disabled={last4.length < 4} className="btn-accent mt-5 h-12 w-full rounded-full text-[14.5px] font-bold disabled:opacity-40 disabled:shadow-none">
           واریز کردم
         </button>
       </div>
@@ -312,7 +393,7 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
             {timer}
           </span>
         </div>
-        <button type="button" onClick={finish} className="btn-accent mt-5 h-12 w-full rounded-full text-[14.5px] font-bold">
+        <button type="button" onClick={() => void finish()} className="btn-accent mt-5 h-12 w-full rounded-full text-[14.5px] font-bold">
           {t({ en: "I've sent the payment", fa: 'ارسال کردم' })}
         </button>
         <p className="mt-3 text-center text-[11px] text-ink-3">{t({ en: 'Secured by gateway · confirmed after 1 block', fa: 'از طریق درگاه امن · تأیید پس از ۱ بلاک' })}</p>
@@ -366,6 +447,52 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
           <Price usd={subtotal} className="text-[14px] font-bold text-ink" />
         </div>
       )}
+
+      {needsInput && product && (
+        <div className="mt-4 rounded-2xl border border-gold/30 bg-gold/[0.06] p-3.5">
+          <label className="block">
+            <span className="mb-1.5 flex items-center gap-1.5 text-[12px] font-bold text-ink">
+              <Mail className="size-3.5 text-gold" />
+              {product.inputLabel ? tr(product.inputLabel, lang) : t({ en: 'Personal email for activation', fa: 'ایمیل شخصی جهت فعال‌سازی' })}
+              <span className="text-danger">*</span>
+            </span>
+            <div
+              className={`flex h-11 items-center gap-2 rounded-xl border bg-bg px-3 ${
+                trimmedInput && !inputValid ? 'border-danger/60' : 'border-line focus-within:border-accent'
+              }`}
+            >
+              <input
+                dir="ltr"
+                type={isEmailInput ? 'email' : 'text'}
+                value={customerInput}
+                onChange={(e) => setCustomerInput(e.target.value)}
+                placeholder={product.inputPlaceholder || 'you@gmail.com'}
+                className="min-w-0 flex-1 bg-transparent font-mono text-[13px] text-ink outline-none placeholder:text-ink-3"
+              />
+              {inputValid && trimmedInput && <Check className="size-4 shrink-0 text-mint" />}
+            </div>
+            <span className="mt-1.5 block text-[11px] text-ink-3">
+              {qty > 1 && isEmailInput
+                ? t({
+                    en: `Buying ${qty} items? You can enter ${qty} emails separated by commas, or 1 email for all.`,
+                    fa: `برای ${num(qty, lang)} عدد می‌توانید ایمیل‌ها را با کاما جدا کنید یا یک ایمیل وارد نمایید.`,
+                  })
+                : t({
+                    en: 'Double-check your email — the invite or upgrade is sent directly here.',
+                    fa: 'ایمیل را با دقت وارد کنید؛ دعوت‌نامه یا فعال‌سازی مستقیم روی همین ایمیل انجام می‌شود.',
+                  })}
+            </span>
+          </label>
+        </div>
+      )}
+
+      {submitError && (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/10 p-3 text-[12px] font-semibold text-danger">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <span>{submitError}</span>
+        </div>
+      )}
+
       <div className="kicker mb-2 mt-5">{t({ en: 'Payment method', fa: 'روش پرداخت' })}</div>
       <div className="overflow-hidden rounded-2xl border border-line bg-surface">
         {methods.map((m, i) => (
@@ -445,7 +572,12 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
           <Price usd={usd} />
         </div>
       </div>
-      <button type="button" onClick={go} className="btn-accent mt-5 h-12 w-full rounded-full text-[14.5px] font-bold">
+      <button
+        type="button"
+        onClick={go}
+        disabled={needsInput && !inputValid}
+        className="btn-accent mt-5 h-12 w-full rounded-full text-[14.5px] font-bold disabled:opacity-40 disabled:shadow-none"
+      >
         {method === 'wallet' ? t({ en: 'Pay from wallet', fa: 'پرداخت از کیف پول' }) : t({ en: 'Continue', fa: 'ادامه' })}
       </button>
       <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-ink-3">

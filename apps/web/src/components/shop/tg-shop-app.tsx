@@ -20,6 +20,7 @@ import {
   MoonStar,
   Package,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Share2,
@@ -35,11 +36,11 @@ import {
   Zap,
 } from 'lucide-react';
 import './vigas-store.css';
-import { CATS, PRODUCTS, QUESTS, TASKS, money, num, tr, type Cat, type Order, type Product, type Quest, type Task } from './shop-data';
+import { CATS, PRODUCTS, money, num, tr, type Cat, type Order, type Product, type Quest, type Task } from './shop-data';
 import { CouponList, DailyCheckin, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
 import { StoreProvider, getTelegramWebApp, isInsideTelegramWebView, useStore } from './shop-store';
 import Checkout, { type Step } from './shop-checkout';
-import { Badge, CopyButton, Logo, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
+import { Badge, CopyButton, Logo, PostPurchaseDeliverableCard, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
 
 type Tab = 'store' | 'tasks' | 'orders' | 'wallet' | 'profile';
 type Sheet =
@@ -307,7 +308,7 @@ export default function MiniApp({
   topPad?: string;
   bottomPad?: string;
 }) {
-  const { lang, setLang, theme, setTheme, t, products } = useStore();
+  const { lang, setLang, theme, setTheme, t, products, taskList, questList } = useStore();
   const initProduct = initial.productId ? products.find((p) => p.id === initial.productId) ?? null : null;
   const [tab, setTab] = useState<Tab>(initial.tab ?? 'store');
   const [open, setOpen] = useState<Product | null>(initProduct);
@@ -338,17 +339,21 @@ export default function MiniApp({
     }, 0);
     return () => window.clearTimeout(id);
   }, [initial.tab, initial.productId, products]);
-  const [sheet, setSheet] = useState<Sheet>(
-    initial.sheet === 'order' && initProduct
-      ? { kind: 'order', product: initProduct, planIdx: Math.min(1, initProduct.plans.length - 1), qty: 1 }
-      : initial.sheet === 'topup'
-        ? { kind: 'topup', usd: 10 }
-        : initial.sheet === 'task' && initial.taskId
-          ? { kind: 'task', task: TASKS.find((x) => x.id === initial.taskId)! }
-          : initial.sheet === 'quest' && initial.questId
-            ? { kind: 'quest', quest: QUESTS.find((x) => x.id === initial.questId)!, force: initial.force, sub: initial.sub }
-            : null,
-  );
+  const [sheet, setSheet] = useState<Sheet>(() => {
+    if (initial.sheet === 'order' && initProduct) {
+      return { kind: 'order', product: initProduct, planIdx: Math.min(1, initProduct.plans.length - 1), qty: 1 };
+    }
+    if (initial.sheet === 'topup') return { kind: 'topup', usd: 10 };
+    if (initial.sheet === 'task' && initial.taskId) {
+      const foundTask = taskList.find((x) => x.id === initial.taskId);
+      return foundTask ? { kind: 'task', task: foundTask } : null;
+    }
+    if (initial.sheet === 'quest' && initial.questId) {
+      const foundQuest = questList.find((x) => x.id === initial.questId);
+      return foundQuest ? { kind: 'quest', quest: foundQuest, force: initial.force, sub: initial.sub } : null;
+    }
+    return null;
+  });
 
   // Wire native Telegram BackButton cleanly when inside Telegram WebView
   useEffect(() => {
@@ -578,11 +583,16 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
       products.filter((p) => (cat === 'all' || p.cat === cat) && (!q || (p.name.en + p.name.fa + p.tagline.en + p.tagline.fa).toLowerCase().includes(q.toLowerCase()))),
     [cat, products, q],
   );
-  const trending = products.filter((p) => p.badge === 'hot' || p.badge === 'zero');
+  const trending = useMemo(() => [...products].sort((a, b) => b.sold - a.sold).slice(0, 6), [products]);
   const Chev = lang === 'fa' ? ChevronLeft : ChevronRight;
   const vigasApi = products.find((p) => p.id === 'vigas-api') ?? products[0]!;
-  const chatgpt = products.find((p) => p.id === 'chatgpt') ?? products[0]!;
-  const displayName = user?.firstName || t({ en: 'Ali Rezaei', fa: 'علی رضایی' });
+  const featuredDeal =
+    products.find((p) => /chatgpt/i.test(p.name.en) && p.id !== vigasApi.id) ??
+    products.find((p) => /claude|capcut|canva/i.test(p.name.en) && p.id !== vigasApi.id) ??
+    products.find((p) => p.id !== vigasApi.id) ??
+    products[0]!;
+  const dealMinUsd = featuredDeal ? Math.min(...featuredDeal.plans.map((x) => x.usd)) : 0;
+  const displayName = user?.firstName || t({ en: 'Vigas Member', fa: 'کاربر ویگاس' });
   const initialLetter = displayName.slice(0, 1).toUpperCase();
 
   return (
@@ -593,7 +603,7 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
             {initialLetter}
           </div>
           <div className="leading-tight">
-            <div className="text-[11.5px] text-ink-3">{t({ en: 'Good evening', fa: 'عصر بخیر' })}</div>
+            <div className="text-[11.5px] text-ink-3">{t({ en: 'Welcome back', fa: 'خوش آمدید' })}</div>
             <div className="text-[15px] font-bold">{displayName}</div>
           </div>
         </div>
@@ -611,13 +621,18 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={t({ en: 'Search ChatGPT, gift cards, API…', fa: 'جستجوی ChatGPT، گیفت کارت، API…' })}
+            placeholder={t({ en: 'Search ChatGPT, CapCut, Claude, VPN, API…', fa: 'جستجوی ChatGPT، کپ‌کات، کلود، VPN، API…' })}
             className="flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-3"
           />
+          {q && (
+            <button type="button" onClick={() => setQ('')} className="text-ink-3">
+              <X className="size-4" />
+            </button>
+          )}
         </div>
       </div>
 
-      {!q && cat === 'all' && (
+      {!q && cat === 'all' && vigasApi && (
         <div className="no-scrollbar mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4">
           {/* Vigas API hero */}
           <button
@@ -653,20 +668,23 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
               </span>
             </div>
           </button>
-          <button
-            type="button"
-            onClick={() => onOpen(chatgpt)}
-            className="relative w-[86%] shrink-0 snap-center overflow-hidden rounded-[22px] border border-line bg-surface p-4 text-start"
-          >
-            <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد هفته' })}</div>
-            <div className="mt-2 text-[22px] font-bold leading-tight">
-              ChatGPT Plus
-              <br />
-              <span className="text-accent">−55%</span>
-            </div>
-            <div className="mt-2 text-[12px] text-ink-3">{t({ en: 'Full warranty · on your account', fa: 'گارانتی کامل · روی اکانت شما' })}</div>
-            <ProductArt p={chatgpt} size="sm" className="absolute bottom-4 end-4 h-20 w-28 rotate-[-8deg] rounded-xl shadow-xl" />
-          </button>
+          {featuredDeal && (
+            <button
+              type="button"
+              onClick={() => onOpen(featuredDeal)}
+              className="relative w-[86%] shrink-0 snap-center overflow-hidden rounded-[22px] border border-line bg-surface p-4 text-start"
+            >
+              <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد ویژه' })}</div>
+              <div className="mt-2 max-w-[60%] text-[19px] font-bold leading-snug">
+                {tr(featuredDeal.name, lang)}
+              </div>
+              <div className="mt-1.5 text-[14px] font-extrabold text-accent">
+                <Price usd={dealMinUsd} />
+              </div>
+              <div className="mt-1 max-w-[60%] truncate text-[11.5px] text-ink-3">{tr(featuredDeal.warranty, lang)}</div>
+              <ProductArt p={featuredDeal} size="sm" className="absolute bottom-4 end-4 h-20 w-28 rotate-[-6deg] rounded-xl shadow-xl ring-1 ring-line" />
+            </button>
+          )}
         </div>
       )}
 
@@ -685,6 +703,9 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
               }`}
             >
               {tr(c.label, lang)}
+              <span className="ms-1.5 font-mono text-[10px] opacity-55">
+                {num(c.id === 'all' ? products.length : products.filter((p) => p.cat === c.id).length, lang)}
+              </span>
             </button>
           ))}
         </div>
@@ -762,8 +783,9 @@ function ProductCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
 }
 
 export function TasksPromo({ onClick }: { onClick: () => void }) {
-  const { lang, t, tasks } = useStore();
-  const open = TASKS.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo'));
+  const { lang, t, tasks, taskList } = useStore();
+  const open = taskList.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo'));
+  if (open.length === 0) return null;
   const total = open.reduce((a, b) => a + b.reward, 0);
   const Chev = lang === 'fa' ? ChevronLeft : ChevronRight;
   return (
@@ -787,9 +809,9 @@ export function TasksPromo({ onClick }: { onClick: () => void }) {
 /* ───────────────────────── Tasks ───────────────────────── */
 
 function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q: Quest) => void }) {
-  const { lang, tasks } = useStore();
+  const { lang, tasks, taskList, questList } = useStore();
   const [f, setF] = useState<'all' | 'todo' | 'done'>('todo');
-  const list = filterTasks(f, tasks);
+  const list = filterTasks(f, tasks, taskList);
   return (
     <div className="px-4 pt-5 anim-fade">
       <h1 className="display text-[38px] rtl:text-[30px]">
@@ -806,18 +828,22 @@ function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q:
       <div className="mt-4">
         <TasksSummary />
       </div>
-      <div className="mb-3 mt-6 flex items-end justify-between">
-        <div>
-          <h2 className="text-[16px] font-bold">{lang === 'fa' ? 'باکس‌های جایزه' : 'Reward boxes'}</h2>
-          <p className="text-[11.5px] text-ink-3">{lang === 'fa' ? 'چند تسک، یک جایزه بزرگ' : 'A few tasks, one big prize'}</p>
-        </div>
-        <span className="font-mono text-[11px] text-ink-3">{num(QUESTS.length, lang)}</span>
-      </div>
-      <div className="no-scrollbar -mx-4 flex snap-x items-stretch gap-3 overflow-x-auto px-4 pb-1">
-        {QUESTS.map((q) => (
-          <QuestCard key={q.id} q={q} onOpen={() => onQuest(q)} className="w-[248px] shrink-0 snap-start" />
-        ))}
-      </div>
+      {questList.length > 0 && (
+        <>
+          <div className="mb-3 mt-6 flex items-end justify-between">
+            <div>
+              <h2 className="text-[16px] font-bold">{lang === 'fa' ? 'باکس‌های جایزه' : 'Reward boxes'}</h2>
+              <p className="text-[11.5px] text-ink-3">{lang === 'fa' ? 'چند تسک، یک جایزه بزرگ' : 'A few tasks, one big prize'}</p>
+            </div>
+            <span className="font-mono text-[11px] text-ink-3">{num(questList.length, lang)}</span>
+          </div>
+          <div className="no-scrollbar -mx-4 flex snap-x items-stretch gap-3 overflow-x-auto px-4 pb-1">
+            {questList.map((q) => (
+              <QuestCard key={q.id} q={q} onOpen={() => onQuest(q)} className="w-[248px] shrink-0 snap-start" />
+            ))}
+          </div>
+        </>
+      )}
       <div className="mt-4">
         <DailyCheckin />
       </div>
@@ -974,8 +1000,12 @@ function ProductScreen({
           <Stepper value={qty} onChange={setQty} max={maxQty} />
         </div>
 
-        <div className="mt-6 px-4">
-          <div className="kicker mb-2">{t({ en: 'What you get', fa: 'چه چیزی دریافت می‌کنید' })}</div>
+        <div className="mt-5 px-4">
+          <PostPurchaseDeliverableCard p={p} />
+        </div>
+
+        <div className="mt-5 px-4">
+          <div className="kicker mb-2">{t({ en: 'Key features', fa: 'ویژگی‌های این محصول' })}</div>
           <div className="overflow-hidden rounded-2xl border border-line bg-surface">
             {p.features[lang].map((f, i) => (
               <div key={i} className={`flex items-center gap-3 px-3.5 py-3 text-[13.5px] font-medium ${i > 0 ? 'border-t border-line' : ''}`}>
@@ -1047,20 +1077,29 @@ function ProductScreen({
 /* ───────────────────────── Orders ───────────────────────── */
 
 export function OrderRow({ o }: { o: Order }) {
-  const { lang, t, products } = useStore();
-  const p = products.find((x) => x.id === o.productId) ?? PRODUCTS[0]!;
-  const plan = p.plans.find((x) => x.id === o.planId) ?? p.plans[0]!;
+  const { lang, t, products, syncOrder } = useStore();
+  const [syncing, setSyncing] = useState(false);
+  const p = products.find((x) => x.id === o.productId) ?? products[0] ?? PRODUCTS[0]!;
+  const plan = p.plans.find((x) => x.id === o.planId) ?? p.plans[0];
+  const displayTitle = o.title ? tr(o.title, lang) : tr(p.name, lang);
   const st = {
     delivered: { cls: 'bg-mint/12 text-mint', l: { en: 'Delivered', fa: 'تحویل شد' } },
-    processing: { cls: 'bg-gold/12 text-gold', l: { en: 'Processing', fa: 'در حال انجام' } },
-    review: { cls: 'bg-violet/12 text-violet', l: { en: 'In review', fa: 'در حال بررسی' } },
+    processing: { cls: 'bg-gold/12 text-gold', l: { en: 'Processing', fa: 'در حال فعال‌سازی' } },
+    review: { cls: 'bg-violet/12 text-violet', l: { en: 'In review', fa: 'در انتظار تأیید' } },
   }[o.status];
+
+  const handleSync = async () => {
+    setSyncing(true);
+    await syncOrder(o.id);
+    setSyncing(false);
+  };
+
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-surface">
       <div className="flex items-center gap-3 p-3">
         <ProductArt p={p} size="xs" className="h-12 w-[68px] shrink-0 rounded-xl ring-1 ring-line" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] font-semibold">{tr(p.name, lang)}</div>
+          <div className="truncate text-[13.5px] font-semibold">{displayTitle}</div>
           <div className="mt-0.5 font-mono text-[10.5px] text-ink-3">
             {o.id} · {new Date(o.date).toLocaleDateString(lang === 'fa' ? 'fa-IR' : 'en-US', { month: 'short', day: 'numeric' })}
           </div>
@@ -1078,19 +1117,49 @@ export function OrderRow({ o }: { o: Order }) {
         </div>
       </div>
       {o.status === 'delivered' ? (
-        <div className="flex items-center gap-2 border-t border-line bg-bg/40 p-2.5 ps-3">
-          <span className="text-[11px] text-ink-3">{o.gift ? tr(o.gift, lang) : tr(plan.label, lang)}</span>
-          <span dir="ltr" className="flex-1 truncate text-end font-mono text-[12px] text-ink-2">
-            {o.code}
-          </span>
-          <CopyButton text={o.code} />
+        <div className="border-t border-line bg-bg/40 p-3">
+          {o.code && (
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="mb-1 text-[10.5px] text-ink-3">{o.gift ? tr(o.gift, lang) : plan ? tr(plan.label, lang) : t({ en: 'Credentials / Key', fa: 'اطلاعات تحویلی' })}</div>
+                <div dir="ltr" className="whitespace-pre-wrap break-all rounded-lg border border-dashed border-line-strong bg-bg px-2.5 py-2 font-mono text-[11.5px] text-ink">
+                  {o.code}
+                </div>
+              </div>
+              <CopyButton text={o.code} />
+            </div>
+          )}
+          {(o.activationInstructions || o.postPurchaseNote) && (
+            <div className="mt-2.5 rounded-xl border border-line bg-surface/70 p-2.5 text-[11.5px] leading-5 text-ink-2">
+              {o.activationInstructions && <div className="whitespace-pre-line font-medium text-ink">{o.activationInstructions}</div>}
+              {o.postPurchaseNote && <div className="mt-1 whitespace-pre-line">{o.postPurchaseNote}</div>}
+            </div>
+          )}
         </div>
       ) : (
         <div className="border-t border-line p-3">
           <div className="h-1.5 overflow-hidden rounded-full bg-raised">
             <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-gold to-accent" />
           </div>
-          <div className="mt-1.5 text-[11px] text-ink-3">{t({ en: 'Activating on your account · ~10 min', fa: 'در حال فعال‌سازی روی اکانت شما · حدود ۱۰ دقیقه' })}</div>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-[11.5px] text-ink-3">
+              {o.status === 'review'
+                ? t({ en: 'Waiting for payment verification', fa: 'در انتظار تأیید پرداخت شما' })
+                : o.activationInstructions || t({ en: 'Activating on your account…', fa: 'در حال فعال‌سازی روی ایمیل/اکانت شما…' })}
+            </div>
+            {o.status === 'processing' && (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => void handleSync()}
+                className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-raised px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-accent disabled:opacity-50"
+              >
+                <RefreshCw className={`size-3 ${syncing ? 'animate-spin' : ''}`} />
+                {t({ en: 'Check status', fa: 'بررسی وضعیت فعال‌سازی' })}
+              </button>
+            )}
+          </div>
+          {o.postPurchaseNote && <div className="mt-1.5 whitespace-pre-line text-[11px] text-ink-3">{o.postPurchaseNote}</div>}
         </div>
       )}
     </div>
@@ -1126,9 +1195,13 @@ function OrdersTab() {
         />
       </div>
       <div className="mt-4 space-y-3">
-        {list.map((o) => (
-          <OrderRow key={o.id} o={o} />
-        ))}
+        {list.length === 0 ? (
+          <div className="rounded-2xl border border-line bg-surface p-8 text-center text-[13px] text-ink-3">
+            {t({ en: 'No orders yet. Pick a product from the store to get started.', fa: 'هنوز سفارشی ثبت نکرده‌اید. اولین محصول خود را از فروشگاه انتخاب کنید.' })}
+          </div>
+        ) : (
+          list.map((o) => <OrderRow key={o.id} o={o} />)
+        )}
       </div>
     </div>
   );
@@ -1137,7 +1210,14 @@ function OrdersTab() {
 /* ───────────────────────── Wallet ───────────────────────── */
 
 export function TxnList() {
-  const { txns, lang, rate } = useStore();
+  const { txns, lang, rate, t } = useStore();
+  if (txns.length === 0) {
+    return (
+      <div className="rounded-2xl border border-line bg-surface p-6 text-center text-[12.5px] text-ink-3">
+        {t({ en: 'No wallet activity yet.', fa: 'هنوز تراکنشی در کیف پول ثبت نشده است.' })}
+      </div>
+    );
+  }
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-surface">
       {txns.map((x, i) => {
@@ -1254,11 +1334,16 @@ function WalletTab({
 /* ───────────────────────── Profile ───────────────────────── */
 
 export function ProfileTab() {
-  const { lang, setLang, theme, setTheme, t, orders, user, settings, referralBotLink } = useStore();
+  const { lang, setLang, theme, setTheme, t, orders, txns, user, settings, referralBotLink } = useStore();
   const Chev = lang === 'fa' ? ChevronLeft : ChevronRight;
-  const displayName = user?.firstName || t({ en: 'Ali Rezaei', fa: 'علی رضایی' });
-  const handleLine = user?.tgUsername ? `@${user.tgUsername}` : user?.email || '@ali_rz · ID 58203114';
+  const displayName = user?.firstName || t({ en: 'Vigas Member', fa: 'کاربر ویگاس' });
+  const handleLine = user?.tgUsername
+    ? `@${user.tgUsername}`
+    : user?.email || (user?.tgId ? `ID ${user.tgId}` : t({ en: 'Guest session', fa: 'حساب مهمان' }));
   const refDisplay = referralBotLink.replace(/^https?:\/\//, '');
+  const earnedUsd = txns
+    .filter((x) => (x.kind === 'task' || x.kind === 'referral') && x.usd > 0)
+    .reduce((acc, x) => acc + x.usd, 0);
 
   return (
     <div className="px-4 pt-6 anim-fade">
@@ -1273,8 +1358,8 @@ export function ProfileTab() {
         <div className="mt-4 grid w-full grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-surface py-3 rtl:divide-x-reverse">
           {[
             [num(orders.length, lang), { en: 'Orders', fa: 'سفارش' }],
-            [num(user?.referralCount ?? 4, lang), { en: 'Invited', fa: 'دعوت‌شده' }],
-            [lang === 'fa' ? '۲٫۴$' : '$2.4', { en: 'Earned', fa: 'درآمد' }],
+            [num(user?.referralCount ?? 0, lang), { en: 'Invited', fa: 'دعوت‌شده' }],
+            [`$${earnedUsd.toFixed(earnedUsd % 1 === 0 ? 0 : 2)}`, { en: 'Earned', fa: 'درآمد' }],
           ].map(([v, l], i) => (
             <div key={i}>
               <div className="text-[17px] font-bold">{v as string}</div>

@@ -2,7 +2,6 @@ import { parseAvexPayWebhookPayload, verifyAvexPaySignature } from '@vigas/core'
 import {
   completePendingTopup,
   failPendingTopup,
-  fulfillPaidShopOrder,
   getDb,
   getShopOrderById,
   getTopupById,
@@ -12,7 +11,7 @@ import {
 import { serverEnv } from '@/lib/env';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
-import { notifyAdminShopOrder, notifyCustomerOrderUpdate } from '@/lib/shop-server';
+import { fulfillPaidOrderWithSupplier, notifyAdminShopOrder, notifyCustomerOrderUpdate } from '@/lib/shop-server';
 
 const MAX_BODY_BYTES = 64_000;
 
@@ -63,7 +62,7 @@ export async function POST(req: Request) {
       return apiError(404, 'unknown_shop_order', 'No matching shop order found.');
     }
     if (parsed.status === 'paid') {
-      const fulfilled = await fulfillPaidShopOrder(db, shopOrder.id, {
+      const fulfilled = await fulfillPaidOrderWithSupplier(db, shopOrder.id, {
         paymentRef: parsed.invoiceId || shopOrder.paymentRef || undefined,
       });
       if (fulfilled) {

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Check, Copy, Star } from 'lucide-react';
-import { money, num, type Product } from './shop-data';
+import { Check, Copy, Mail, PackageCheck, Star, Zap } from 'lucide-react';
+import { money, num, tr, type Product } from './shop-data';
 import { useStore } from './shop-store';
 
 export function VigasMark({ className = 'h-5' }: { className?: string }) {
@@ -28,6 +28,43 @@ export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
 
 export function ProductArt({ p, size = 'md', className = '' }: { p: Product; size?: 'icon' | 'xs' | 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
   const { art } = p;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImage = Boolean(p.imageUrl && failedUrl !== p.imageUrl);
+
+  if (showImage && p.imageUrl) {
+    if (size === 'icon') {
+      return (
+        <div className={`relative overflow-hidden ${className}`} style={{ background: art.bg }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={p.imageUrl}
+            alt={p.name.en}
+            loading="lazy"
+            onError={() => setFailedUrl(p.imageUrl ?? null)}
+            className="size-full object-cover"
+          />
+        </div>
+      );
+    }
+    return (
+      <div
+        className={`relative isolate overflow-hidden ${className}`}
+        style={{ background: art.bg }}
+        dir="ltr"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={p.imageUrl}
+          alt={p.name.en}
+          loading={size === 'lg' || size === 'xl' ? 'eager' : 'lazy'}
+          onError={() => setFailedUrl(p.imageUrl ?? null)}
+          className="h-full w-full object-cover"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/15" />
+      </div>
+    );
+  }
+
   if (size === 'icon')
     return (
       <div className={`grid place-items-center overflow-hidden ${className}`} style={{ background: art.bg, color: art.fg }}>
@@ -75,6 +112,76 @@ export function ProductArt({ p, size = 'md', className = '' }: { p: Product; siz
       {size !== 'sm' && size !== 'xs' && (
         <div className="mt-2 font-mono text-[9.5px] font-medium tracking-[0.18em] opacity-60" style={{ fontSize: size === 'xl' ? 12 : undefined }}>
           {art.sub}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PostPurchaseDeliverableCard({ p, className = '' }: { p: Product; className?: string }) {
+  const { lang, t } = useStore();
+  const deliverableTitle = p.deliverableTitle
+    ? tr(p.deliverableTitle, lang)
+    : p.requiresInput
+      ? t({ en: 'Activation / invite sent to your personal email', fa: 'فعال‌سازی / لینک دعوت روی ایمیل شخصی شما' })
+      : t({ en: 'Ready-to-use account credentials or activation key', fa: 'مشخصات آماده ورود یا کد فعال‌سازی اختصاصی' });
+  const postNote = p.postPurchaseNote
+    ? tr(p.postPurchaseNote, lang)
+    : p.requiresInput
+      ? t({
+          en: 'Enter your personal email at checkout. Activation details are delivered in Orders and via our Telegram bot.',
+          fa: 'ایمیل شخصی خود را هنگام تکمیل خرید وارد کنید. پس از پرداخت، جزئیات فعال‌سازی در بخش سفارش‌ها و ربات تلگرام ارسال می‌شود.',
+        })
+      : t({
+          en: 'Delivered immediately after payment on screen, in My Orders, and directly inside @vigasai Telegram bot.',
+          fa: 'بلافاصله پس از پرداخت روی صفحه، در بخش «سفارش‌های من» و پیام مستقیم ربات تلگرام @vigasai تحویل می‌گیرید.',
+        });
+
+  return (
+    <div className={`relative overflow-hidden rounded-2xl border border-accent/25 bg-surface p-4 ${className}`}>
+      <div className="pointer-events-none absolute -end-12 -top-12 size-36 rounded-full bg-[radial-gradient(closest-side,var(--vg-glow),transparent)] opacity-55" />
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[13px] font-extrabold text-ink">
+          <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent">
+            {p.requiresInput ? <Mail className="size-4" /> : <PackageCheck className="size-4" />}
+          </span>
+          <span>{t({ en: 'What you receive after purchase', fa: 'پس از خرید چه چیزی دریافت می‌کنید؟' })}</span>
+        </div>
+        {p.requiresInput ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-gold/15 px-2.5 py-1 text-[10.5px] font-bold text-gold">
+            <Mail className="size-3" />
+            {t({ en: 'Email activation', fa: 'فعال‌سازی روی ایمیل شخصی' })}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-mint/12 px-2.5 py-1 text-[10.5px] font-bold text-mint">
+            <Zap className="size-3" />
+            {t({ en: 'Instant auto-delivery', fa: 'تحویل آنی خودکار' })}
+          </span>
+        )}
+      </div>
+
+      <div className="relative mt-3 rounded-xl border border-line bg-bg/75 p-3">
+        <div className="text-[13px] font-bold text-ink">{deliverableTitle}</div>
+        {p.deliverableFormatSample && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-ink-3">{t({ en: 'Delivery format:', fa: 'فرمت تحویل:' })}</span>
+            <code dir="ltr" className="rounded-lg border border-dashed border-line-strong bg-surface px-2.5 py-1 font-mono text-[11.5px] font-semibold text-accent">
+              {p.deliverableFormatSample}
+            </code>
+          </div>
+        )}
+        <p className="mt-2 whitespace-pre-line text-[12px] leading-6 text-ink-2">{postNote}</p>
+      </div>
+
+      {p.requiresInput && (
+        <div className="relative mt-2.5 flex items-center gap-2 rounded-xl border border-gold/25 bg-gold/[0.08] px-3 py-2 text-[11.5px] font-medium text-ink">
+          <Mail className="size-3.5 shrink-0 text-gold" />
+          <span>
+            {t({
+              en: 'You will enter your personal email in the next step (Checkout).',
+              fa: 'در مرحله بعد (تکمیل خرید) ایمیل شخصی خود را برای فعال‌سازی وارد می‌کنید.',
+            })}
+          </span>
         </div>
       )}
     </div>

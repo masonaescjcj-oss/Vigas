@@ -1,5 +1,5 @@
 import {
-  findFigmaTaskById,
+  findFigmaTaskInDb,
   getDb,
   getUserEngagementSnapshot,
   performShopTaskAction,
@@ -26,21 +26,21 @@ export async function POST(req: Request) {
     return apiError(400, 'invalid_input', 'taskId and action ("start" | "verify") are required.');
   }
 
-  const found = findFigmaTaskById(taskId);
-  if (!found) {
-    return apiError(404, 'not_found', 'تسک مورد نظر یافت نشد.');
-  }
-
   if (PREVIEW_MODE) {
     return privateJson({
       ok: true,
       previewMode: true,
-      status: action === 'start' ? 'started' : found.task.needsEmail && !found.task.instant ? 'review' : 'done',
+      status: action === 'start' ? 'started' : email ? 'review' : 'done',
     });
   }
 
   try {
     const db = getDb();
+    const found = await findFigmaTaskInDb(db, taskId);
+    if (!found) {
+      return apiError(404, 'not_found', 'تسک مورد نظر یافت نشد.');
+    }
+
     const { user } = await resolveOrCreateShopUser(db, req, {
       initData: typeof body.initData === 'string' ? body.initData : null,
       preferredEdition: edition,
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
       return privateJson({
         ok: true,
         previewMode: true,
-        status: action === 'start' ? 'started' : found.task.needsEmail && !found.task.instant ? 'review' : 'done',
+        status: action === 'start' ? 'started' : email ? 'review' : 'done',
       });
     }
     return apiError(400, 'task_action_failed', msg);

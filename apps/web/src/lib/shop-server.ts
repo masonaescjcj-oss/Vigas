@@ -20,6 +20,7 @@ import { getCurrentUser } from './auth';
 import { activePaymentMode, createAvexPayCheckout, fetchAvexPayCheckout } from './avexpay';
 import { absoluteUrl, serverEnv } from './env';
 import { PREVIEW_MODE } from './preview';
+import { fulfillOrderViaProdSeller } from './prodseller';
 
 export const SHOP_SESSION_COOKIE = 'vg_shop_sess';
 const SHOP_SESSION_TTL_SEC = 60 * 60 * 24 * 60; // 60 days
@@ -373,18 +374,37 @@ export async function createTelegramStarsInvoiceLink(order: ShopOrderView): Prom
   return res.ok && typeof res.result === 'string' ? res.result : null;
 }
 
+export async function fulfillPaidOrderWithSupplier(
+  db: Db,
+  orderId: string,
+  opts: { paymentRef?: string | null } = {},
+): Promise<ShopOrderView | null> {
+  const paid = await fulfillPaidShopOrder(db, orderId, opts);
+  if (!paid) return null;
+  if (paid.status === 'paid' && (paid.supplierType === 'prodseller' || paid.deliveryType === 'prodseller')) {
+    return fulfillOrderViaProdSeller(db, paid);
+  }
+  return paid;
+}
+
 export async function notifyCustomerOrderUpdate(order: ShopOrderView): Promise<void> {
   if (!order.tgId || !shopBotToken()) return;
   const isFa = order.edition === 'fa';
+  const extraGuide = [order.activationInstructions, order.postPurchaseNote].filter(Boolean).join('\n').trim();
+  const guideBlock = extraGuide
+    ? isFa
+      ? `\n\n📌 <b>راهنمای استفاده:</b>\n${extraGuide.slice(0, 600)}`
+      : `\n\n📌 <b>Instructions:</b>\n${extraGuide.slice(0, 600)}`
+    : '';
   let text = '';
   if (order.status === 'delivered') {
     text = isFa
-      ? `✅ <b>سفارش شما تحویل داده شد!</b>\n\n📦 شماره سفارش: <code>${order.id}</code>\n🛍 محصول: ${order.titleFa}\n\n🔐 <b>اطلاعات تحویل:</b>\n<code>${order.deliveryPayload || 'فعال شد'}</code>`
-      : `✅ <b>Your order has been delivered!</b>\n\n📦 Order: <code>${order.id}</code>\n🛍 Item: ${order.titleEn}\n\n🔐 <b>Delivery details:</b>\n<code>${order.deliveryPayload || 'Activated'}</code>`;
+      ? `✅ <b>سفارش شما تحویل داده شد!</b>\n\n📦 شماره سفارش: <code>${order.id}</code>\n🛍 محصول: ${order.titleFa}\n\n🔐 <b>اطلاعات تحویل:</b>\n<code>${order.deliveryPayload || 'فعال شد'}</code>${guideBlock}`
+      : `✅ <b>Your order has been delivered!</b>\n\n📦 Order: <code>${order.id}</code>\n🛍 Item: ${order.titleEn}\n\n🔐 <b>Delivery details:</b>\n<code>${order.deliveryPayload || 'Activated'}</code>${guideBlock}`;
   } else if (order.status === 'paid') {
     text = isFa
-      ? `💳 پرداخت سفارش <code>${order.id}</code> تایید شد و در صف فعال‌سازی فوری قرار گرفت.`
-      : `💳 Payment confirmed for order <code>${order.id}</code>! Preparing your activation now.`;
+      ? `💳 پرداخت سفارش <code>${order.id}</code> تایید شد و در صف فعال‌سازی فوری قرار گرفت.${guideBlock}`
+      : `💳 Payment confirmed for order <code>${order.id}</code>! Preparing your activation now.${guideBlock}`;
   } else if (order.status === 'rejected') {
     text = isFa
       ? `⚠️ سفارش <code>${order.id}</code> تایید نشد و مبالغ کسرشده از کیف‌پول به حساب شما بازگشت داده شد.${order.adminNote ? `\nتوضیح: ${order.adminNote}` : ''}`
@@ -397,7 +417,7 @@ export async function notifyCustomerOrderUpdate(order: ShopOrderView): Promise<v
     text,
     parse_mode: 'HTML',
     reply_markup: {
-      inline_keyboard: [[{ text: isFa ? '🛍 مشاهده در فروشگاه' : '🛍 Open Vigas Store', web_app: { url: absoluteUrl('/tg-shop') } }]],
+      inline_keyboard: [[{ text: isFa ? '🛍 مشاهده در فروشگاه' : '🛍 Open Vigas Store', web_app: { url: absoluteUrl('/tg-shop?tab=orders') } }]],
     },
   });
 }
@@ -409,10 +429,15 @@ export async function notifyAdminShopOrder(order: ShopOrderView, reason: 'new_re
     order.currency === 'irt'
       ? `${order.payableIrt.toLocaleString('en-US')} IRT`
       : `$${(order.payableUsdMicros / 1_000_000).toFixed(2)}`;
+  const supplierLine = order.supplierError
+    ? `\n⚠️ خطای تأمین‌کننده: ${order.supplierError}`
+    : order.supplierOrderId
+      ? `\n🔗 ProdSeller: <code>${order.supplierOrderId}</code> (${order.supplierStatus ?? '-'})`
+      : '';
   const text =
     reason === 'new_review'
       ? `🔔 <b>سفارش جدید در انتظار تایید رسید</b>\n\n🆔 کد: <code>${order.id}</code>\n📦 محصول: ${order.titleFa} (×${order.qty})\n💰 مبلغ: ${amountLabel} (${order.paymentMethod})\n🧾 کد رهگیری/رسید: <code>${order.paymentRef || '-'}</code>\n💳 ۴ رقم کارت: <code>${order.cardLast4 || '-'}</code>\n🎯 ورودی مشتری: <code>${order.customerInput || '-'}</code>`
-      : `✅ <b>سفارش پرداخت شد</b>\n\n🆔 کد: <code>${order.id}</code>\n📦 محصول: ${order.titleFa} (×${order.qty})\n💰 روش: ${order.paymentMethod}\n📌 وضعیت: <b>${order.status}</b>\n🎯 ورودی مشتری: <code>${order.customerInput || '-'}</code>`;
+      : `✅ <b>سفارش پرداخت شد</b>\n\n🆔 کد: <code>${order.id}</code>\n📦 محصول: ${order.titleFa} (×${order.qty})\n💰 روش: ${order.paymentMethod}\n📌 وضعیت: <b>${order.status}</b>\n🎯 ورودی مشتری: <code>${order.customerInput || '-'}</code>${supplierLine}`;
 
   await tgBotApi('sendMessage', {
     chat_id: adminChat,
@@ -478,7 +503,7 @@ export async function reconcileShopAvexPayOrder(db: Db, orderId: string): Promis
   try {
     const remote = await fetchAvexPayCheckout(ord.paymentRef);
     if (remote?.normalizedStatus === 'paid') {
-      const fulfilled = await fulfillPaidShopOrder(db, ord.id, { paymentRef: remote.id });
+      const fulfilled = await fulfillPaidOrderWithSupplier(db, ord.id, { paymentRef: remote.id });
       if (fulfilled) {
         await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
         await notifyAdminShopOrder(fulfilled, 'paid').catch(() => undefined);

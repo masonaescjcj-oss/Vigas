@@ -1,7 +1,9 @@
 export type ShopEdition = 'fa' | 'en';
 export type ShopCurrency = 'irt' | 'usd';
 export type ShopSection = 'services' | 'verify' | 'api';
-export type ShopDeliveryType = 'auto_stock' | 'manual' | 'vigas_credit';
+export type ShopDeliveryType = 'auto_stock' | 'manual' | 'vigas_credit' | 'prodseller';
+export type ShopSupplierType = 'manual' | 'prodseller' | 'stock_pool' | 'vigas_api';
+export type ShopPriceMode = 'margin_auto' | 'fixed';
 export type ShopCoverTheme = 'light' | 'orange' | 'blue' | 'emerald' | 'purple' | 'dark';
 
 export interface ShopSettingsData {
@@ -27,6 +29,9 @@ export interface ShopSettingsData {
   usdtTrc20Address: string;
   tonAddress: string;
   hasOxapayKey: boolean;
+  hasProdSellerKey: boolean;
+  defaultProfitMarginPct: number;
+  lowBalanceAlertUsd: number;
   promoBannerFa: string;
   promoBannerEn: string;
   promoCode: string;
@@ -130,6 +135,9 @@ export const SHOP_DEFAULT_SETTINGS: ShopSettingsData = {
   usdtTrc20Address: 'TQ7mVxg3Hn9wUe2kZsYB4pRf8cLd1aKjEo',
   tonAddress: 'UQBv3kF9s2Lw8XcPq1nZr7HtYd4MeA6JgW0oKu5iVbTyN',
   hasOxapayKey: false,
+  hasProdSellerKey: false,
+  defaultProfitMarginPct: 30,
+  lowBalanceAlertUsd: 10,
   promoBannerFa: '🎉 کد تخفیف خوش‌آمدگویی ۱۰٪ روی همه محصولات: WELCOME10',
   promoBannerEn: '🎉 10% OFF your first Vigas Store order with code WELCOME10',
   promoCode: 'WELCOME10',

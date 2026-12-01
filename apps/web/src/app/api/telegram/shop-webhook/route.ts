@@ -1,9 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
-  fulfillPaidShopOrder,
   getDb,
-  getPreviewShopCatalog,
-  getShopCatalog,
   getShopOrderById,
   getShopSettings,
   rejectShopOrder,
@@ -12,7 +9,9 @@ import {
 import { absoluteUrl } from '@/lib/env';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MODE } from '@/lib/preview';
+import { loadLiveStorefrontCatalog } from '@/lib/prodseller';
 import {
+  fulfillPaidOrderWithSupplier,
   notifyAdminShopOrder,
   notifyCustomerOrderUpdate,
   shopAdminChatId,
@@ -109,7 +108,7 @@ export async function POST(req: Request) {
       try {
         const db = getDb();
         if (isApprove) {
-          const fulfilled = await fulfillPaidShopOrder(db, orderId, { paymentRef: `tg_admin:${cq.from?.id ?? 'admin'}` });
+          const fulfilled = await fulfillPaidOrderWithSupplier(db, orderId, { paymentRef: `tg_admin:${cq.from?.id ?? 'admin'}` });
           if (fulfilled) {
             await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
           }
@@ -153,7 +152,7 @@ export async function POST(req: Request) {
       const chargeId = String(sp.telegram_payment_charge_id ?? `stars_${orderId}`);
       try {
         const db = getDb();
-        const fulfilled = await fulfillPaidShopOrder(db, orderId, { paymentRef: chargeId });
+        const fulfilled = await fulfillPaidOrderWithSupplier(db, orderId, { paymentRef: chargeId });
         if (fulfilled) {
           await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
           await notifyAdminShopOrder(fulfilled, 'paid').catch(() => undefined);
@@ -196,9 +195,9 @@ export async function POST(req: Request) {
     }
   }
 
-  const fallbackCatalog = getPreviewShopCatalog();
-  let settings = fallbackCatalog.settings;
-  let catalogProducts = fallbackCatalog.products;
+  const live = await loadLiveStorefrontCatalog(null);
+  let settings = live.catalog.settings;
+  let catalogProducts = live.catalog.products;
   let firstName = from.first_name ? String(from.first_name) : 'کاربر ویگاس';
   let isFa = !from.language_code || String(from.language_code).toLowerCase().startsWith('fa');
   let totalIrt = 0;
@@ -217,8 +216,8 @@ export async function POST(req: Request) {
     });
     settings = await getShopSettings(db);
     if (productSlugParam) {
-      const liveCatalog = await getShopCatalog(db).catch(() => null);
-      if (liveCatalog?.products.length) catalogProducts = liveCatalog.products;
+      const dbLive = await loadLiveStorefrontCatalog(db).catch(() => null);
+      if (dbLive?.catalog.products.length) catalogProducts = dbLive.catalog.products;
     }
     firstName = user.firstName || firstName;
     isFa = user.edition === 'fa';
@@ -226,7 +225,7 @@ export async function POST(req: Request) {
     totalUsdMicros = user.wallet.totalUsdMicros;
     refCode = user.refCode || refCode;
   } catch {
-    // Gracefully proceed with Telegram sender profile & default shop catalog
+    // Gracefully proceed with Telegram sender profile & live ProdSeller catalog
   }
 
   if (cmd === '/start' && productSlugParam) {

@@ -1,4 +1,4 @@
-import type { ShopProductView, ShopSettingsData } from '@vigas/db';
+import type { ShopFigmaTaskDef, ShopProductView, ShopQuestDef, ShopSettingsData } from '@vigas/db';
 
 export type Lang = 'fa' | 'en';
 export type Cat = 'all' | 'ai' | 'sub' | 'gift' | 'api';
@@ -12,6 +12,14 @@ export type Product = {
   name: T;
   tagline: T;
   art: { bg: string; fg: string; mark: string; sub: string; dot?: string; dark?: boolean };
+  imageUrl?: string;
+  supplierType?: 'manual' | 'prodseller' | 'stock_pool' | 'vigas_api';
+  requiresInput?: boolean;
+  inputLabel?: T;
+  inputPlaceholder?: string;
+  deliverableTitle?: T;
+  deliverableFormatSample?: string;
+  postPurchaseNote?: T;
   plans: Plan[];
   stock: number;
   rating: number;
@@ -42,7 +50,7 @@ export const CATS: { id: Cat; label: T }[] = [
   { id: 'ai', label: { en: 'AI tools', fa: 'هوش مصنوعی' } },
   { id: 'api', label: { en: 'API keys', fa: 'کلید API' } },
   { id: 'sub', label: { en: 'Subscriptions', fa: 'اشتراک‌ها' } },
-  { id: 'gift', label: { en: 'Gift cards', fa: 'گیفت کارت' } },
+  { id: 'gift', label: { en: 'VPN & Keys', fa: 'VPN و اکانت‌ها' } },
 ];
 
 const m = (en: string, fa: string): T => ({ en, fa });
@@ -425,67 +433,98 @@ export const PRODUCTS: Product[] = [
   },
 ];
 
+function badgeFromServer(sp: ShopProductView): Product['badge'] | undefined {
+  const b = `${sp.badgeEn} ${sp.badgeFa}`.toLowerCase();
+  if (sp.slug === 'vigas-api' || b.includes('0') || b.includes('zero')) return 'zero';
+  if (b.includes('hot') || b.includes('پرفروش') || b.includes('داغ')) return 'hot';
+  if (b.includes('new') || b.includes('جدید')) return 'new';
+  if (b.includes('top') || b.includes('best') || b.includes('برگزیده')) return 'best';
+  return undefined;
+}
+
 export function mergeCatalogProducts(serverProducts?: ShopProductView[]): Product[] {
   if (!serverProducts || serverProducts.length === 0) return PRODUCTS;
   const bySlug = new Map(PRODUCTS.map((p) => [p.id, p]));
   const merged: Product[] = [];
   for (const sp of serverProducts) {
     const base = bySlug.get(sp.slug);
-    if (base) {
-      merged.push({
-        ...base,
-        stock: Math.max(1, sp.totalStock || base.stock),
-        plans:
-          sp.variants.length > 0
-            ? sp.variants.map((v, idx) => {
-                const basePlan = base.plans[idx];
-                const usdVal = Number((v.priceUsdMicros / 1_000_000).toFixed(2));
-                const costVal = Number((v.costUsdMicros / 1_000_000).toFixed(2));
-                return {
-                  id: v.id,
-                  label: { en: v.titleEn || basePlan?.label.en || 'Plan', fa: v.titleFa || basePlan?.label.fa || 'پلن' },
-                  note: { en: v.subtitleEn || basePlan?.note.en || '', fa: v.subtitleFa || basePlan?.note.fa || '' },
-                  usd: usdVal,
-                  was: costVal > usdVal ? costVal : basePlan?.was,
-                };
-              })
-            : base.plans,
-      });
-    } else {
-      const cat: Exclude<Cat, 'all'> =
-        sp.categorySlug === 'api' || sp.categorySlug === 'vigas-api'
-          ? 'api'
-          : sp.categorySlug === 'gift' || sp.categorySlug === 'giftcards'
-            ? 'gift'
-            : sp.categorySlug === 'sub' || sp.categorySlug === 'media'
-              ? 'sub'
-              : 'ai';
-      merged.push({
-        id: sp.slug,
-        cat,
-        name: { en: sp.titleEn, fa: sp.titleFa },
-        tagline: { en: sp.subtitleEn, fa: sp.subtitleFa },
-        art: {
-          bg: sp.coverTheme === 'light' ? '#ffffff' : '#141414',
-          fg: sp.coverTheme === 'light' ? '#0d0d0d' : '#ffffff',
-          mark: sp.brand || sp.titleEn,
-          sub: sp.categorySlug.toUpperCase(),
-          dot: sp.brandColor || undefined,
-          dark: sp.coverTheme !== 'light',
-        },
-        plans: sp.variants.map((v) => ({
-          id: v.id,
-          label: { en: v.titleEn, fa: v.titleFa },
-          note: { en: v.subtitleEn, fa: v.subtitleFa },
-          usd: Number((v.priceUsdMicros / 1_000_000).toFixed(2)),
-        })),
-        stock: Math.max(1, sp.totalStock),
-        rating: Number(sp.rating || 4.9),
-        sold: Number(sp.soldCount || 1000),
-        features: { en: sp.featuresEn, fa: sp.featuresFa },
-        warranty: { en: sp.warrantyEn || 'Full warranty', fa: sp.warrantyFa || 'گارانتی کامل' },
-      });
-    }
+    const cat: Exclude<Cat, 'all'> =
+      sp.categorySlug === 'api' || sp.categorySlug === 'vigas-api'
+        ? 'api'
+        : sp.categorySlug === 'gift' || sp.categorySlug === 'giftcards'
+          ? 'gift'
+          : sp.categorySlug === 'sub' || sp.categorySlug === 'media'
+            ? 'sub'
+            : 'ai';
+
+    const plans: Plan[] =
+      sp.variants.length > 0
+        ? sp.variants.map((v, idx) => {
+            const basePlan = base?.plans[idx];
+            const usdVal = Number((v.priceUsdMicros / 1_000_000).toFixed(2));
+            return {
+              id: v.id,
+              label: { en: v.titleEn || basePlan?.label.en || 'Plan', fa: v.titleFa || basePlan?.label.fa || 'پلن' },
+              note: { en: v.subtitleEn || basePlan?.note.en || '', fa: v.subtitleFa || basePlan?.note.fa || '' },
+              usd: usdVal,
+              was: basePlan?.was && basePlan.was > usdVal ? basePlan.was : undefined,
+            };
+          })
+        : base?.plans ?? [];
+
+    if (plans.length === 0) continue;
+
+    merged.push({
+      id: sp.slug,
+      cat: base?.cat ?? cat,
+      name: { en: sp.titleEn || base?.name.en || sp.slug, fa: sp.titleFa || base?.name.fa || sp.slug },
+      tagline: { en: sp.subtitleEn || base?.tagline.en || '', fa: sp.subtitleFa || base?.tagline.fa || '' },
+      art: base?.art ?? {
+        bg: sp.coverTheme === 'light' ? '#ffffff' : '#141414',
+        fg: sp.coverTheme === 'light' ? '#0d0d0d' : '#ffffff',
+        mark: sp.brand || sp.titleEn,
+        sub: (sp.categorySlug || 'STORE').toUpperCase(),
+        dot: sp.brandColor || undefined,
+        dark: sp.coverTheme !== 'light',
+      },
+      ...(sp.imageUrl?.trim() ? { imageUrl: sp.imageUrl.trim() } : {}),
+      supplierType: sp.supplierType,
+      requiresInput: sp.requiresInput,
+      ...(sp.inputLabelFa || sp.inputLabelEn
+        ? { inputLabel: { fa: sp.inputLabelFa || sp.inputLabelEn, en: sp.inputLabelEn || sp.inputLabelFa } }
+        : {}),
+      ...(sp.inputPlaceholder ? { inputPlaceholder: sp.inputPlaceholder } : {}),
+      ...(sp.deliverableTitleFa || sp.deliverableTitleEn
+        ? {
+            deliverableTitle: {
+              fa: sp.deliverableTitleFa || sp.deliverableTitleEn,
+              en: sp.deliverableTitleEn || sp.deliverableTitleFa,
+            },
+          }
+        : {}),
+      ...(sp.deliverableFormatSample ? { deliverableFormatSample: sp.deliverableFormatSample } : {}),
+      ...(sp.postPurchaseNoteFa || sp.postPurchaseNoteEn
+        ? {
+            postPurchaseNote: {
+              fa: sp.postPurchaseNoteFa || sp.postPurchaseNoteEn,
+              en: sp.postPurchaseNoteEn || sp.postPurchaseNoteFa,
+            },
+          }
+        : {}),
+      plans,
+      stock: Math.max(0, sp.totalStock),
+      rating: Number(sp.rating || base?.rating || 4.9),
+      sold: Number(sp.soldCount ?? base?.sold ?? 100),
+      badge: badgeFromServer(sp) ?? base?.badge,
+      features: {
+        en: sp.featuresEn.length > 0 ? sp.featuresEn : base?.features.en ?? ['Instant automated delivery', 'Full support via Telegram'],
+        fa: sp.featuresFa.length > 0 ? sp.featuresFa : base?.features.fa ?? ['تحویل آنی خودکار پس از پرداخت', 'پشتیبانی کامل در تلگرام'],
+      },
+      warranty: {
+        en: sp.warrantyEn || base?.warranty.en || 'Full warranty',
+        fa: sp.warrantyFa || base?.warranty.fa || 'گارانتی کامل',
+      },
+    });
   }
   return merged.length > 0 ? merged : PRODUCTS;
 }
@@ -496,12 +535,17 @@ export type Order = {
   id: string;
   productId: string;
   planId: string;
+  title?: T;
   qty: number;
   usd: number;
   method: PayMethod;
   status: OrderStatus;
   date: string;
   code: string;
+  activationInstructions?: string;
+  postPurchaseNote?: string;
+  supplierStatus?: string;
+  supplierOrderId?: string;
   gift?: T;
 };
 
@@ -552,6 +596,9 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettingsData = {
   usdtTrc20Address: CRYPTO[0].addr,
   tonAddress: CRYPTO[2].addr,
   hasOxapayKey: false,
+  hasProdSellerKey: false,
+  defaultProfitMarginPct: 30,
+  lowBalanceAlertUsd: 10,
   promoBannerFa: '',
   promoBannerEn: '',
   promoCode: 'WELCOME10',
@@ -576,6 +623,8 @@ export type Task = {
   reward: number;
   prize?: Prize;
   color: string;
+  imageUrl?: string;
+  targetUrl?: string;
   needsEmail?: boolean;
   instant?: boolean;
   progress?: [number, number];
@@ -666,6 +715,7 @@ export type Quest = {
   value: number;
   tasks: Task[];
   theme: string;
+  imageUrl?: string;
   lockedBy?: string;
   ends: T;
   tag?: T;
@@ -745,3 +795,46 @@ export const QUESTS: Quest[] = [
 export const ALL_TASKS: Task[] = [...TASKS, ...QUESTS.flatMap((q) => q.tasks)];
 
 export type Coupon = { code: string; percent: number; scope: T; cat?: Exclude<Cat, 'all'>; used: boolean; from: T };
+
+function mapServerTask(def: ShopFigmaTaskDef): Task {
+  return {
+    id: def.id,
+    kind: def.kind,
+    title: { en: def.title.en || def.title.fa, fa: def.title.fa || def.title.en },
+    desc: { en: def.desc.en || def.desc.fa || '', fa: def.desc.fa || def.desc.en || '' },
+    handle: def.handle || '',
+    reward: Number(def.rewardUsd || 0),
+    prize: def.prize as Prize | undefined,
+    color: def.color || '#2aabee',
+    ...(def.imageUrl ? { imageUrl: def.imageUrl } : {}),
+    ...(def.targetUrl ? { targetUrl: def.targetUrl } : {}),
+    ...(def.needsEmail ? { needsEmail: true } : {}),
+    ...(def.instant ? { instant: true } : {}),
+    ...(def.progressTarget ? { progress: [0, def.progressTarget] as [number, number] } : {}),
+    ...(def.tag ? { tag: def.tag } : {}),
+  };
+}
+
+export function mapEngagementTasks(defs?: ShopFigmaTaskDef[]): Task[] {
+  if (!defs || defs.length === 0) return TASKS;
+  return defs.map(mapServerTask);
+}
+
+export function mapEngagementQuests(defs?: ShopQuestDef[]): Quest[] {
+  if (!defs || defs.length === 0) return QUESTS;
+  const active = defs.filter((q) => q.enabled !== false);
+  if (active.length === 0) return [];
+  return active.map((q) => ({
+    id: q.id,
+    title: { en: q.title.en || q.title.fa, fa: q.title.fa || q.title.en },
+    desc: { en: q.desc.en || q.desc.fa || '', fa: q.desc.fa || q.desc.en || '' },
+    prize: q.prize as Prize,
+    value: Number(q.valueUsd || 0),
+    theme: q.theme || 'linear-gradient(140deg,#1b2a6b 0%,#4c6ef5 55%,#a78bfa 100%)',
+    ...(q.imageUrl ? { imageUrl: q.imageUrl } : {}),
+    ...(q.lockedBy ? { lockedBy: q.lockedBy } : {}),
+    ends: { en: q.ends.en || q.ends.fa || '', fa: q.ends.fa || q.ends.en || '' },
+    ...(q.tag ? { tag: { en: q.tag.en || q.tag.fa, fa: q.tag.fa || q.tag.en } } : {}),
+    tasks: (q.tasks ?? []).map(mapServerTask),
+  }));
+}

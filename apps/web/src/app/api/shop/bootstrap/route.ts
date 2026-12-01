@@ -2,8 +2,6 @@ import { NextResponse } from 'next/server';
 import {
   getDb,
   getPreviewEngagementSnapshot,
-  getPreviewShopCatalog,
-  getShopCatalog,
   getUserEngagementSnapshot,
   listShopOrdersForUser,
   listShopTasksForUser,
@@ -14,6 +12,7 @@ import {
 } from '@vigas/db';
 import { absoluteUrl } from '@/lib/env';
 import { PREVIEW_MODE } from '@/lib/preview';
+import { loadLiveStorefrontCatalog } from '@/lib/prodseller';
 import {
   attachShopSessionCookie,
   getShopPaymentCapabilities,
@@ -24,13 +23,14 @@ import {
 } from '@/lib/shop-server';
 
 async function buildFallbackBootstrap(preferredEdition: ShopEdition | null, dbUnavailable = false, initDataRaw?: string | null) {
-  const preview = getPreviewShopCatalog();
+  const { catalog, source } = await loadLiveStorefrontCatalog(null);
   const tg = initDataRaw ? verifyTelegramWebAppInitData(initDataRaw) : null;
   const ed: ShopEdition = preferredEdition ?? (tg && !tg.languageCode.toLowerCase().startsWith('fa') ? 'en' : 'fa');
   const refCode = tg ? `TG${tg.tgId.slice(-6)}` : 'VGPREVIEW';
   return NextResponse.json(
     {
-      previewMode: true,
+      previewMode: source === 'preview',
+      catalogSource: source,
       dbUnavailable,
       fromTelegram: Boolean(tg),
       sessionToken: 'preview',
@@ -48,31 +48,43 @@ async function buildFallbackBootstrap(preferredEdition: ShopEdition | null, dbUn
         vigasUserId: null,
         refCode,
         referredBy: null,
-        referralCount: 1,
+        referralCount: 0,
         channelJoined: true,
         groupJoined: true,
-        streakDays: 3,
+        streakDays: 0,
         lastCheckinDay: null,
-        ordersCount: 2,
+        ordersCount: 0,
         isBanned: false,
         wallet: {
-          cashIrt: 1_235_000,
+          cashIrt: 0,
           bonusIrt: 0,
-          totalIrt: 1_235_000,
-          cashUsdMicros: 12_800_000,
+          totalIrt: 0,
+          cashUsdMicros: 0,
           bonusUsdMicros: 0,
-          totalUsdMicros: 12_800_000,
+          totalUsdMicros: 0,
         },
       },
-      settings: preview.settings,
-      categories: preview.categories,
-      products: preview.products,
-      tasks: SHOP_SEED_TASKS.map((t) => ({ ...t, claimed: false, canClaim: t.kind !== 'first_purchase', enabled: true })),
+      settings: catalog.settings,
+      categories: catalog.categories,
+      products: catalog.products,
+      tasks: SHOP_SEED_TASKS.map((t) => ({
+        ...t,
+        imageUrl: '',
+        handle: '',
+        color: '#ff5b1f',
+        needsEmail: false,
+        instant: false,
+        prizeType: 'cash' as const,
+        prizePayload: null,
+        claimed: false,
+        canClaim: t.kind !== 'first_purchase',
+        enabled: true,
+      })),
       engagement: getPreviewEngagementSnapshot(),
       orders: [],
       walletTx: [],
       paymentCapabilities: await getShopPaymentCapabilities(null),
-      referralBotLink: `https://t.me/${preview.settings.botUsername}?start=ref_${refCode}`,
+      referralBotLink: `https://t.me/${catalog.settings.botUsername}?start=ref_${refCode}`,
       referralWebLink: absoluteUrl(`/shop?ref=${refCode}`),
     },
     { headers: { 'Cache-Control': 'private, no-store' } },
@@ -106,7 +118,7 @@ async function handleBootstrap(req: Request, body: { initData?: string; refCode?
       await reconcileShopAvexPayOrder(db, reconcileOrder).catch(() => undefined);
     }
 
-    const catalog = await getShopCatalog(db);
+    const { catalog, source } = await loadLiveStorefrontCatalog(db);
     let user = resolved.user;
 
     if (resolved.fromTelegram && user.tgId && (!user.channelJoined || !user.groupJoined)) {
@@ -134,6 +146,7 @@ async function handleBootstrap(req: Request, body: { initData?: string; refCode?
     const res = NextResponse.json(
       {
         previewMode: false,
+        catalogSource: source,
         fromTelegram: resolved.fromTelegram,
         sessionToken: resolved.sessionToken,
         gateRequired,
@@ -155,7 +168,7 @@ async function handleBootstrap(req: Request, body: { initData?: string; refCode?
     attachShopSessionCookie(res, resolved.sessionToken);
     return res;
   } catch (err) {
-    console.error('[shop/bootstrap] DB unavailable, falling back to built-in catalog:', err instanceof Error ? err.message : err);
+    console.error('[shop/bootstrap] DB unavailable, loading live ProdSeller storefront:', err instanceof Error ? err.message : err);
     return buildFallbackBootstrap(preferredEdition, true, body.initData);
   }
 }

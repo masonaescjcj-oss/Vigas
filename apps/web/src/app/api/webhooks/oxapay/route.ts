@@ -1,5 +1,4 @@
 import {
-  fulfillPaidShopOrder,
   getDb,
   getDecryptedOxapayKey,
   getShopOrderById,
@@ -8,7 +7,7 @@ import {
 } from '@vigas/db';
 import { apiError } from '@/lib/http';
 import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
-import { notifyAdminShopOrder, notifyCustomerOrderUpdate, verifyOxaPayWebhookHmac } from '@/lib/shop-server';
+import { fulfillPaidOrderWithSupplier, notifyAdminShopOrder, notifyCustomerOrderUpdate, verifyOxaPayWebhookHmac } from '@/lib/shop-server';
 
 export async function POST(req: Request) {
   if (PREVIEW_MODE) return apiError(503, 'preview_mode', PREVIEW_MESSAGE);
@@ -44,7 +43,7 @@ export async function POST(req: Request) {
   }
 
   if (status === 'paid') {
-    const fulfilled = await fulfillPaidShopOrder(db, order.id, { paymentRef: trackId || order.paymentRef });
+    const fulfilled = await fulfillPaidOrderWithSupplier(db, order.id, { paymentRef: trackId || order.paymentRef });
     if (fulfilled) {
       await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
       await notifyAdminShopOrder(fulfilled, 'paid').catch(() => undefined);

@@ -1,7 +1,6 @@
 import {
   computeUniqueCardAmount,
   createShopOrder,
-  fulfillPaidShopOrder,
   generateDeliveryCode,
   getDb,
   getShopOrderById,
@@ -15,9 +14,11 @@ import {
 import { activePaymentMode } from '@/lib/avexpay';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
+import { fulfillOrderViaProdSeller } from '@/lib/prodseller';
 import {
   createOxaPayInvoice,
   createTelegramStarsInvoiceLink,
+  fulfillPaidOrderWithSupplier,
   notifyAdminShopOrder,
   notifyCustomerOrderUpdate,
   resolveOrCreateShopUser,
@@ -113,8 +114,11 @@ export async function POST(req: Request) {
 
     const exactIrtAmount = paymentMethod === 'card' ? computeUniqueCardAmount(order.payableIrt) : undefined;
 
-    // If fully covered by wallet/bonus -> already fulfilled!
+    // If fully covered by wallet/bonus -> trigger ProdSeller fulfillment immediately if supplier-backed!
     if (order.payableAmount === 0) {
+      if (order.status === 'paid' && (order.supplierType === 'prodseller' || order.deliveryType === 'prodseller')) {
+        order = await fulfillOrderViaProdSeller(db, order);
+      }
       await notifyCustomerOrderUpdate(order).catch(() => undefined);
       await notifyAdminShopOrder(order, 'paid').catch(() => undefined);
       return privateJson({ order, mode: 'instant' });
@@ -123,7 +127,7 @@ export async function POST(req: Request) {
     if (paymentMethod === 'avexpay') {
       const payMode = activePaymentMode();
       if (payMode === 'test') {
-        order = (await fulfillPaidShopOrder(db, order.id, { paymentRef: `avex_test:${order.id}` })) ?? order;
+        order = (await fulfillPaidOrderWithSupplier(db, order.id, { paymentRef: `avex_test:${order.id}` })) ?? order;
         return privateJson({ order, mode: 'instant' });
       }
       if (payMode === 'avexpay') {

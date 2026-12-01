@@ -26,6 +26,7 @@ export interface ShopFigmaTaskDef {
   rewardUsd: number;
   prize?: ShopPrizeSpec;
   color: string;
+  imageUrl?: string;
   needsEmail?: boolean;
   instant?: boolean;
   targetUrl?: string;
@@ -41,6 +42,7 @@ export interface ShopQuestDef {
   valueUsd: number;
   tasks: ShopFigmaTaskDef[];
   theme: string;
+  imageUrl?: string;
   lockedBy?: string;
   ends: ShopBilingual;
   tag?: ShopBilingual;
@@ -356,6 +358,7 @@ export async function ensureShopEngagementTables(db: Db): Promise<void> {
         "desc_fa" text NOT NULL DEFAULT '',
         "desc_en" text NOT NULL DEFAULT '',
         "theme" text NOT NULL DEFAULT '',
+        "image_url" text NOT NULL DEFAULT '',
         "locked_by" text,
         "ends_fa" text NOT NULL DEFAULT '',
         "ends_en" text NOT NULL DEFAULT '',
@@ -368,6 +371,10 @@ export async function ensureShopEngagementTables(db: Db): Promise<void> {
         "enabled" boolean NOT NULL DEFAULT true,
         "updated_at" timestamp with time zone NOT NULL DEFAULT now()
       )
+    `);
+    await db.execute(sql`
+      ALTER TABLE "vigas"."shop_quests"
+      ADD COLUMN IF NOT EXISTS "image_url" text NOT NULL DEFAULT ''
     `);
 
     await db.execute(sql`
@@ -499,8 +506,107 @@ function utcDayKey(d = new Date()): string {
   return d.toISOString().slice(0, 10);
 }
 
+function normalizeTaskKind(kind: string): ShopFigmaTaskKind {
+  const k = kind.toLowerCase();
+  if (k === 'channel' || k === 'join_channel') return 'channel';
+  if (k === 'group' || k === 'join_group') return 'group';
+  if (k === 'app' || k === 'try_vigas_chat') return 'app';
+  if (k === 'invite' || k === 'invite_friend') return 'invite';
+  return 'follow';
+}
+
+function mapDbTaskRowToFigmaTask(r: Record<string, unknown>, usdToIrtRate: number): ShopFigmaTaskDef {
+  const kind = normalizeTaskKind(String(r.kind || 'follow'));
+  const rewardUsdMicros = Number(r.reward_usd_micros ?? 0);
+  const rewardIrt = Number(r.reward_irt ?? 0);
+  const rewardUsd =
+    rewardUsdMicros > 0
+      ? Number((rewardUsdMicros / 1_000_000).toFixed(2))
+      : rewardIrt > 0
+        ? Number((rewardIrt / Math.max(1, usdToIrtRate)).toFixed(2))
+        : 0.25;
+  const prizeType = String(r.prize_type || 'cash');
+  let prize: ShopPrizeSpec | undefined;
+  if (prizeType === 'none') {
+    prize = { type: 'none' };
+  } else if (prizeType === 'discount' || prizeType === 'product') {
+    try {
+      const payload = (typeof r.prize_payload === 'string' ? JSON.parse(r.prize_payload) : r.prize_payload) as Record<string, unknown> | null;
+      if (prizeType === 'discount' && payload) {
+        prize = {
+          type: 'discount',
+          percent: Math.min(90, Math.max(1, Number(payload.percent ?? 10))),
+          scope: bi(String(payload.scopeEn ?? 'Any product'), String(payload.scopeFa ?? 'همه محصولات')),
+          ...(payload.cat ? { cat: String(payload.cat) as Exclude<ShopFigmaCat, 'all'> } : {}),
+        };
+      } else if (prizeType === 'product' && payload) {
+        prize = {
+          type: 'product',
+          productId: String(payload.productId ?? 'vigas-api'),
+          label: bi(String(payload.labelEn ?? 'Gift subscription'), String(payload.labelFa ?? 'اشتراک هدیه')),
+        };
+      }
+    } catch {
+      prize = { type: 'cash' };
+    }
+  }
+
+  const targetUrl = String(r.target_url ?? '').trim();
+  const handle =
+    String(r.handle ?? '').trim() ||
+    (targetUrl.includes('t.me/') ? `@${targetUrl.split('t.me/')[1]?.split(/[?/]/)[0] ?? ''}` : targetUrl || 'Vigas');
+  const imageUrl = String(r.image_url ?? '').trim();
+
+  return {
+    id: String(r.id),
+    kind,
+    title: bi(String(r.title_en || r.title_fa), String(r.title_fa || r.title_en)),
+    desc: bi(String(r.description_en ?? ''), String(r.description_fa ?? '')),
+    handle,
+    rewardUsd,
+    ...(prize ? { prize } : {}),
+    color: String(r.color || (kind === 'channel' || kind === 'group' ? '#2aabee' : kind === 'app' ? '#7c5cff' : '#ff5b1f')),
+    ...(imageUrl ? { imageUrl } : {}),
+    ...(Boolean(r.needs_email) || kind === 'app' ? { needsEmail: Boolean(r.needs_email) } : {}),
+    ...(Boolean(r.instant) ? { instant: true } : {}),
+    ...(targetUrl ? { targetUrl } : {}),
+  };
+}
+
+export async function findFigmaTaskInDb(
+  db: Db,
+  taskId: string,
+): Promise<{ task: ShopFigmaTaskDef; questId: string | null } | null> {
+  await ensureShopEngagementTables(db);
+  const settings = await getShopSettings(db);
+
+  // 1. Check custom/admin `shop_tasks` table first
+  const taskRows = await db.execute<Record<string, unknown>>(
+    sql`SELECT * FROM "vigas"."shop_tasks" WHERE "id" = ${taskId} LIMIT 1`,
+  );
+  if (taskRows[0]) {
+    return { task: mapDbTaskRowToFigmaTask(taskRows[0], settings.usdToIrtRate), questId: null };
+  }
+
+  // 2. Check sub-tasks inside DB `shop_quests`
+  const questRows = await db.execute<{ id: string; tasks_json: unknown }>(
+    sql`SELECT "id", "tasks_json" FROM "vigas"."shop_quests"`,
+  );
+  for (const qr of questRows) {
+    const list = (typeof qr.tasks_json === 'string' ? JSON.parse(qr.tasks_json) : qr.tasks_json) as ShopFigmaTaskDef[];
+    if (Array.isArray(list)) {
+      const hit = list.find((t) => t.id === taskId);
+      if (hit) return { task: hit, questId: qr.id };
+    }
+  }
+
+  // 3. Fallback to built-in seed tasks
+  return findFigmaTaskById(taskId);
+}
+
 export async function getUserEngagementSnapshot(db: Db, userId: string): Promise<ShopUserEngagementSnapshot> {
   await ensureShopEngagementTables(db);
+  const settings = await getShopSettings(db);
 
   // Ensure WELCOME10 welcome ticket exists for this user once
   await db.execute(sql`
@@ -511,8 +617,9 @@ export async function getUserEngagementSnapshot(db: Db, userId: string): Promise
     ) ON CONFLICT ("user_id", "code") DO NOTHING
   `);
 
-  const [questRows, userQuestRows, subRows, couponRows, userRows] = await Promise.all([
+  const [questRows, dbTaskRows, userQuestRows, subRows, couponRows, userRows] = await Promise.all([
     db.execute<Record<string, unknown>>(sql`SELECT * FROM "vigas"."shop_quests" WHERE "enabled" = true ORDER BY "sort_order" ASC`),
+    db.execute<Record<string, unknown>>(sql`SELECT * FROM "vigas"."shop_tasks" WHERE "enabled" = true AND "kind" <> 'daily_checkin' ORDER BY "sort_order" ASC, "id" ASC`),
     db.execute<{ quest_id: string; status: string }>(sql`SELECT "quest_id", "status" FROM "vigas"."shop_user_quests" WHERE "user_id" = ${userId}`),
     db.execute<{ task_id: string; status: string; submitted_email: string | null; grant_code: string | null }>(
       sql`SELECT "task_id", "status", "submitted_email", "grant_code" FROM "vigas"."shop_task_submissions" WHERE "user_id" = ${userId}`,
@@ -525,21 +632,25 @@ export async function getUserEngagementSnapshot(db: Db, userId: string): Promise
     ),
   ]);
 
-  const quests: ShopQuestDef[] = questRows.length > 0
-    ? questRows.map((r) => ({
-        id: String(r.id),
-        title: bi(String(r.title_en), String(r.title_fa)),
-        desc: bi(String(r.desc_en ?? ''), String(r.desc_fa ?? '')),
-        theme: String(r.theme ?? ''),
-        lockedBy: r.locked_by ? String(r.locked_by) : undefined,
-        ends: bi(String(r.ends_en ?? ''), String(r.ends_fa ?? '')),
-        tag: r.tag_en ? bi(String(r.tag_en), String(r.tag_fa ?? r.tag_en)) : undefined,
-        valueUsd: Number(r.value_usd ?? 20),
-        prize: (typeof r.prize_json === 'string' ? JSON.parse(r.prize_json) : r.prize_json) as ShopPrizeSpec,
-        tasks: (typeof r.tasks_json === 'string' ? JSON.parse(r.tasks_json) : r.tasks_json) as ShopFigmaTaskDef[],
-        enabled: Boolean(r.enabled),
-      }))
-    : SHOP_SEED_QUESTS;
+  const quests: ShopQuestDef[] = questRows.map((r) => ({
+    id: String(r.id),
+    title: bi(String(r.title_en), String(r.title_fa)),
+    desc: bi(String(r.desc_en ?? ''), String(r.desc_fa ?? '')),
+    theme: String(r.theme ?? ''),
+    ...(String(r.image_url ?? '').trim() ? { imageUrl: String(r.image_url).trim() } : {}),
+    lockedBy: r.locked_by ? String(r.locked_by) : undefined,
+    ends: bi(String(r.ends_en ?? ''), String(r.ends_fa ?? '')),
+    tag: r.tag_en ? bi(String(r.tag_en), String(r.tag_fa ?? r.tag_en)) : undefined,
+    valueUsd: Number(r.value_usd ?? 20),
+    prize: (typeof r.prize_json === 'string' ? JSON.parse(r.prize_json) : r.prize_json) as ShopPrizeSpec,
+    tasks: (typeof r.tasks_json === 'string' ? JSON.parse(r.tasks_json) : r.tasks_json) as ShopFigmaTaskDef[],
+    enabled: Boolean(r.enabled),
+  }));
+
+  const figmaTasks: ShopFigmaTaskDef[] =
+    dbTaskRows.length > 0
+      ? dbTaskRows.map((r) => mapDbTaskRowToFigmaTask(r, settings.usdToIrtRate))
+      : SHOP_FIGMA_TASKS;
 
   const questStates: Record<string, 'closed' | 'open' | 'claimed'> = {};
   for (const q of quests) questStates[q.id] = 'closed';
@@ -577,7 +688,7 @@ export async function getUserEngagementSnapshot(db: Db, userId: string): Promise
   return {
     quests,
     questStates,
-    figmaTasks: SHOP_FIGMA_TASKS,
+    figmaTasks,
     taskStates,
     userCoupons,
     checkinDays,
@@ -674,7 +785,7 @@ export async function performShopTaskAction(
   messageEn?: string;
 }> {
   await ensureShopEngagementTables(db);
-  const found = findFigmaTaskById(input.taskId);
+  const found = await findFigmaTaskInDb(db, input.taskId);
   if (!found) throw new AdminInputError('تسک مورد نظر یافت نشد.');
   const { task, questId } = found;
 
@@ -854,7 +965,26 @@ export async function performShopQuestAction(
   input: { userId: string; questId: string; action: 'open' | 'claim'; edition: ShopEdition },
 ): Promise<{ status: 'open' | 'claimed'; grantCode?: string; grantOrderId?: string }> {
   await ensureShopEngagementTables(db);
-  const quest = SHOP_SEED_QUESTS.find((q) => q.id === input.questId);
+  const qRows = await db.execute<Record<string, unknown>>(
+    sql`SELECT * FROM "vigas"."shop_quests" WHERE "id" = ${input.questId} LIMIT 1`,
+  );
+  const qr = qRows[0];
+  const quest: ShopQuestDef | undefined = qr
+    ? {
+        id: String(qr.id),
+        title: bi(String(qr.title_en), String(qr.title_fa)),
+        desc: bi(String(qr.desc_en ?? ''), String(qr.desc_fa ?? '')),
+        theme: String(qr.theme ?? ''),
+        ...(String(qr.image_url ?? '').trim() ? { imageUrl: String(qr.image_url).trim() } : {}),
+        lockedBy: qr.locked_by ? String(qr.locked_by) : undefined,
+        ends: bi(String(qr.ends_en ?? ''), String(qr.ends_fa ?? '')),
+        tag: qr.tag_en ? bi(String(qr.tag_en), String(qr.tag_fa ?? qr.tag_en)) : undefined,
+        valueUsd: Number(qr.value_usd ?? 20),
+        prize: (typeof qr.prize_json === 'string' ? JSON.parse(qr.prize_json) : qr.prize_json) as ShopPrizeSpec,
+        tasks: (typeof qr.tasks_json === 'string' ? JSON.parse(qr.tasks_json) : qr.tasks_json) as ShopFigmaTaskDef[],
+        enabled: Boolean(qr.enabled),
+      }
+    : SHOP_SEED_QUESTS.find((q) => q.id === input.questId);
   if (!quest) throw new AdminInputError('باکس مورد نظر یافت نشد.');
 
   if (quest.lockedBy) {
@@ -1014,7 +1144,7 @@ export async function adminGetEngagementOverview(db: Db): Promise<{
   giftCodes: ShopGiftCodeView[];
 }> {
   await ensureShopEngagementTables(db);
-  const [subRows, questRows, giftRows] = await Promise.all([
+  const [subRows, questRows, giftRows, dbTaskRows] = await Promise.all([
     db.execute<Record<string, unknown>>(sql`
       SELECT s.*, u."first_name", u."tg_username", u."email" AS user_email
       FROM "vigas"."shop_task_submissions" s
@@ -1024,18 +1154,22 @@ export async function adminGetEngagementOverview(db: Db): Promise<{
     `),
     db.execute<Record<string, unknown>>(sql`SELECT * FROM "vigas"."shop_quests" ORDER BY "sort_order" ASC`),
     db.execute<Record<string, unknown>>(sql`SELECT * FROM "vigas"."shop_gift_codes" ORDER BY "created_at" DESC`),
+    db.execute<{ id: string; title_fa: string; title_en: string }>(sql`SELECT "id", "title_fa", "title_en" FROM "vigas"."shop_tasks"`),
   ]);
+
+  const dbTaskTitles = new Map(dbTaskRows.map((r) => [r.id, { fa: r.title_fa, en: r.title_en }]));
 
   const taskSubmissions: ShopTaskSubmissionView[] = subRows.map((r) => {
     const taskId = String(r.task_id);
+    const dbTitle = dbTaskTitles.get(taskId);
     const found = findFigmaTaskById(taskId);
     return {
       id: String(r.id),
       userId: String(r.user_id),
       userDisplay: String(r.tg_username ? `@${r.tg_username}` : r.first_name || r.user_email || r.user_id),
       taskId,
-      taskTitleFa: found?.task.title.fa ?? taskId,
-      taskTitleEn: found?.task.title.en ?? taskId,
+      taskTitleFa: dbTitle?.fa ?? found?.task.title.fa ?? taskId,
+      taskTitleEn: dbTitle?.en ?? found?.task.title.en ?? taskId,
       questId: r.quest_id ? String(r.quest_id) : null,
       status: String(r.status) as ShopFigmaTaskStatus,
       submittedEmail: r.submitted_email ? String(r.submitted_email) : null,
@@ -1052,6 +1186,7 @@ export async function adminGetEngagementOverview(db: Db): Promise<{
     title: bi(String(r.title_en), String(r.title_fa)),
     desc: bi(String(r.desc_en ?? ''), String(r.desc_fa ?? '')),
     theme: String(r.theme ?? ''),
+    ...(String(r.image_url ?? '').trim() ? { imageUrl: String(r.image_url).trim() } : {}),
     lockedBy: r.locked_by ? String(r.locked_by) : undefined,
     ends: bi(String(r.ends_en ?? ''), String(r.ends_fa ?? '')),
     tag: r.tag_en ? bi(String(r.tag_en), String(r.tag_fa ?? r.tag_en)) : undefined,
@@ -1094,7 +1229,7 @@ export async function adminReviewTaskSubmission(
     return { status: 'failed' };
   }
 
-  const found = findFigmaTaskById(sub.task_id);
+  const found = await findFigmaTaskInDb(db, sub.task_id);
   const granted = found
     ? await grantPrizeToUser(db, {
         userId: sub.user_id,
@@ -1142,4 +1277,78 @@ export async function adminDeleteShopGiftCode(db: Db, code: string): Promise<voi
 export async function adminToggleShopQuest(db: Db, input: { id: string; enabled: boolean }): Promise<void> {
   await ensureShopEngagementTables(db);
   await db.execute(sql`UPDATE "vigas"."shop_quests" SET "enabled" = ${input.enabled}, "updated_at" = now() WHERE "id" = ${input.id}`);
+}
+
+export async function adminSaveShopQuest(
+  db: Db,
+  raw: {
+    id: string;
+    titleFa: string;
+    titleEn?: string;
+    descFa?: string;
+    descEn?: string;
+    theme?: string;
+    imageUrl?: string;
+    lockedBy?: string | null;
+    endsFa?: string;
+    endsEn?: string;
+    tagFa?: string | null;
+    tagEn?: string | null;
+    valueUsd: number;
+    prize: ShopPrizeSpec;
+    tasks: ShopFigmaTaskDef[];
+    sortOrder?: number;
+    enabled?: boolean;
+  },
+): Promise<{ id: string }> {
+  await ensureShopEngagementTables(db);
+  const id = String(raw.id ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-');
+  if (id.length < 2) throw new AdminInputError('شناسه باکس جایزه معتبر نیست.');
+
+  await db.execute(sql`
+    INSERT INTO "vigas"."shop_quests" (
+      "id", "title_fa", "title_en", "desc_fa", "desc_en", "theme", "image_url",
+      "locked_by", "ends_fa", "ends_en", "tag_fa", "tag_en", "value_usd",
+      "prize_json", "tasks_json", "sort_order", "enabled", "updated_at"
+    ) VALUES (
+      ${id}, ${raw.titleFa.trim()}, ${(raw.titleEn || raw.titleFa).trim()},
+      ${raw.descFa ?? ''}, ${raw.descEn ?? raw.descFa ?? ''},
+      ${raw.theme || 'linear-gradient(140deg,#3a1608 0%,#ff5b1f 60%,#ffb27a 100%)'},
+      ${raw.imageUrl ?? ''},
+      ${raw.lockedBy?.trim() || null},
+      ${raw.endsFa || '۷ روز باقی‌مانده'}, ${raw.endsEn || '7 days left'},
+      ${raw.tagFa?.trim() || null}, ${raw.tagEn?.trim() || raw.tagFa?.trim() || null},
+      ${Math.max(0, Number(raw.valueUsd ?? 10))},
+      ${JSON.stringify(raw.prize ?? { type: 'cash' })}::jsonb,
+      ${JSON.stringify(Array.isArray(raw.tasks) ? raw.tasks : [])}::jsonb,
+      ${Number(raw.sortOrder ?? 100)}, ${raw.enabled !== false}, now()
+    )
+    ON CONFLICT ("id") DO UPDATE SET
+      "title_fa" = EXCLUDED."title_fa",
+      "title_en" = EXCLUDED."title_en",
+      "desc_fa" = EXCLUDED."desc_fa",
+      "desc_en" = EXCLUDED."desc_en",
+      "theme" = EXCLUDED."theme",
+      "image_url" = EXCLUDED."image_url",
+      "locked_by" = EXCLUDED."locked_by",
+      "ends_fa" = EXCLUDED."ends_fa",
+      "ends_en" = EXCLUDED."ends_en",
+      "tag_fa" = EXCLUDED."tag_fa",
+      "tag_en" = EXCLUDED."tag_en",
+      "value_usd" = EXCLUDED."value_usd",
+      "prize_json" = EXCLUDED."prize_json",
+      "tasks_json" = EXCLUDED."tasks_json",
+      "sort_order" = EXCLUDED."sort_order",
+      "enabled" = EXCLUDED."enabled",
+      "updated_at" = now()
+  `);
+  return { id };
+}
+
+export async function adminDeleteShopQuest(db: Db, id: string): Promise<void> {
+  await ensureShopEngagementTables(db);
+  await db.execute(sql`DELETE FROM "vigas"."shop_quests" WHERE "id" = ${id.trim()}`);
 }

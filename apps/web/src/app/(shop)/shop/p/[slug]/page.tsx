@@ -1,23 +1,21 @@
 import type { Metadata } from 'next';
 import { cacheLife, cacheTag } from 'next/cache';
 import { notFound } from 'next/navigation';
-import { getDb, getPreviewShopCatalog, getShopCatalog, SHOP_SEED_PRODUCTS } from '@vigas/db';
+import { getDb } from '@vigas/db';
 import { WebShopClient } from '@/components/shop/web-shop-client';
 import { JsonLd } from '@/components/ui';
 import { absoluteUrl } from '@/lib/env';
 import { PREVIEW_MODE } from '@/lib/preview';
+import { loadLiveStorefrontCatalog } from '@/lib/prodseller';
 
 export const instant = false;
 
-export async function generateStaticParams() {
-  return SHOP_SEED_PRODUCTS.map((p) => ({ slug: p.slug }));
-}
-
 async function loadCatalog() {
   'use cache';
-  cacheLife('content');
+  cacheLife('minutes');
   cacheTag('shop');
-  return PREVIEW_MODE ? getPreviewShopCatalog() : await getShopCatalog(getDb()).catch(() => getPreviewShopCatalog());
+  const { catalog } = await loadLiveStorefrontCatalog(PREVIEW_MODE ? null : getDb());
+  return catalog;
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -46,6 +44,7 @@ export default async function WebShopProductPage({ params }: { params: Promise<{
     name: product.titleFa,
     alternateName: product.titleEn,
     description: product.descriptionFa || product.subtitleFa,
+    ...(product.imageUrl ? { image: product.imageUrl } : {}),
     brand: { '@type': 'Brand', name: product.brand },
     sku: product.slug,
     aggregateRating: {

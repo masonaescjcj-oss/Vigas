@@ -1,15 +1,16 @@
 import type { Metadata } from 'next';
 import { cacheLife, cacheTag } from 'next/cache';
-import { getDb, getPreviewShopCatalog, getShopCatalog } from '@vigas/db';
+import { getDb } from '@vigas/db';
 import { WebShopClient } from '@/components/shop/web-shop-client';
 import { JsonLd } from '@/components/ui';
 import { absoluteUrl } from '@/lib/env';
 import { PREVIEW_MODE } from '@/lib/preview';
+import { loadLiveStorefrontCatalog } from '@/lib/prodseller';
 
 export const metadata: Metadata = {
-  title: 'ویگاس استور — خرید اشتراک ChatGPT Plus، Claude Pro، Gemini و اعتبار API',
+  title: 'ویگاس استور — خرید اشتراک ChatGPT Plus، CapCut Pro، Claude API و سرویس‌های دیجیتال',
   description:
-    'فروشگاه رسمی ویگاس (shop.vigas.app): خرید اشتراک اورجینال ChatGPT Plus، Claude Pro، Google Gemini Pro، Cursor، تلگرام پریمیوم، استارز و شارژ آنی API ویگاس با تحویل سریع و پرداخت تومانی و دلاری.',
+    'فروشگاه رسمی ویگاس (shop.vigas.app): خرید اشتراک اورجینال ChatGPT Plus، CapCut Pro، Canva Pro، ElevenLabs، کلیدهای API، VPN و شارژ آنی API ویگاس با تحویل خودکار.',
   alternates: {
     canonical: absoluteUrl('/shop'),
   },
@@ -17,9 +18,10 @@ export const metadata: Metadata = {
 
 async function loadCachedShopCatalog() {
   'use cache';
-  cacheLife('content');
+  cacheLife('minutes');
   cacheTag('shop');
-  return PREVIEW_MODE ? getPreviewShopCatalog() : await getShopCatalog(getDb()).catch(() => getPreviewShopCatalog());
+  const { catalog } = await loadLiveStorefrontCatalog(PREVIEW_MODE ? null : getDb());
+  return catalog;
 }
 
 export default async function WebShopPage() {
@@ -32,7 +34,7 @@ export default async function WebShopPage() {
     alternateName: catalog.settings.shopNameEn,
     url: absoluteUrl('/shop'),
     description:
-      'فروشگاه تخصصی اشتراک هوش مصنوعی (ChatGPT، Claude، Gemini، Cursor)، شارژ آنی API ویگاس، تلگرام پریمیوم و گیفت‌کارت با تحویل سریع و گارانتی.',
+      'فروشگاه تخصصی اشتراک هوش مصنوعی، کلید API ویگاس، اشتراک‌های پرمیوم و سرویس‌های دیجیتال با تحویل خودکار و آنی.',
     currenciesAccepted: 'IRR, USD, USDT, XTR',
     paymentAccepted: 'Bank Card, AvexPay, OxaPay, Telegram Stars',
   };

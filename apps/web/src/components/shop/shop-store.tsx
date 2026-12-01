@@ -11,12 +11,14 @@ import type {
   ShopWalletTxView,
 } from '@vigas/db';
 import {
-  ALL_TASKS,
   DEFAULT_SHOP_SETTINGS,
   genCode,
+  mapEngagementQuests,
+  mapEngagementTasks,
   mergeCatalogProducts,
   PRODUCTS,
   QUESTS,
+  TASKS,
   toToman,
   type Coupon,
   type Lang,
@@ -24,6 +26,8 @@ import {
   type PayMethod,
   type Prize,
   type Product,
+  type Quest,
+  type Task,
   type TaskStatus,
   type Txn,
 } from './shop-data';
@@ -90,6 +94,12 @@ export interface PaymentCapabilities {
   botConfigured: boolean;
 }
 
+export type SubmitOrderResult = {
+  order: Order | null;
+  error?: string;
+  checkoutUrl?: string;
+};
+
 type Ctx = {
   lang: Lang;
   setLang: (l: Lang) => void;
@@ -98,6 +108,8 @@ type Ctx = {
   balance: number;
   rate: number;
   products: Product[];
+  taskList: Task[];
+  questList: Quest[];
   settings: ShopSettingsData;
   user: ShopUserSummary | null;
   fromTelegram: boolean;
@@ -112,7 +124,12 @@ type Ctx = {
   orders: Order[];
   txns: Txn[];
   topUp: (usd: number, method: PayMethod, extra?: { last4?: string }) => void;
-  placeOrder: (o: Omit<Order, 'id' | 'date' | 'code' | 'status'>, coupon?: string, extra?: { last4?: string }) => Order;
+  submitOrder: (
+    o: Omit<Order, 'id' | 'date' | 'code' | 'status'>,
+    coupon?: string,
+    extra?: { last4?: string; customerInput?: string },
+  ) => Promise<SubmitOrderResult>;
+  syncOrder: (orderId: string) => Promise<Order | null>;
   redeemGiftCode: (code: string) => Promise<{ ok: boolean; amountUsd?: number; error?: string }>;
   t: <V>(v: { en: V; fa: V }) => V;
   tasks: Record<string, TaskStatus>;
@@ -130,20 +147,6 @@ type Ctx = {
 };
 
 const StoreCtx = createContext<Ctx | null>(null);
-
-const seedOrders: Order[] = [
-  { id: 'VG-20418', productId: 'chatgpt', planId: 'chatgpt-1', qty: 1, usd: 9, method: 'card', status: 'delivered', date: '2026-05-12', code: 'GPT-7KQ2-M9XA-44PL' },
-  { id: 'VG-20377', productId: 'vigas-api', planId: 'vigas-api-25', qty: 1, usd: 25, method: 'crypto', status: 'delivered', date: '2026-05-09', code: 'sk-vg-v1-9f2c…a81e' },
-  { id: 'VG-20512', productId: 'midjourney', planId: 'mj-std', qty: 1, usd: 22, method: 'wallet', status: 'processing', date: '2026-05-14', code: '' },
-];
-
-const seedTxns: Txn[] = [
-  { id: 't1', kind: 'purchase', usd: -22, method: 'wallet', title: { en: 'Midjourney Standard', fa: 'Midjourney Standard' }, date: '2026-05-14' },
-  { id: 't2', kind: 'topup', usd: 40, method: 'card', title: { en: 'Top up · card to card', fa: 'شارژ · کارت به کارت' }, date: '2026-05-13' },
-  { id: 't3', kind: 'referral', usd: 2.4, method: 'ref', title: { en: 'Referral reward · @sara', fa: 'پاداش دعوت · @sara' }, date: '2026-05-11' },
-  { id: 't4', kind: 'topup', usd: 25, method: 'crypto', title: { en: 'Top up · USDT TRC20', fa: 'شارژ · تتر TRC20' }, date: '2026-05-08' },
-  { id: 't5', kind: 'refund', usd: 6, method: 'wallet', title: { en: 'Refund · Perplexity Pro', fa: 'بازگشت وجه · Perplexity Pro' }, date: '2026-05-02' },
-];
 
 interface BootstrapPayload {
   fromTelegram?: boolean;
@@ -173,6 +176,60 @@ function makeLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function mapServerOrderToUi(
+  o: Partial<ShopOrderView>,
+  rate: number,
+  fallback?: { productId: string; planId: string; qty: number; usd: number; method: PayMethod; title?: { en: string; fa: string } },
+): Order {
+  const computedUsd =
+    typeof o.payableUsdMicros === 'number' && o.payableUsdMicros > 0
+      ? Number((o.payableUsdMicros / 1_000_000).toFixed(2))
+      : typeof o.payableIrt === 'number' && o.payableIrt > 0
+        ? Number((o.payableIrt / rate).toFixed(2))
+        : typeof o.subtotal === 'number' && o.subtotal > 0
+          ? Number((o.currency === 'usd' ? o.subtotal / 1_000_000 : o.subtotal / rate).toFixed(2))
+          : fallback?.usd ?? 0;
+
+  const isGift = Boolean(o.adminNote?.startsWith('هدیه:'));
+  const method: PayMethod = isGift
+    ? 'gift'
+    : o.paymentMethod === 'card'
+      ? 'card'
+      : o.paymentMethod === 'wallet'
+        ? 'wallet'
+        : o.paymentMethod
+          ? 'crypto'
+          : fallback?.method ?? 'wallet';
+
+  const status: Order['status'] =
+    o.status === 'delivered'
+      ? 'delivered'
+      : o.status === 'pending_review' || o.status === 'awaiting_payment'
+        ? 'review'
+        : 'processing';
+
+  const titleEn = o.titleEn || o.titleFa || fallback?.title?.en;
+  const titleFa = o.titleFa || o.titleEn || fallback?.title?.fa;
+
+  return {
+    id: o.id || `VG-${20600 + Math.floor(Math.random() * 300)}`,
+    productId: o.productSlug || fallback?.productId || '',
+    planId: o.variantId || fallback?.planId || '',
+    ...(titleEn || titleFa ? { title: { en: titleEn || titleFa || '', fa: titleFa || titleEn || '' } } : {}),
+    qty: o.qty || fallback?.qty || 1,
+    usd: computedUsd,
+    method,
+    status,
+    date: o.createdAt ? o.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
+    code: o.deliveryPayload || '',
+    ...(o.activationInstructions ? { activationInstructions: o.activationInstructions } : {}),
+    ...(o.postPurchaseNote ? { postPurchaseNote: o.postPurchaseNote } : {}),
+    ...(o.supplierStatus ? { supplierStatus: o.supplierStatus } : {}),
+    ...(o.supplierOrderId ? { supplierOrderId: o.supplierOrderId } : {}),
+    ...(isGift && o.adminNote ? { gift: { en: o.adminNote.replace(/^هدیه:\s*/, ''), fa: o.adminNote } } : {}),
+  };
+}
+
 export function StoreProvider({
   initialCatalog,
   isTelegramMode = false,
@@ -188,6 +245,8 @@ export function StoreProvider({
   const [products, setProducts] = useState<Product[]>(() =>
     initialCatalog ? mergeCatalogProducts(initialCatalog.products) : PRODUCTS,
   );
+  const [taskList, setTaskList] = useState<Task[]>(TASKS);
+  const [questList, setQuestList] = useState<Quest[]>(QUESTS);
   const [user, setUser] = useState<ShopUserSummary | null>(null);
   const [fromTelegram, setFromTelegram] = useState(isTelegramMode);
   const [gateRequired, setGateRequired] = useState(false);
@@ -198,20 +257,20 @@ export function StoreProvider({
   const [referralBotLink, setReferralBotLink] = useState('https://t.me/vigasai?start=ref_vigas');
   const [referralWebLink, setReferralWebLink] = useState('https://shop.vigas.app?ref=vigas');
 
-  const [balance, setBalance] = useState(18.4);
-  const [orders, setOrders] = useState<Order[]>(seedOrders);
-  const [txns, setTxns] = useState<Txn[]>(seedTxns);
-  const [tasks, setTasks] = useState<Record<string, TaskStatus>>({ 'ch-vigas': 'done', 'app-vigas': 'review', 'qg-ch': 'done', 'qg-gr': 'done' });
-  const [quests, setQuests] = useState<Record<string, QuestStatus>>({ 'box-gemini': 'open' });
-  const [coupons, setCoupons] = useState<Coupon[]>([
-    { code: 'WELCOME10', percent: 10, scope: { en: 'Everything', fa: 'همه محصولات' }, used: false, from: { en: 'Welcome gift', fa: 'هدیه خوش‌آمد' } },
-  ]);
+  const [balance, setBalance] = useState(0);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [txns, setTxns] = useState<Txn[]>([]);
+  const [tasks, setTasks] = useState<Record<string, TaskStatus>>({});
+  const [quests, setQuests] = useState<Record<string, QuestStatus>>({});
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [grants, setGrants] = useState<Record<string, string>>({});
-  const [taskEmails, setTaskEmails] = useState<Record<string, string>>({ 'app-vigas': 'ali.rz@gmail.com' });
-  const [streak, setStreak] = useState(3);
+  const [taskEmails, setTaskEmails] = useState<Record<string, string>>({});
+  const [streak, setStreak] = useState(0);
   const [checkedToday, setCheckedToday] = useState(false);
 
   const rate = settings.usdToIrtRate || 96_500;
+
+  const allTasks = useMemo(() => [...taskList, ...questList.flatMap((q) => q.tasks)], [taskList, questList]);
 
   // Hydrate saved theme/lang + real backend bootstrap
   useEffect(() => {
@@ -253,7 +312,7 @@ export function StoreProvider({
             data.user.wallet.totalUsdMicros > 0
               ? data.user.wallet.totalUsdMicros / 1_000_000
               : data.user.wallet.totalIrt / nextRate;
-          if (usdBal > 0) setBalance(Number(usdBal.toFixed(2)));
+          setBalance(Number(Math.max(0, usdBal).toFixed(2)));
         }
         if (typeof data.fromTelegram === 'boolean') setFromTelegram(data.fromTelegram);
         if (typeof data.gateRequired === 'boolean') setGateRequired(data.gateRequired);
@@ -264,23 +323,25 @@ export function StoreProvider({
 
         if (data.engagement) {
           const eng = data.engagement;
-          if (Object.keys(eng.taskStates).length > 0) {
-            const mappedTasks: Record<string, TaskStatus> = {};
-            const mappedEmails: Record<string, string> = {};
-            const mappedGrants: Record<string, string> = {};
-            for (const [k, v] of Object.entries(eng.taskStates)) {
-              mappedTasks[k] = v.status;
-              if (v.email) mappedEmails[k] = v.email;
-              if (v.grantCode) mappedGrants[k] = v.grantCode;
-            }
-            setTasks((prev) => ({ ...prev, ...mappedTasks }));
-            setTaskEmails((prev) => ({ ...prev, ...mappedEmails }));
-            setGrants((prev) => ({ ...prev, ...mappedGrants }));
+          if (Array.isArray(eng.figmaTasks) && eng.figmaTasks.length > 0) {
+            setTaskList(mapEngagementTasks(eng.figmaTasks));
           }
-          if (Object.keys(eng.questStates).length > 0) {
-            setQuests((prev) => ({ ...prev, ...eng.questStates }));
+          if (Array.isArray(eng.quests)) {
+            setQuestList(mapEngagementQuests(eng.quests));
           }
-          if (eng.userCoupons?.length) {
+          const mappedTasks: Record<string, TaskStatus> = {};
+          const mappedEmails: Record<string, string> = {};
+          const mappedGrants: Record<string, string> = {};
+          for (const [k, v] of Object.entries(eng.taskStates ?? {})) {
+            mappedTasks[k] = v.status;
+            if (v.email) mappedEmails[k] = v.email;
+            if (v.grantCode) mappedGrants[k] = v.grantCode;
+          }
+          setTasks(mappedTasks);
+          setTaskEmails(mappedEmails);
+          setGrants(mappedGrants);
+          setQuests(eng.questStates ?? {});
+          if (Array.isArray(eng.userCoupons)) {
             setCoupons(
               eng.userCoupons.map((c) => ({
                 code: c.code,
@@ -292,28 +353,15 @@ export function StoreProvider({
               })),
             );
           }
-          if (typeof eng.checkinDays === 'number' && eng.checkinDays > 0) setStreak(eng.checkinDays);
+          if (typeof eng.checkinDays === 'number') setStreak(eng.checkinDays);
           setCheckedToday(Boolean(eng.checkedToday));
         }
 
-        if (data.orders?.length) {
-          setOrders(
-            data.orders.map((o) => ({
-              id: o.id,
-              productId: o.productSlug || 'chatgpt',
-              planId: o.variantId || '',
-              qty: o.qty,
-              usd: Number((o.payableUsdMicros > 0 ? o.payableUsdMicros / 1_000_000 : o.payableIrt / nextRate).toFixed(2)),
-              method: o.adminNote?.startsWith('هدیه:') ? 'gift' : o.paymentMethod === 'card' ? 'card' : o.paymentMethod === 'wallet' ? 'wallet' : 'crypto',
-              status: o.status === 'delivered' ? 'delivered' : o.status === 'pending_review' ? 'review' : 'processing',
-              date: o.createdAt ? o.createdAt.slice(0, 10) : '2026-05-14',
-              code: o.deliveryPayload || '',
-              gift: o.adminNote?.startsWith('هدیه:') ? { en: o.adminNote.replace(/^هدیه:\s*/, ''), fa: o.adminNote } : undefined,
-            })),
-          );
+        if (Array.isArray(data.orders)) {
+          setOrders(data.orders.map((o) => mapServerOrderToUi(o, nextRate)));
         }
 
-        if (data.walletTx?.length) {
+        if (Array.isArray(data.walletTx)) {
           setTxns(
             data.walletTx.map((tx) => ({
               id: tx.id,
@@ -329,7 +377,7 @@ export function StoreProvider({
                         : 'purchase',
               usd: Number((tx.currency === 'usd' ? tx.amount / 1_000_000 : tx.amount / nextRate).toFixed(2)),
               title: { en: tx.titleEn, fa: tx.titleFa },
-              date: tx.createdAt ? tx.createdAt.slice(0, 10) : '2026-05-14',
+              date: tx.createdAt ? tx.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
             })),
           );
         }
@@ -417,6 +465,7 @@ export function StoreProvider({
             id: `VG-${20900 + Math.floor(Math.random() * 90)}`,
             productId: prize.productId,
             planId: '',
+            title: prize.label,
             qty: 1,
             usd: 0,
             method: 'gift',
@@ -471,6 +520,120 @@ export function StoreProvider({
     [lang],
   );
 
+  const submitOrder = useCallback(
+    async (
+      o: Omit<Order, 'id' | 'date' | 'code' | 'status'>,
+      coupon?: string,
+      extra?: { last4?: string; customerInput?: string },
+    ): Promise<SubmitOrderResult> => {
+      const tg = getTelegramWebApp();
+      const paymentMethod =
+        o.method === 'wallet' || o.method === 'gift'
+          ? 'wallet'
+          : o.method === 'card'
+            ? 'card'
+            : capabilities.oxapay
+              ? 'oxapay'
+              : 'card';
+      const paymentRef =
+        o.method === 'card' && extra?.last4
+          ? `CARD-${extra.last4}`
+          : o.method === 'crypto' && !capabilities.oxapay
+            ? 'CRYPTO-MANUAL'
+            : undefined;
+
+      try {
+        const res = await fetch('/api/shop/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            variantId: o.planId,
+            qty: o.qty,
+            edition: lang,
+            paymentMethod,
+            couponCode: coupon,
+            customerInput: extra?.customerInput?.trim() || '',
+            useBonus: o.method === 'wallet',
+            useWalletCash: o.method === 'wallet',
+            cardLast4: extra?.last4,
+            paymentRef,
+            baseIrt: toToman(o.usd, rate),
+            initData: tg?.initData,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          order?: Partial<ShopOrderView>;
+          checkoutUrl?: string;
+          error?: string;
+          message?: string;
+        };
+
+        if (!res.ok) {
+          return {
+            order: null,
+            error: data.message || data.error || (lang === 'fa' ? 'ثبت سفارش با خطا مواجه شد.' : 'Could not submit order.'),
+          };
+        }
+
+        const uiOrder = mapServerOrderToUi(data.order ?? {}, rate, {
+          productId: o.productId,
+          planId: o.planId,
+          qty: o.qty,
+          usd: o.usd,
+          method: o.method,
+          title: o.title,
+        });
+
+        if (coupon) {
+          setCoupons((c) => c.map((x) => (x.code === coupon ? { ...x, used: true } : x)));
+        }
+        setOrders((prev) => [uiOrder, ...prev.filter((x) => x.id !== uiOrder.id)]);
+        if (o.method === 'wallet') {
+          setBalance((b) => Math.max(0, Number((b - o.usd).toFixed(2))));
+          setTxns((prev) => [
+            {
+              id: makeLocalId('ord'),
+              kind: 'purchase',
+              usd: -o.usd,
+              method: 'wallet',
+              title: {
+                en: `Purchase · ${uiOrder.title?.en || uiOrder.id}`,
+                fa: `خرید · ${uiOrder.title?.fa || uiOrder.id}`,
+              },
+              date: uiOrder.date,
+            },
+            ...prev,
+          ]);
+        }
+        tg?.HapticFeedback?.notificationOccurred?.('success');
+        return { order: uiOrder, checkoutUrl: data.checkoutUrl };
+      } catch {
+        return {
+          order: null,
+          error: lang === 'fa' ? 'خطا در اتصال به سرور. دوباره تلاش کنید.' : 'Connection error. Please try again.',
+        };
+      }
+    },
+    [capabilities.oxapay, lang, rate],
+  );
+
+  const syncOrder = useCallback(
+    async (orderId: string): Promise<Order | null> => {
+      try {
+        const res = await fetch(`/api/shop/orders/${encodeURIComponent(orderId)}/sync`, { cache: 'no-store' });
+        if (!res.ok) return null;
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; order?: ShopOrderView };
+        if (!data.ok || !data.order) return null;
+        const mapped = mapServerOrderToUi(data.order, rate);
+        setOrders((prev) => prev.map((x) => (x.id === mapped.id ? mapped : x)));
+        return mapped;
+      } catch {
+        return null;
+      }
+    },
+    [rate],
+  );
+
   const value = useMemo<Ctx>(
     () => ({
       lang,
@@ -480,6 +643,8 @@ export function StoreProvider({
       balance,
       rate,
       products,
+      taskList,
+      questList,
       settings,
       user,
       fromTelegram,
@@ -524,7 +689,7 @@ export function StoreProvider({
         }).catch(() => undefined);
       },
       claimQuest: (id) => {
-        const q = QUESTS.find((x) => x.id === id);
+        const q = questList.find((x) => x.id === id);
         if (!q) return;
         setQuests((x) => ({ ...x, [id]: 'claiming' }));
         const tg = getTelegramWebApp();
@@ -550,10 +715,18 @@ export function StoreProvider({
       },
       startTask: (id) => {
         setTasks((x) => ({ ...x, [id]: 'started' }));
-        const task = ALL_TASKS.find((x) => x.id === id);
-        if (task && typeof window !== 'undefined' && task.handle.startsWith('@')) {
-          const url = task.kind === 'follow' ? `https://x.com/${task.handle.slice(1)}` : `https://t.me/${task.handle.slice(1)}`;
-          window.open(url, '_blank', 'noopener,noreferrer');
+        const task = allTasks.find((x) => x.id === id);
+        if (task && typeof window !== 'undefined') {
+          const url = task.targetUrl
+            ? task.targetUrl
+            : task.handle.startsWith('@')
+              ? task.kind === 'follow'
+                ? `https://x.com/${task.handle.slice(1)}`
+                : `https://t.me/${task.handle.slice(1)}`
+              : task.handle.startsWith('http')
+                ? task.handle
+                : '';
+          if (url) window.open(url, '_blank', 'noopener,noreferrer');
         }
         const tg = getTelegramWebApp();
         fetch('/api/shop/tasks/action', {
@@ -563,7 +736,7 @@ export function StoreProvider({
         }).catch(() => undefined);
       },
       verifyTask: (id, email) => {
-        const task = ALL_TASKS.find((x) => x.id === id);
+        const task = allTasks.find((x) => x.id === id);
         if (!task) return;
         const cur = tasks[id] ?? 'todo';
         if (!task.needsEmail && cur !== 'started') {
@@ -605,7 +778,6 @@ export function StoreProvider({
           });
       },
       topUp: (usd, method, extra) => {
-        setBalance((b) => Number((b + usd).toFixed(2)));
         setTxns((x) => [
           {
             id: makeLocalId('top'),
@@ -630,44 +802,12 @@ export function StoreProvider({
           }),
         }).catch(() => undefined);
       },
-      placeOrder: (o, coupon, extra) => {
-        if (coupon) setCoupons((c) => c.map((x) => (x.code === coupon ? { ...x, used: true } : x)));
-        const order: Order = {
-          ...o,
-          id: `VG-${20600 + Math.floor(Math.random() * 300)}`,
-          date: new Date().toISOString().slice(0, 10),
-          status: 'delivered',
-          code: o.productId.includes('api') ? `sk-vg-v1-${genCode('').slice(1).toLowerCase()}` : genCode(),
-        };
-        setOrders((x) => [order, ...x]);
-        if (o.method === 'wallet') {
-          setBalance((b) => Math.max(0, Number((b - o.usd).toFixed(2))));
-          setTxns((x) => [
-            { id: makeLocalId('ord'), kind: 'purchase', usd: -o.usd, method: 'wallet', title: { en: 'Purchase · ' + order.id, fa: 'خرید · ' + order.id }, date: order.date },
-            ...x,
-          ]);
-        }
-        const tg = getTelegramWebApp();
-        fetch('/api/shop/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            variantId: o.planId,
-            qty: o.qty,
-            edition: lang,
-            paymentMethod: o.method === 'crypto' ? 'card' : o.method === 'gift' ? 'wallet' : o.method,
-            couponCode: coupon,
-            useBonus: o.method === 'wallet',
-            useWalletCash: o.method === 'wallet',
-            cardLast4: extra?.last4,
-            initData: tg?.initData,
-          }),
-        }).catch(() => undefined);
-        return order;
-      },
+      submitOrder,
+      syncOrder,
       redeemGiftCode,
     }),
     [
+      allTasks,
       balance,
       capabilities,
       checkedToday,
@@ -682,6 +822,7 @@ export function StoreProvider({
       lang,
       orders,
       products,
+      questList,
       quests,
       rate,
       redeemGiftCode,
@@ -691,7 +832,10 @@ export function StoreProvider({
       setTheme,
       settings,
       streak,
+      submitOrder,
+      syncOrder,
       taskEmails,
+      taskList,
       tasks,
       theme,
       txns,

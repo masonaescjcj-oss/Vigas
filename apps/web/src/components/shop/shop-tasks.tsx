@@ -24,15 +24,28 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { PRODUCTS, QUESTS, TASKS, money, num, tr, type Prize, type Quest, type Task } from './shop-data';
+import { PRODUCTS, TASKS, money, num, tr, type Prize, type Quest, type Task } from './shop-data';
 import { useStore } from './shop-store';
 import { CopyButton, ProductArt } from './shop-ui';
 
 export function TaskIcon({ task, size = 44 }: { task: Task; size?: number }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const Icon = { channel: Megaphone, group: Users, app: Smartphone, follow: AtSign, invite: Users }[task.kind];
+  const showImg = Boolean(task.imageUrl && failedUrl !== task.imageUrl);
   return (
     <span className="relative grid shrink-0 place-items-center rounded-2xl text-white" style={{ width: size, height: size, background: task.color }}>
-      <Icon style={{ width: size * 0.45, height: size * 0.45 }} />
+      {showImg && task.imageUrl ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={task.imageUrl}
+          alt={task.title.en}
+          loading="lazy"
+          onError={() => setFailedUrl(task.imageUrl ?? null)}
+          className="size-full rounded-2xl object-cover"
+        />
+      ) : (
+        <Icon style={{ width: size * 0.45, height: size * 0.45 }} />
+      )}
       {(task.kind === 'channel' || task.kind === 'group') && (
         <span className="absolute -bottom-1 -end-1 grid size-[18px] place-items-center rounded-full bg-[#2aabee] ring-2 ring-surface">
           <Send className="size-2.5" />
@@ -415,10 +428,11 @@ export function TaskDetail({ task, onClose, backLabel }: { task: Task; onClose: 
 }
 
 export function TasksSummary() {
-  const { lang, rate, t, tasks, txns } = useStore();
-  const done = TASKS.filter((x) => tasks[x.id] === 'done').length;
-  const earned = txns.filter((x) => x.kind === 'task').reduce((a, b) => a + b.usd, 0) + 0.3;
-  const left = TASKS.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).reduce((a, b) => a + b.reward, 0);
+  const { lang, rate, t, tasks, taskList, txns } = useStore();
+  const done = taskList.filter((x) => tasks[x.id] === 'done').length;
+  const earned = txns.filter((x) => x.kind === 'task').reduce((a, b) => a + b.usd, 0);
+  const left = taskList.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).reduce((a, b) => a + b.reward, 0);
+  const totalCount = Math.max(1, taskList.length);
   return (
     <div className="relative isolate overflow-hidden rounded-[24px] border border-line-strong bg-[#0d0a08] p-5 text-white">
       <div className="absolute -top-24 end-[-40px] -z-10 size-64 rounded-full bg-[radial-gradient(closest-side,#3fd68b,transparent)] opacity-35" />
@@ -430,10 +444,10 @@ export function TasksSummary() {
       </div>
       <div className="mt-4 flex items-center gap-3">
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full rounded-full bg-gradient-to-r from-[#3fd68b] to-[#dcae5c]" style={{ width: `${(done / TASKS.length) * 100}%` }} />
+          <div className="h-full rounded-full bg-gradient-to-r from-[#3fd68b] to-[#dcae5c]" style={{ width: `${(done / totalCount) * 100}%` }} />
         </div>
         <span className="font-mono text-[11px] text-white/70">
-          {num(done, lang)}/{num(TASKS.length, lang)}
+          {num(done, lang)}/{num(taskList.length, lang)}
         </span>
       </div>
       <div className="mt-2 text-[11.5px] text-white/55">
@@ -513,8 +527,8 @@ export function TaskFilters({ value, onChange }: { value: 'all' | 'todo' | 'done
   );
 }
 
-export function filterTasks(f: 'all' | 'todo' | 'done', status: Record<string, string>) {
-  return TASKS.filter((x) => {
+export function filterTasks(f: 'all' | 'todo' | 'done', status: Record<string, string>, list: Task[] = TASKS) {
+  return list.filter((x) => {
     const s = status[x.id] ?? 'todo';
     if (f === 'done') return s === 'done' || s === 'review';
     if (f === 'todo') return s !== 'done' && s !== 'review';
@@ -589,7 +603,7 @@ export function PrizeReveal({ prize, cash, code, compact }: { prize: Prize; cash
         <p className="mt-2 text-center text-[11px] text-ink-3">{t({ en: 'Saved to Wallet · pick it at checkout', fa: 'در کیف پول ذخیره شد · هنگام پرداخت انتخابش کنید' })}</p>
       </div>
     );
-  const p = products.find((x) => x.id === prize.productId) ?? PRODUCTS[0]!;
+  const p = products.find((x) => x.id === prize.productId) ?? products[0] ?? PRODUCTS[0]!;
   return (
     <div className="overflow-hidden rounded-2xl border border-violet/30 bg-violet/[0.07] anim-pop">
       <div className="flex items-center gap-3 p-3">
@@ -616,13 +630,25 @@ function useQuestState(q: Quest) {
   const done = q.tasks.filter((x) => tasks[x.id] === 'done').length;
   const locked = q.lockedBy ? quests[q.lockedBy] !== 'claimed' : false;
   const st = quests[q.id] ?? 'closed';
-  return { done, total: q.tasks.length, locked, st, complete: done === q.tasks.length };
+  return { done, total: q.tasks.length, locked, st, complete: q.tasks.length > 0 && done === q.tasks.length };
 }
 
 function BoxArt({ q, open, size = 'md' }: { q: Quest; open?: boolean; size?: 'md' | 'lg' }) {
   const big = size === 'lg';
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const showImg = Boolean(q.imageUrl && failedUrl !== q.imageUrl);
   return (
     <div className="relative isolate flex items-center justify-center overflow-hidden" style={{ background: q.theme, height: big ? 190 : 132 }}>
+      {showImg && q.imageUrl && (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={q.imageUrl}
+          alt={q.title.en}
+          loading="lazy"
+          onError={() => setFailedUrl(q.imageUrl ?? null)}
+          className="absolute inset-0 -z-20 size-full object-cover opacity-55"
+        />
+      )}
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(60%_60%_at_50%_60%,rgba(255,255,255,0.35),transparent)]" />
       <div className="absolute inset-0 -z-10 opacity-25 [background-image:radial-gradient(rgba(255,255,255,0.7)_1px,transparent_1px)] [background-size:14px_14px]" />
       {/* 3D gift box with animated tilting lid */}
@@ -652,7 +678,7 @@ function BoxArt({ q, open, size = 'md' }: { q: Quest; open?: boolean; size?: 'md
 }
 
 export function QuestCard({ q, onOpen, className = '' }: { q: Quest; onOpen: () => void; className?: string }) {
-  const { lang, t } = useStore();
+  const { lang, t, questList } = useStore();
   const { done, total, locked, st, complete } = useQuestState(q);
   const Chev = lang === 'fa' ? ChevronLeft : ChevronRight;
   let cta: React.ReactNode;
@@ -686,7 +712,7 @@ export function QuestCard({ q, onOpen, className = '' }: { q: Quest; onOpen: () 
         <Chev className="size-4" />
       </span>
     );
-  const lockTarget = q.lockedBy ? QUESTS.find((x) => x.id === q.lockedBy) : null;
+  const lockTarget = q.lockedBy ? questList.find((x) => x.id === q.lockedBy) : null;
   return (
     <button type="button" onClick={onOpen} className={`group relative flex h-full flex-col overflow-hidden rounded-[22px] border border-line bg-surface text-start transition hover:border-line-strong ${className}`}>
       <div className="relative w-full shrink-0">
@@ -717,7 +743,7 @@ export function QuestCard({ q, onOpen, className = '' }: { q: Quest; onOpen: () 
         <div className="mt-auto pt-3">
           <div className="flex items-center gap-2">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-              <div className="h-full rounded-full bg-gradient-to-r from-accent-2 to-accent transition-all" style={{ width: `${(done / total) * 100}%` }} />
+              <div className="h-full rounded-full bg-gradient-to-r from-accent-2 to-accent transition-all" style={{ width: `${(done / Math.max(1, total)) * 100}%` }} />
             </div>
             <span className="font-mono text-[10.5px] text-ink-3">
               {num(done, lang)}/{num(total, lang)}
@@ -781,7 +807,7 @@ export function QuestDetail({ q, onClose, forceView, initialSub }: { q: Quest; o
             {view !== 'closed' && (
               <div className="mt-3 flex items-center gap-2">
                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-raised">
-                  <div className="h-full rounded-full bg-gradient-to-r from-accent-2 to-accent transition-all" style={{ width: `${(done / total) * 100}%` }} />
+                  <div className="h-full rounded-full bg-gradient-to-r from-accent-2 to-accent transition-all" style={{ width: `${(done / Math.max(1, total)) * 100}%` }} />
                 </div>
                 <span className="font-mono text-[11px] font-semibold">
                   {num(done, lang)}/{num(total, lang)}

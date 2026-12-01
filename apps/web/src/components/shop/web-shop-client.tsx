@@ -32,10 +32,10 @@ import {
 } from 'lucide-react';
 import type { ShopCatalogData } from '@vigas/db';
 import './vigas-store.css';
-import { CATS, CRYPTO, QUESTS, TASKS, money, num, tr, type Cat, type Product, type Quest, type Task } from './shop-data';
+import { CATS, CRYPTO, money, num, tr, type Cat, type Product, type Quest, type Task } from './shop-data';
 import { StoreProvider, useStore } from './shop-store';
 import Checkout from './shop-checkout';
-import { Badge, CopyButton, Logo, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
+import { Badge, CopyButton, Logo, PostPurchaseDeliverableCard, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
 import { CouponList, DailyCheckin, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
 import { OrderRow, ProfileTab, TOPUP_PRESETS, TxnList } from './tg-shop-app';
 
@@ -122,8 +122,9 @@ function WebStore({ initialProductSlug }: { initialProductSlug?: string }) {
 /* ═════════════════════════ LANDING ═════════════════════════ */
 
 function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
-  const { lang, setLang, theme, setTheme, t, products, rate, settings } = useStore();
+  const { lang, setLang, theme, setTheme, t, products, taskList, questList, rate, settings } = useStore();
   const fa = lang === 'fa';
+  const prodCountText = num(products.length, lang);
   const nav: { label: string; href?: string; isStore?: boolean }[] = fa
     ? [
         { label: 'مدل‌ها', href: 'https://vigas.app/models' },
@@ -142,17 +143,30 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
         { label: 'Chat', href: 'https://vigas.app/chat' },
       ];
   const ticker = [
-    ['LIVE', fa ? 'ChatGPT Plus یک ماهه · ۵۵٪ ارزان‌تر از قیمت رسمی' : 'ChatGPT Plus 1 month · 55% below retail'],
-    ['API', fa ? 'اعتبار API ویگاس · بدون کارمزد روی ۵ دلار اول' : 'Vigas API credit · $0 fee on first $5'],
-    ['TASK', fa ? 'تسک جدید: نصب کیپو والت · پاداش ۱۴۵ هزار تومان' : 'New task: Kipo Wallet sign-up · $1.50 reward'],
-    ['GIFT', fa ? 'گیفت کارت اپل ۱۰۰ دلاری دوباره موجود شد' : 'Apple $100 gift cards back in stock'],
-    ['PAY', fa ? 'پرداخت با TON و تتر BEP20 فعال شد' : 'TON and USDT BEP20 payments now live'],
+    ['LIVE', fa ? `${prodCountText} محصول واقعی با موجودی لحظه‌ای و تحویل خودکار` : `${prodCountText} live real products with instant automated delivery`],
+    ['API', fa ? 'اعتبار API ویگاس · بدون کارمزد روی ۷۵+ مدل' : 'Vigas API credit · $0 markup on 75+ models'],
+    ['AI', fa ? 'ChatGPT Plus، Claude API، CapCut Pro، Canva Pro و ElevenLabs' : 'ChatGPT Plus, Claude API, CapCut Pro, Canva Pro & ElevenLabs'],
+    ['PAY', fa ? 'پرداخت با کیف پول، کارت به کارت و تتر (USDT / TON)' : 'Pay with Wallet, Card-to-card, USDT & TON'],
   ];
   const enter = t({ en: 'Enter the store', fa: 'ورود به فروشگاه' });
 
-  const stepProducts = ['claude', 'chatgpt', 'vigas-api']
-    .map((id) => products.find((x) => x.id === id))
-    .filter((x): x is Product => Boolean(x));
+  const stepProducts = useMemo(() => {
+    const picks: Product[] = [];
+    const add = (p?: Product) => {
+      if (p && !picks.some((x) => x.id === p.id)) picks.push(p);
+    };
+    add(products.find((x) => /claude/i.test(x.name.en)));
+    add(products.find((x) => /chatgpt/i.test(x.name.en)));
+    add(products.find((x) => x.id === 'vigas-api'));
+    for (const p of products) {
+      if (picks.length >= 3) break;
+      add(p);
+    }
+    return picks.slice(0, 3);
+  }, [products]);
+
+  const previewQuest = questList[0] ?? null;
+  const previewTasks = taskList.slice(0, 3);
 
   return (
     <div className="min-h-screen">
@@ -205,7 +219,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
             <div className="anim-marquee flex w-max gap-10 ps-6">
               {[...ticker, ...ticker].map(([k, v], i) => (
                 <span key={i} className="flex items-center gap-2 whitespace-nowrap text-ink-2" dir={fa ? 'rtl' : 'ltr'}>
-                  <span className={`font-mono text-[10px] font-bold tracking-[0.12em] ${k === 'API' || k === 'TASK' ? 'text-mint' : k === 'GIFT' ? 'text-gold' : 'text-accent'}`}>{k}</span>
+                  <span className={`font-mono text-[10px] font-bold tracking-[0.12em] ${k === 'API' || k === 'AI' ? 'text-mint' : k === 'PAY' ? 'text-gold' : 'text-accent'}`}>{k}</span>
                   {v}
                 </span>
               ))}
@@ -222,7 +236,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
           <div>
             <div className="kicker flex items-center gap-2">
               <span className="size-1.5 rounded-full bg-mint" />
-              {fa ? '۱۴۰ محصول · تحویل آنی · کارت و کریپتو' : '140 products · instant delivery · card & crypto'}
+              {fa ? `${prodCountText} محصول واقعی · تحویل آنی · کارت و کریپتو` : `${prodCountText} live products · instant delivery · card & crypto`}
             </div>
             <h1 className="display mt-5 text-[46px] sm:text-[68px] lg:text-[92px] rtl:text-[38px] rtl:sm:text-[52px] rtl:lg:text-[64px]">
               {fa ? (
@@ -241,8 +255,8 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
             </h1>
             <p className="mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink-2 sm:mt-6 sm:text-[17px]">
               {fa
-                ? 'اشتراک ChatGPT و Claude، کلید API، گیفت کارت و سرویس‌های استریم — با قیمت تومانی، پرداخت کارت به کارت یا تتر، و تحویل در چند ثانیه.'
-                : 'ChatGPT & Claude subscriptions, API keys, gift cards and streaming — paid with crypto or your Vigas wallet, delivered in seconds.'}
+                ? 'اشتراک ChatGPT و Claude، کلید API، اکانت‌های پریمیوم و سرویس‌های ابری — با موجودی واقعی، قیمت تومانی، پرداخت کارت به کارت یا تتر، و تحویل خودکار.'
+                : 'ChatGPT & Claude subscriptions, API keys, premium apps and VPN — live inventory, paid with crypto or your Vigas wallet, delivered automatically.'}
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3 sm:mt-8">
               <button type="button" onClick={() => go('store')} className="btn-accent flex h-12 items-center gap-2 rounded-full px-6 text-[14.5px] font-bold sm:text-[15px]">
@@ -264,7 +278,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
                 USDT · TON · TRX
               </span>
               <span>·</span>
-              <span className="text-mint">avg delivery 2.4s</span>
+              <span className="text-mint">auto-delivery</span>
             </div>
           </div>
           <LiveDeals onOpen={(p) => go('store', p)} onAll={() => go('store')} />
@@ -275,7 +289,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
       <section className="border-y border-line bg-surface/40">
         <div className="mx-auto grid max-w-[1240px] grid-cols-2 px-4 sm:px-6 lg:grid-cols-4 lg:divide-x lg:divide-line lg:px-8 lg:rtl:divide-x-reverse">
           {[
-            [fa ? '۱۴۰' : '140', '', { en: 'Products live', fa: 'محصول فعال' }],
+            [prodCountText, '', { en: 'Products live', fa: 'محصول فعال و موجود' }],
             [fa ? '۲٫۴' : '2.4', fa ? 'ثانیه' : 's', { en: 'Avg delivery', fa: 'میانگین تحویل' }],
             [fa ? '۳۸' : '38', fa ? 'هزار' : 'K', { en: 'Orders delivered', fa: 'سفارش تحویل‌شده' }],
             [fa ? '۰' : '$0', '', { en: 'Fee on wallet pay', fa: 'کارمزد پرداخت با کیف پول' }],
@@ -306,7 +320,14 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
           )}
         </h2>
         <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3 lg:mt-10">
-          <StepCard n="01" title={t({ en: 'Pick a product', fa: 'محصول را انتخاب کن' })} body={t({ en: 'AI plans, API keys, gift cards and streaming — 140 and counting.', fa: 'اشتراک هوش مصنوعی، کلید API، گیفت کارت و استریم — بیش از ۱۴۰ محصول.' })}>
+          <StepCard
+            n="01"
+            title={t({ en: 'Pick a product', fa: 'محصول را انتخاب کن' })}
+            body={t({
+              en: `AI plans, API keys, creative apps and VPN — ${products.length} live items ready right now.`,
+              fa: `اشتراک هوش مصنوعی، کلید API، اپلیکیشن‌های حرفه‌ای و VPN — ${prodCountText} محصول واقعی آماده تحویل.`,
+            })}
+          >
             <div className="relative h-full">
               {stepProducts.map((p, i) => (
                 <div key={p.id} className="absolute left-1/2 top-1/2" style={{ transform: `translate(${-64 + (i - 1) * 46}px, -40px) rotate(${(i - 1) * 9}deg)`, zIndex: i === 1 ? 3 : 1 }}>
@@ -406,8 +427,8 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
             </p>
             <div className="mt-6 flex flex-wrap gap-6">
               {[
-                [num(TASKS.length, lang), { en: 'live tasks', fa: 'تسک فعال' }],
-                [money(TASKS.reduce((a, b) => a + b.reward, 0), lang, { short: true, rate }), { en: 'to earn', fa: fa ? 'تومان قابل کسب' : 'to earn' }],
+                [num(taskList.length, lang), { en: 'live tasks', fa: 'تسک فعال' }],
+                [money(taskList.reduce((a, b) => a + b.reward, 0), lang, { short: true, rate }), { en: 'to earn', fa: fa ? 'تومان قابل کسب' : 'to earn' }],
                 [fa ? 'خودکار' : 'auto', { en: 'bot verification', fa: 'تأیید با ربات' }],
               ].map(([v, l], i) => (
                 <div key={i}>
@@ -421,9 +442,9 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
             </button>
           </div>
           <div className="relative grid grid-cols-1 items-center gap-4 sm:grid-cols-[230px_1fr]">
-            <QuestCard q={QUESTS[0]!} onOpen={() => go('tasks')} className="shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)] sm:rotate-[-2deg]" />
+            {previewQuest && <QuestCard q={previewQuest} onOpen={() => go('tasks')} className="shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)] sm:rotate-[-2deg]" />}
             <div className="min-w-0 space-y-2.5">
-              {[TASKS[1]!, TASKS[2]!, TASKS[4]!].map((task) => (
+              {previewTasks.map((task) => (
                 <TaskCard key={task.id} task={task} onOpen={() => go('tasks')} />
               ))}
             </div>
@@ -524,8 +545,22 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
 function LiveDeals({ onOpen, onAll }: { onOpen: (p: Product) => void; onAll: () => void }) {
   const { lang, t, products } = useStore();
   const fa = lang === 'fa';
-  const dealIds = ['chatgpt', 'claude', 'vigas-api', 'apple', 'spotify'];
-  const items = dealIds.map((id) => products.find((x) => x.id === id)).filter((x): x is Product => Boolean(x));
+  const items = useMemo(() => {
+    const picks: Product[] = [];
+    const add = (p?: Product) => {
+      if (p && !picks.some((x) => x.id === p.id)) picks.push(p);
+    };
+    add(products.find((x) => /chatgpt/i.test(x.name.en)));
+    add(products.find((x) => /claude/i.test(x.name.en)));
+    add(products.find((x) => x.id === 'vigas-api'));
+    add(products.find((x) => /capcut/i.test(x.name.en)));
+    add(products.find((x) => /elevenlabs|canva|spotify/i.test(x.name.en)));
+    for (const p of [...products].sort((a, b) => b.sold - a.sold)) {
+      if (picks.length >= 5) break;
+      add(p);
+    }
+    return picks.slice(0, 5);
+  }, [products]);
 
   return (
     <div className="overflow-hidden rounded-[22px] border border-line-strong bg-surface/90 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.55)] backdrop-blur">
@@ -548,7 +583,7 @@ function LiveDeals({ onOpen, onAll }: { onOpen: (p: Product) => void; onAll: () 
                 {p.badge && <Badge kind={p.badge} />}
               </div>
               <div className="mt-0.5 truncate font-mono text-[11px] text-ink-3">
-                <span className="text-mint">{fa ? 'آنی' : 'instant'}</span> · {tr(p.tagline, lang)}
+                <span className="text-mint">{p.requiresInput ? (fa ? 'ایمیل شخصی' : 'email') : fa ? 'آنی' : 'instant'}</span> · {tr(p.tagline, lang)}
               </div>
             </div>
             <div className="shrink-0 text-end">
@@ -561,14 +596,14 @@ function LiveDeals({ onOpen, onAll }: { onOpen: (p: Product) => void; onAll: () 
       })}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-raised/50 px-4 py-3 text-[12px] sm:px-5">
         <div className="flex gap-2">
-          {[t({ en: 'Gift cards', fa: 'گیفت کارت' }), t({ en: 'API keys', fa: 'کلید API' })].map((x) => (
+          {[t({ en: 'AI Tools', fa: 'هوش مصنوعی' }), t({ en: 'API keys', fa: 'کلید API' })].map((x) => (
             <span key={x} className="rounded-md border border-line bg-surface px-2 py-1 text-ink-2">
               {x}
             </span>
           ))}
         </div>
         <button type="button" onClick={onAll} className="font-semibold text-violet">
-          {fa ? 'همه ۱۴۰ محصول ←' : 'All 140 products →'}
+          {fa ? `همه ${num(products.length, 'fa')} محصول ←` : `All ${products.length} products →`}
         </button>
       </div>
     </div>
@@ -626,7 +661,7 @@ function WebCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
           <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5 font-mono text-[10px] text-ink-3 sm:text-[10.5px]">
             <span className="flex items-center gap-1 text-mint">
               <Zap className="size-3" />
-              {t({ en: 'instant', fa: 'تحویل آنی' })}
+              {p.requiresInput ? t({ en: 'email', fa: 'ایمیل شخصی' }) : t({ en: 'instant', fa: 'تحویل آنی' })}
             </span>
             <span>
               {num(Math.min(p.stock, 999), lang)} {t({ en: 'left', fa: 'موجود' })}
@@ -653,10 +688,10 @@ function PayCard({ icon, title, body, meta, accent }: { icon: React.ReactNode; t
 /* ═════════════════════════ WEB APP ═════════════════════════ */
 
 function WebApp({ page, product, go, home }: { page: Page; product?: Product; go: (p: Page, product?: Product) => void; home: () => void }) {
-  const { lang, setLang, theme, setTheme, t, balance, rate, tasks, user } = useStore();
+  const { lang, setLang, theme, setTheme, t, balance, rate, tasks, taskList, user } = useStore();
   const fa = lang === 'fa';
   const Back = fa ? ArrowRight : ArrowLeft;
-  const openTasks = TASKS.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).length;
+  const openTasks = taskList.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).length;
   const [taskOpen, setTaskOpen] = useState<Task | null>(null);
   const [questOpen, setQuestOpen] = useState<Quest | null>(null);
   const items: [Page, typeof Store, { en: string; fa: string }, number?][] = [
@@ -862,7 +897,7 @@ function StoreCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
 }
 
 function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
-  const { lang, t, tasks, products } = useStore();
+  const { lang, t, tasks, taskList, products } = useStore();
   const fa = lang === 'fa';
   const Chev = fa ? ChevronLeft : ChevronRight;
   const [cat, setCat] = useState<Cat>('all');
@@ -874,8 +909,13 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
   }, [cat, products, q, sort]);
   const trending = useMemo(() => [...products].sort((a, b) => b.sold - a.sold).slice(0, 5), [products]);
   const vigas = products.find((p) => p.id === 'vigas-api') ?? products[0]!;
-  const chatgpt = products.find((p) => p.id === 'chatgpt') ?? products[0]!;
-  const openTasks = TASKS.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo'));
+  const featuredDeal =
+    products.find((p) => /chatgpt/i.test(p.name.en) && p.id !== vigas.id) ??
+    products.find((p) => /claude|capcut|canva/i.test(p.name.en) && p.id !== vigas.id) ??
+    products.find((p) => p.id !== vigas.id) ??
+    products[0]!;
+  const dealMinUsd = featuredDeal ? Math.min(...featuredDeal.plans.map((x) => x.usd)) : 0;
+  const openTasks = taskList.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo'));
   const openReward = openTasks.reduce((a, b) => a + b.reward, 0);
 
   return (
@@ -887,7 +927,7 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={t({ en: 'Search ChatGPT, gift cards, API…', fa: 'جستجوی ChatGPT، گیفت کارت، API…' })}
+            placeholder={t({ en: 'Search ChatGPT, CapCut, Claude, VPN, API…', fa: 'جستجوی ChatGPT، کپ‌کات، کلود، VPN، API…' })}
             className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-3"
           />
           {q && (
@@ -899,7 +939,7 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
       </div>
 
       {/* Mobile Promo Carousel + Compact Green Tasks Strip (Exact MiniApp Style) */}
-      {!q && cat === 'all' && (
+      {!q && cat === 'all' && vigas && (
         <div className="lg:hidden">
           <div className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4">
             <button
@@ -937,44 +977,49 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
                 </span>
               </div>
             </button>
+            {featuredDeal && (
+              <button
+                type="button"
+                onClick={() => go('store', featuredDeal)}
+                className="relative w-[86%] shrink-0 snap-center overflow-hidden rounded-[22px] border border-line bg-surface p-4 text-start"
+              >
+                <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد ویژه' })}</div>
+                <div className="mt-2 max-w-[60%] text-[19px] font-bold leading-snug">
+                  {tr(featuredDeal.name, lang)}
+                </div>
+                <div className="mt-1.5 text-[14px] font-extrabold text-accent">
+                  <Price usd={dealMinUsd} />
+                </div>
+                <div className="mt-1 max-w-[60%] truncate text-[11.5px] text-ink-3">{tr(featuredDeal.warranty, lang)}</div>
+                <ProductArt p={featuredDeal} size="sm" className="absolute bottom-4 end-4 h-20 w-28 rotate-[-6deg] rounded-xl shadow-xl ring-1 ring-line" />
+              </button>
+            )}
+          </div>
+          {openTasks.length > 0 && (
             <button
               type="button"
-              onClick={() => go('store', chatgpt)}
-              className="relative w-[86%] shrink-0 snap-center overflow-hidden rounded-[22px] border border-line bg-surface p-4 text-start"
+              onClick={() => go('tasks')}
+              className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-mint/25 bg-mint/[0.07] p-3 text-start"
             >
-              <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد هفته' })}</div>
-              <div className="mt-2 text-[22px] font-bold leading-tight">
-                ChatGPT Plus
-                <br />
-                <span className="text-accent">−55%</span>
-              </div>
-              <div className="mt-2 text-[12px] text-ink-3">{t({ en: 'Full warranty · on your account', fa: 'گارانتی کامل · روی اکانت شما' })}</div>
-              <ProductArt p={chatgpt} size="sm" className="absolute bottom-4 end-4 h-20 w-28 rotate-[-8deg] rounded-xl shadow-xl ring-1 ring-line" />
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-mint/15 text-mint">
+                <ListChecks className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px] font-bold">
+                  {num(openTasks.length, lang)} {t({ en: 'tasks waiting for you', fa: 'تسک فعال منتظر شماست' })}
+                </span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] text-ink-3">
+                  {t({ en: 'Earn up to', fa: 'تا سقف' })} <RewardPill usd={openReward} /> {t({ en: 'for your wallet', fa: 'برای کیف پول' })}
+                </span>
+              </span>
+              <Chev className="size-4 shrink-0 text-ink-3" />
             </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => go('tasks')}
-            className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-mint/25 bg-mint/[0.07] p-3 text-start"
-          >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-mint/15 text-mint">
-              <ListChecks className="size-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13.5px] font-bold">
-                {num(openTasks.length, lang)} {t({ en: 'tasks waiting for you', fa: 'تسک فعال منتظر شماست' })}
-              </span>
-              <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] text-ink-3">
-                {t({ en: 'Earn up to', fa: 'تا سقف' })} <RewardPill usd={openReward} /> {t({ en: 'for your wallet', fa: 'برای کیف پول' })}
-              </span>
-            </span>
-            <Chev className="size-4 shrink-0 text-ink-3" />
-          </button>
+          )}
         </div>
       )}
 
       {/* Desktop Balanced Bento (Zero Black Void — Matches MiniApp Visual Hierarchy) */}
-      {!q && cat === 'all' && (
+      {!q && cat === 'all' && vigas && (
         <div className="hidden grid-cols-[1.45fr_1fr] items-stretch gap-4 lg:grid">
           <button
             type="button"
@@ -1012,18 +1057,23 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
             </div>
           </button>
           <div className="flex flex-col gap-4">
-            <button
-              type="button"
-              onClick={() => go('store', chatgpt)}
-              className="relative flex-1 overflow-hidden rounded-[22px] border border-line bg-surface p-5 text-start transition hover:border-line-strong"
-            >
-              <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد هفته' })}</div>
-              <div className="mt-2 text-[22px] font-bold leading-tight">
-                ChatGPT Plus <span className="text-accent">−55%</span>
-              </div>
-              <div className="mt-1 text-[12px] text-ink-3">{t({ en: 'Full warranty · on your account', fa: 'گارانتی کامل · روی اکانت شما' })}</div>
-              <ProductArt p={chatgpt} size="sm" className="absolute -bottom-3 end-4 h-20 w-32 rotate-[-8deg] rounded-xl shadow-xl ring-1 ring-line" />
-            </button>
+            {featuredDeal && (
+              <button
+                type="button"
+                onClick={() => go('store', featuredDeal)}
+                className="relative flex-1 overflow-hidden rounded-[22px] border border-line bg-surface p-5 text-start transition hover:border-line-strong"
+              >
+                <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد ویژه' })}</div>
+                <div className="mt-2 max-w-[64%] text-[20px] font-bold leading-snug">
+                  {tr(featuredDeal.name, lang)}
+                </div>
+                <div className="mt-1.5 text-[15px] font-extrabold text-accent">
+                  <Price usd={dealMinUsd} />
+                </div>
+                <div className="mt-1 max-w-[60%] truncate text-[12px] text-ink-3">{tr(featuredDeal.warranty, lang)}</div>
+                <ProductArt p={featuredDeal} size="sm" className="absolute -bottom-2 end-4 h-20 w-32 rotate-[-6deg] rounded-xl shadow-xl ring-1 ring-line" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => go('tasks')}
@@ -1177,7 +1227,7 @@ function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) 
       ) : (
         <>
           <div className="kicker mb-2.5">{t({ en: 'Choose a plan', fa: 'انتخاب پلن' })}</div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className={`grid gap-2 ${p.plans.length === 1 ? 'grid-cols-1' : p.plans.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
             {p.plans.map((pl, i) => {
               const on = i === pi;
               return (
@@ -1277,7 +1327,9 @@ function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) 
 
           {mobileCheckoutBox}
 
-          <div className="kicker mb-3 mt-7 lg:mt-8">{t({ en: 'What you get', fa: 'چه چیزی دریافت می‌کنید' })}</div>
+          <PostPurchaseDeliverableCard p={p} className="mt-6 lg:mt-7" />
+
+          <div className="kicker mb-3 mt-6 lg:mt-7">{t({ en: 'Key features', fa: 'ویژگی‌های این محصول' })}</div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {p.features[lang].map((f) => (
               <div key={f} className="flex items-start gap-2.5 rounded-xl border border-line bg-surface p-3.5 text-[13.5px] font-medium">
@@ -1401,9 +1453,9 @@ function PageTitle({ fa, en }: { fa: React.ReactNode; en: React.ReactNode }) {
 }
 
 function TasksPage({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q: Quest) => void }) {
-  const { lang, t, tasks } = useStore();
+  const { lang, t, tasks, taskList, questList } = useStore();
   const [f, setF] = useState<'all' | 'todo' | 'done'>('todo');
-  const list = filterTasks(f, tasks);
+  const list = filterTasks(f, tasks, taskList);
   return (
     <div className="anim-fade">
       <PageTitle
@@ -1425,20 +1477,24 @@ function TasksPage({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q
       </div>
 
       {/* Reward Boxes: Mobile Snap-Scroll Carousel (MiniApp) + Desktop Equal-Height 3-Col Grid */}
-      <div className="mb-3 mt-6 flex items-end justify-between lg:mb-4 lg:mt-8">
-        <div>
-          <h3 className="text-[16px] font-bold lg:text-[18px]">{lang === 'fa' ? 'باکس‌های جایزه' : 'Reward boxes'}</h3>
-          <p className="mt-0.5 text-[11.5px] text-ink-3 lg:text-[12.5px]">
-            {lang === 'fa' ? 'چند تسک، یک جایزه بزرگ — باکس را باز کن و جایزه بگیر.' : 'Open a box, finish the tasks inside, then confirm to claim the prize.'}
-          </p>
-        </div>
-        <span className="font-mono text-[11px] text-ink-3">{num(QUESTS.length, lang)}</span>
-      </div>
-      <div className="no-scrollbar -mx-4 flex snap-x items-stretch gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0">
-        {QUESTS.map((q) => (
-          <QuestCard key={q.id} q={q} onOpen={() => onQuest(q)} className="w-[252px] shrink-0 snap-start lg:w-auto" />
-        ))}
-      </div>
+      {questList.length > 0 && (
+        <>
+          <div className="mb-3 mt-6 flex items-end justify-between lg:mb-4 lg:mt-8">
+            <div>
+              <h3 className="text-[16px] font-bold lg:text-[18px]">{lang === 'fa' ? 'باکس‌های جایزه' : 'Reward boxes'}</h3>
+              <p className="mt-0.5 text-[11.5px] text-ink-3 lg:text-[12.5px]">
+                {lang === 'fa' ? 'چند تسک، یک جایزه بزرگ — باکس را باز کن و جایزه بگیر.' : 'Open a box, finish the tasks inside, then confirm to claim the prize.'}
+              </p>
+            </div>
+            <span className="font-mono text-[11px] text-ink-3">{num(questList.length, lang)}</span>
+          </div>
+          <div className="no-scrollbar -mx-4 flex snap-x items-stretch gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0">
+            {questList.map((q) => (
+              <QuestCard key={q.id} q={q} onOpen={() => onQuest(q)} className="w-[252px] shrink-0 snap-start lg:w-auto" />
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Mobile Daily Check-in right below Boxes (Exact MiniApp Order) */}
       <div className="mt-4 lg:hidden">
@@ -1509,11 +1565,17 @@ function OrdersPage() {
           ]}
         />
       </div>
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:mt-8">
-        {list.map((o) => (
-          <OrderRow key={o.id} o={o} />
-        ))}
-      </div>
+      {list.length === 0 ? (
+        <div className="mt-8 rounded-2xl border border-line bg-surface p-10 text-center text-[13.5px] text-ink-3">
+          {t({ en: 'No orders yet. Pick any product from the store to get started.', fa: 'هنوز سفارشی ثبت نکرده‌اید. اولین محصول خود را از فروشگاه انتخاب کنید.' })}
+        </div>
+      ) : (
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:mt-8">
+          {list.map((o) => (
+            <OrderRow key={o.id} o={o} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

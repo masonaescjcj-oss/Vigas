@@ -12,14 +12,25 @@ import {
   type ShopCurrency,
   type ShopDeliveryType,
   type ShopEdition,
+  type ShopPriceMode,
   type ShopSection,
   type ShopSettingsData,
+  type ShopSupplierType,
 } from './shop-seed';
 
 export * from './shop-seed';
 
 export type ShopPaymentMethod = 'wallet' | 'avexpay' | 'oxapay' | 'card' | 'stars';
 export type ShopOrderStatus = 'awaiting_payment' | 'pending_review' | 'paid' | 'delivered' | 'rejected' | 'refunded';
+
+export interface ShopMediaRow {
+  id: string;
+  mimeType: string;
+  dataBase64: string;
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+}
 
 export interface ShopVariantView {
   id: string;
@@ -34,6 +45,11 @@ export interface ShopVariantView {
   priceIrtManual: number | null;
   resolvedIrt: number;
   costUsdMicros: number;
+  profitMarginPct: number;
+  priceMode: ShopPriceMode;
+  supplierType: ShopSupplierType;
+  supplierProductId: string;
+  requiresEmailActivation: boolean;
   priceStarsManual: number | null;
   resolvedStars: number;
   deliveryType: ShopDeliveryType;
@@ -51,6 +67,16 @@ export interface ShopProductView {
   brand: string;
   brandColor: string;
   coverTheme: ShopCoverTheme;
+  imageUrl: string;
+  supplierType: ShopSupplierType;
+  supplierProductId: string;
+  profitMarginPct: number;
+  priceMode: ShopPriceMode;
+  deliverableTitleFa: string;
+  deliverableTitleEn: string;
+  deliverableFormatSample: string;
+  postPurchaseNoteFa: string;
+  postPurchaseNoteEn: string;
   titleFa: string;
   titleEn: string;
   subtitleFa: string;
@@ -150,6 +176,13 @@ export interface ShopTaskView {
   descriptionEn: string;
   targetUrl: string;
   icon: string;
+  imageUrl: string;
+  handle: string;
+  color: string;
+  needsEmail: boolean;
+  instant: boolean;
+  prizeType: 'cash' | 'product' | 'discount' | 'none';
+  prizePayload: Record<string, unknown> | null;
   rewardIrt: number;
   rewardUsdMicros: number;
   repeatableDaily: boolean;
@@ -190,6 +223,12 @@ export interface ShopOrderView {
   status: ShopOrderStatus;
   deliveryType: ShopDeliveryType;
   deliveryPayload: string | null;
+  supplierType: string | null;
+  supplierOrderId: string | null;
+  supplierStatus: string | null;
+  supplierError: string | null;
+  activationInstructions: string | null;
+  postPurchaseNote: string | null;
   adminNote: string | null;
   createdAt: string;
   updatedAt: string;
@@ -217,6 +256,15 @@ let ensureShopPromise: Promise<void> | null = null;
 function roundIrt(raw: number): number {
   if (raw <= 0) return 0;
   return Math.max(1_000, Math.round(raw / 1_000) * 1_000);
+}
+
+export function computeMarginPriceUsdMicros(costUsdMicros: number, profitMarginPct: number): number {
+  const safeCost = Math.max(0, Number(costUsdMicros) || 0);
+  const safeMargin = Math.max(0, Math.min(1000, Number(profitMarginPct) || 0));
+  if (safeCost <= 0) return 0;
+  const raw = safeCost * (1 + safeMargin / 100);
+  // Round cleanly to nearest cent ($0.01 = 10_000 micros), minimum $0.05 for selling items
+  return Math.max(50_000, Math.round(raw / 10_000) * 10_000);
 }
 
 export function resolveVariantIrt(priceUsdMicros: number, manualIrt: number | null | undefined, rate: number): number {
@@ -530,6 +578,65 @@ export async function ensureShopTables(db: Db): Promise<void> {
       sql`CREATE UNIQUE INDEX IF NOT EXISTS "shop_task_claims_uniq_idx" ON "vigas"."shop_task_claims" ("user_id", "task_id", "claim_key")`,
     );
 
+    await db.execute(sql`
+      CREATE TABLE IF NOT EXISTS "vigas"."shop_media" (
+        "id" text PRIMARY KEY NOT NULL,
+        "mime_type" text NOT NULL,
+        "data_base64" text NOT NULL,
+        "filename" text NOT NULL DEFAULT '',
+        "size_bytes" integer NOT NULL DEFAULT 0,
+        "created_at" timestamp with time zone NOT NULL DEFAULT now()
+      )
+    `);
+
+    // Idempotent column upgrades for ProdSeller API, profit margins, post-purchase delivery, and custom images
+    await db.execute(sql`
+      ALTER TABLE "vigas"."shop_settings"
+      ADD COLUMN IF NOT EXISTS "prodseller_api_key_enc" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "default_profit_margin_pct" numeric(6,2) NOT NULL DEFAULT 30,
+      ADD COLUMN IF NOT EXISTS "low_balance_alert_usd" numeric(10,2) NOT NULL DEFAULT 10
+    `);
+    await db.execute(sql`
+      ALTER TABLE "vigas"."shop_products"
+      ADD COLUMN IF NOT EXISTS "image_url" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "supplier_type" text NOT NULL DEFAULT 'manual',
+      ADD COLUMN IF NOT EXISTS "supplier_product_id" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "profit_margin_pct" numeric(6,2) NOT NULL DEFAULT 30,
+      ADD COLUMN IF NOT EXISTS "price_mode" text NOT NULL DEFAULT 'margin_auto',
+      ADD COLUMN IF NOT EXISTS "deliverable_title_fa" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "deliverable_title_en" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "deliverable_format_sample" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "post_purchase_note_fa" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "post_purchase_note_en" text NOT NULL DEFAULT ''
+    `);
+    await db.execute(sql`
+      ALTER TABLE "vigas"."shop_variants"
+      ADD COLUMN IF NOT EXISTS "supplier_type" text NOT NULL DEFAULT 'manual',
+      ADD COLUMN IF NOT EXISTS "supplier_product_id" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "profit_margin_pct" numeric(6,2) NOT NULL DEFAULT 30,
+      ADD COLUMN IF NOT EXISTS "price_mode" text NOT NULL DEFAULT 'margin_auto',
+      ADD COLUMN IF NOT EXISTS "requires_email_activation" boolean NOT NULL DEFAULT false
+    `);
+    await db.execute(sql`
+      ALTER TABLE "vigas"."shop_orders"
+      ADD COLUMN IF NOT EXISTS "supplier_type" text,
+      ADD COLUMN IF NOT EXISTS "supplier_order_id" text,
+      ADD COLUMN IF NOT EXISTS "supplier_status" text,
+      ADD COLUMN IF NOT EXISTS "supplier_error" text,
+      ADD COLUMN IF NOT EXISTS "activation_instructions" text,
+      ADD COLUMN IF NOT EXISTS "post_purchase_note" text
+    `);
+    await db.execute(sql`
+      ALTER TABLE "vigas"."shop_tasks"
+      ADD COLUMN IF NOT EXISTS "image_url" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "handle" text NOT NULL DEFAULT '',
+      ADD COLUMN IF NOT EXISTS "color" text NOT NULL DEFAULT '#ff5b1f',
+      ADD COLUMN IF NOT EXISTS "needs_email" boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "instant" boolean NOT NULL DEFAULT false,
+      ADD COLUMN IF NOT EXISTS "prize_type" text NOT NULL DEFAULT 'cash',
+      ADD COLUMN IF NOT EXISTS "prize_payload" jsonb
+    `);
+
     // Seed default settings singleton
     const s = SHOP_DEFAULT_SETTINGS;
     await db.execute(sql`
@@ -645,6 +752,11 @@ export function getPreviewShopCatalog(): ShopCatalogData {
       priceIrtManual: v.priceIrt,
       resolvedIrt: resolveVariantIrt(v.priceUsdMicros, v.priceIrt, settings.usdToIrtRate),
       costUsdMicros: v.costUsdMicros,
+      profitMarginPct: 30,
+      priceMode: 'fixed',
+      supplierType: v.deliveryType === 'vigas_credit' ? 'vigas_api' : v.deliveryType === 'auto_stock' ? 'stock_pool' : 'manual',
+      supplierProductId: '',
+      requiresEmailActivation: p.requiresInput,
       priceStarsManual: v.priceStars,
       resolvedStars: resolveVariantStars(v.priceUsdMicros, v.priceStars, settings.starsPerUsd),
       deliveryType: v.deliveryType,
@@ -663,6 +775,16 @@ export function getPreviewShopCatalog(): ShopCatalogData {
       brand: p.brand,
       brandColor: p.brandColor,
       coverTheme: p.coverTheme,
+      imageUrl: '',
+      supplierType: p.slug === 'vigas-api' ? 'vigas_api' : 'manual',
+      supplierProductId: '',
+      profitMarginPct: 30,
+      priceMode: 'fixed',
+      deliverableTitleFa: p.slug === 'vigas-api' ? 'شارژ آنی اعتبار API + کلید اختصاصی sk-vg' : 'اطلاعات فعال‌سازی / لایسنس اورجینال',
+      deliverableTitleEn: p.slug === 'vigas-api' ? 'Instant API credit + sk-vg key' : 'Original license / activation credentials',
+      deliverableFormatSample: p.slug === 'vigas-api' ? 'sk-vg-v1-xxxxxxxxxxxx' : '',
+      postPurchaseNoteFa: p.descriptionFa,
+      postPurchaseNoteEn: p.descriptionEn,
       titleFa: p.titleFa,
       titleEn: p.titleEn,
       subtitleFa: p.subtitleFa,
@@ -721,7 +843,7 @@ export async function getShopSettings(db: Db): Promise<ShopSettingsData> {
     supportUsername: String(r.support_username ?? '').replace(/^@/, ''),
     requireJoinTg: Boolean(r.require_join_tg),
     requireJoinWeb: Boolean(r.require_join_web),
-    usdToIrtRate: Number(r.usd_to_irt_rate) || 92_000,
+    usdToIrtRate: Number(r.usd_to_irt_rate) || 96_500,
     starsPerUsd: Number(r.stars_per_usd) || 55,
     maxBonusPct: Math.min(100, Math.max(0, Number(r.max_bonus_pct ?? 30))),
     referralPct: Math.min(50, Math.max(0, Number(r.referral_pct ?? 5))),
@@ -733,6 +855,9 @@ export async function getShopSettings(db: Db): Promise<ShopSettingsData> {
     usdtTrc20Address: String(r.usdt_trc20_address ?? ''),
     tonAddress: String(r.ton_address ?? ''),
     hasOxapayKey: Boolean(String(r.oxapay_merchant_key_enc ?? '').trim() || (process.env.OXAPAY_MERCHANT_KEY ?? '').trim()),
+    hasProdSellerKey: Boolean(String(r.prodseller_api_key_enc ?? '').trim() || (process.env.PRODSELLER_API_KEY ?? '').trim()),
+    defaultProfitMarginPct: Math.max(0, Number(r.default_profit_margin_pct ?? 30)),
+    lowBalanceAlertUsd: Math.max(0, Number(r.low_balance_alert_usd ?? 10)),
     promoBannerFa: String(r.promo_banner_fa ?? ''),
     promoBannerEn: String(r.promo_banner_en ?? ''),
     promoCode: String(r.promo_code ?? ''),
@@ -749,6 +874,61 @@ export async function getDecryptedOxapayKey(db: Db): Promise<string | null> {
   const enc = rows[0]?.enc?.trim();
   if (!enc) return null;
   return decryptUpstreamKey(enc);
+}
+
+export async function getDecryptedProdSellerKey(db?: Db | null): Promise<string | null> {
+  if (db) {
+    try {
+      await ensureShopTables(db);
+      const rows = await db.execute<{ enc: string }>(
+        sql`SELECT "prodseller_api_key_enc" AS enc FROM "vigas"."shop_settings" WHERE "id" = 'default' LIMIT 1`,
+      );
+      const enc = rows[0]?.enc?.trim();
+      if (enc) {
+        const plain = decryptUpstreamKey(enc);
+        if (plain?.trim()) return plain.trim();
+      }
+    } catch {
+      // fall through to env var
+    }
+  }
+  const envKey = (process.env.PRODSELLER_API_KEY ?? '').trim();
+  return envKey || null;
+}
+
+export async function saveShopMedia(
+  db: Db,
+  input: { mimeType: string; dataBase64: string; filename?: string; sizeBytes?: number },
+): Promise<{ id: string; url: string }> {
+  await ensureShopTables(db);
+  const id = randomId('med');
+  const mime = input.mimeType.trim().slice(0, 64);
+  const filename = (input.filename ?? '').trim().slice(0, 140);
+  const sizeBytes = Math.max(0, Math.round(Number(input.sizeBytes ?? 0)));
+  await db.execute(sql`
+    INSERT INTO "vigas"."shop_media" ("id", "mime_type", "data_base64", "filename", "size_bytes")
+    VALUES (${id}, ${mime}, ${input.dataBase64}, ${filename}, ${sizeBytes})
+  `);
+  return { id, url: `/api/shop/media/${id}` };
+}
+
+export async function getShopMedia(db: Db, id: string): Promise<ShopMediaRow | null> {
+  await ensureShopTables(db);
+  const clean = id.trim();
+  if (!clean) return null;
+  const rows = await db.execute<Record<string, unknown>>(
+    sql`SELECT * FROM "vigas"."shop_media" WHERE "id" = ${clean} LIMIT 1`,
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    id: String(r.id),
+    mimeType: String(r.mime_type),
+    dataBase64: String(r.data_base64),
+    filename: String(r.filename ?? ''),
+    sizeBytes: Number(r.size_bytes ?? 0),
+    createdAt: r.created_at ? new Date(String(r.created_at)).toISOString() : new Date().toISOString(),
+  };
 }
 
 export async function getShopCatalog(db: Db, opts: { includeDisabled?: boolean } = {}): Promise<ShopCatalogData> {
@@ -781,10 +961,18 @@ export async function getShopCatalog(db: Db, opts: { includeDisabled?: boolean }
     if (!includeDisabled && !enabled) continue;
     const id = String(r.id);
     const productSlug = String(r.product_slug);
-    const priceUsdMicros = Number(r.price_usd_micros);
+    const costUsdMicros = Number(r.cost_usd_micros ?? 0);
+    const profitMarginPct = Math.max(0, Number(r.profit_margin_pct ?? settings.defaultProfitMarginPct ?? 30));
+    const priceMode: ShopPriceMode = String(r.price_mode || 'margin_auto') === 'fixed' ? 'fixed' : 'margin_auto';
+    const storedPriceUsdMicros = Number(r.price_usd_micros ?? 0);
+    const priceUsdMicros =
+      priceMode === 'margin_auto' && costUsdMicros > 0
+        ? computeMarginPriceUsdMicros(costUsdMicros, profitMarginPct)
+        : storedPriceUsdMicros;
     const priceIrtManual = r.price_irt === null || r.price_irt === undefined ? null : Number(r.price_irt);
     const priceStarsManual = r.price_stars === null || r.price_stars === undefined ? null : Number(r.price_stars);
-    const deliveryType = (String(r.delivery_type || 'manual') as ShopDeliveryType);
+    const deliveryType = String(r.delivery_type || 'manual') as ShopDeliveryType;
+    const supplierType = String(r.supplier_type || (deliveryType === 'prodseller' ? 'prodseller' : deliveryType === 'vigas_credit' ? 'vigas_api' : deliveryType === 'auto_stock' ? 'stock_pool' : 'manual')) as ShopSupplierType;
     const manualStock = Math.max(0, Number(r.manual_stock ?? 0));
     const st = stockMap.get(id);
     const availableStock = deliveryType === 'auto_stock' && st && st.total > 0 ? st.avail : manualStock;
@@ -802,7 +990,12 @@ export async function getShopCatalog(db: Db, opts: { includeDisabled?: boolean }
       priceUsdMicros,
       priceIrtManual,
       resolvedIrt: resolveVariantIrt(priceUsdMicros, priceIrtManual, settings.usdToIrtRate),
-      costUsdMicros: Number(r.cost_usd_micros ?? 0),
+      costUsdMicros,
+      profitMarginPct,
+      priceMode,
+      supplierType,
+      supplierProductId: String(r.supplier_product_id ?? ''),
+      requiresEmailActivation: Boolean(r.requires_email_activation),
       priceStarsManual,
       resolvedStars: resolveVariantStars(priceUsdMicros, priceStarsManual, settings.starsPerUsd),
       deliveryType,
@@ -824,14 +1017,26 @@ export async function getShopCatalog(db: Db, opts: { includeDisabled?: boolean }
     if (!includeDisabled && variants.length === 0) continue;
     const irts = variants.length ? variants.map((v) => v.resolvedIrt) : [0];
     const usds = variants.length ? variants.map((v) => v.priceUsdMicros) : [0];
+    const supplierType = String(p.supplier_type || 'manual') as ShopSupplierType;
+    const priceMode: ShopPriceMode = String(p.price_mode || 'margin_auto') === 'fixed' ? 'fixed' : 'margin_auto';
 
     products.push({
       slug,
       categorySlug: String(p.category_slug),
-      section: (String(p.section || 'services') as ShopSection),
+      section: String(p.section || 'services') as ShopSection,
       brand: String(p.brand),
       brandColor: String(p.brand_color || '#FF6A1A'),
-      coverTheme: (String(p.cover_theme || 'light') as ShopCoverTheme),
+      coverTheme: String(p.cover_theme || 'light') as ShopCoverTheme,
+      imageUrl: String(p.image_url ?? ''),
+      supplierType,
+      supplierProductId: String(p.supplier_product_id ?? ''),
+      profitMarginPct: Math.max(0, Number(p.profit_margin_pct ?? settings.defaultProfitMarginPct ?? 30)),
+      priceMode,
+      deliverableTitleFa: String(p.deliverable_title_fa ?? ''),
+      deliverableTitleEn: String(p.deliverable_title_en ?? ''),
+      deliverableFormatSample: String(p.deliverable_format_sample ?? ''),
+      postPurchaseNoteFa: String(p.post_purchase_note_fa ?? ''),
+      postPurchaseNoteEn: String(p.post_purchase_note_en ?? ''),
       titleFa: String(p.title_fa),
       titleEn: String(p.title_en),
       subtitleFa: String(p.subtitle_fa ?? ''),
@@ -845,7 +1050,7 @@ export async function getShopCatalog(db: Db, opts: { includeDisabled?: boolean }
       featuresEn: parseJsonArray(p.features_en),
       warrantyFa: String(p.warranty_fa ?? ''),
       warrantyEn: String(p.warranty_en ?? ''),
-      requiresInput: Boolean(p.requires_input),
+      requiresInput: Boolean(p.requires_input) || variants.some((v) => v.requiresEmailActivation),
       inputLabelFa: String(p.input_label_fa ?? ''),
       inputLabelEn: String(p.input_label_en ?? ''),
       inputPlaceholder: String(p.input_placeholder ?? ''),
@@ -874,7 +1079,7 @@ export async function getShopCatalog(db: Db, opts: { includeDisabled?: boolean }
       titleFa: String(c.title_fa),
       titleEn: String(c.title_en),
       icon: String(c.icon || 'spark'),
-      section: (String(c.section || 'services') as ShopSection),
+      section: String(c.section || 'services') as ShopSection,
       sortOrder: Number(c.sort_order ?? 100),
       enabled,
       productCount: products.filter((p) => p.categorySlug === slug && p.enabled).length,
@@ -1078,6 +1283,19 @@ export async function listShopTasksForUser(db: Db, userId: string | null): Promi
     const key = repeatableDaily ? today : 'once';
     const claimed = claimedSet.has(`${id}:${key}`);
     const canClaim = !claimed && (kind !== 'first_purchase' || ordersCount > 0);
+    const prizeTypeRaw = String(t.prize_type || 'cash');
+    const prizeType =
+      prizeTypeRaw === 'product' || prizeTypeRaw === 'discount' || prizeTypeRaw === 'none'
+        ? prizeTypeRaw
+        : 'cash';
+    let prizePayload: Record<string, unknown> | null = null;
+    if (t.prize_payload) {
+      try {
+        prizePayload = (typeof t.prize_payload === 'string' ? JSON.parse(t.prize_payload) : t.prize_payload) as Record<string, unknown>;
+      } catch {
+        prizePayload = null;
+      }
+    }
     return {
       id,
       kind,
@@ -1087,6 +1305,13 @@ export async function listShopTasksForUser(db: Db, userId: string | null): Promi
       descriptionEn: String(t.description_en ?? ''),
       targetUrl: String(t.target_url ?? ''),
       icon: String(t.icon || 'spark'),
+      imageUrl: String(t.image_url ?? ''),
+      handle: String(t.handle ?? ''),
+      color: String(t.color || '#ff5b1f'),
+      needsEmail: Boolean(t.needs_email),
+      instant: Boolean(t.instant),
+      prizeType,
+      prizePayload,
       rewardIrt: Number(t.reward_irt ?? 0),
       rewardUsdMicros: Number(t.reward_usd_micros ?? 0),
       repeatableDaily,
@@ -1397,17 +1622,113 @@ function mapOrderRow(r: Record<string, unknown>): ShopOrderView {
     payableUsdMicros: Number(r.payable_usd_micros ?? 0),
     payableIrt: Number(r.payable_irt ?? 0),
     payableStars: Number(r.payable_stars ?? 0),
-    paymentMethod: (String(r.payment_method || 'wallet') as ShopPaymentMethod),
+    paymentMethod: String(r.payment_method || 'wallet') as ShopPaymentMethod,
     paymentRef: r.payment_ref ? String(r.payment_ref) : null,
     checkoutUrl: r.checkout_url ? String(r.checkout_url) : null,
     cardLast4: r.card_last4 ? String(r.card_last4) : null,
-    status: (String(r.status || 'awaiting_payment') as ShopOrderStatus),
-    deliveryType: (String(r.delivery_type || 'manual') as ShopDeliveryType),
+    status: String(r.status || 'awaiting_payment') as ShopOrderStatus,
+    deliveryType: String(r.delivery_type || 'manual') as ShopDeliveryType,
     deliveryPayload: r.delivery_payload ? String(r.delivery_payload) : null,
+    supplierType: r.supplier_type ? String(r.supplier_type) : null,
+    supplierOrderId: r.supplier_order_id ? String(r.supplier_order_id) : null,
+    supplierStatus: r.supplier_status ? String(r.supplier_status) : null,
+    supplierError: r.supplier_error ? String(r.supplier_error) : null,
+    activationInstructions: r.activation_instructions ? String(r.activation_instructions) : null,
+    postPurchaseNote: r.post_purchase_note ? String(r.post_purchase_note) : null,
     adminNote: r.admin_note ? String(r.admin_note) : null,
     createdAt: new Date(String(r.created_at)).toISOString(),
     updatedAt: new Date(String(r.updated_at)).toISOString(),
   };
+}
+
+export async function getShopVariantSupplierInfo(
+  db: Db,
+  variantId: string,
+): Promise<{
+  variantId: string;
+  productSlug: string;
+  supplierType: ShopSupplierType;
+  supplierProductId: string;
+  requiresEmailActivation: boolean;
+  postPurchaseNoteFa: string;
+  postPurchaseNoteEn: string;
+} | null> {
+  await ensureShopTables(db);
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    SELECT
+      v."id" AS variant_id,
+      v."product_slug",
+      COALESCE(NULLIF(v."supplier_type", ''), p."supplier_type", 'manual') AS supplier_type,
+      COALESCE(NULLIF(v."supplier_product_id", ''), p."supplier_product_id", '') AS supplier_product_id,
+      (v."requires_email_activation" OR p."requires_input") AS requires_email_activation,
+      p."post_purchase_note_fa",
+      p."post_purchase_note_en"
+    FROM "vigas"."shop_variants" v
+    LEFT JOIN "vigas"."shop_products" p ON p."slug" = v."product_slug"
+    WHERE v."id" = ${variantId}
+    LIMIT 1
+  `);
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    variantId: String(r.variant_id),
+    productSlug: String(r.product_slug ?? ''),
+    supplierType: String(r.supplier_type || 'manual') as ShopSupplierType,
+    supplierProductId: String(r.supplier_product_id ?? ''),
+    requiresEmailActivation: Boolean(r.requires_email_activation),
+    postPurchaseNoteFa: String(r.post_purchase_note_fa ?? ''),
+    postPurchaseNoteEn: String(r.post_purchase_note_en ?? ''),
+  };
+}
+
+export async function setShopOrderSupplierResult(
+  db: Db,
+  orderId: string,
+  patch: {
+    supplierType?: string | null;
+    supplierOrderId?: string | null;
+    supplierStatus?: string | null;
+    supplierError?: string | null;
+    activationInstructions?: string | null;
+    deliveryPayload?: string | null;
+    postPurchaseNote?: string | null;
+    status?: ShopOrderStatus;
+    adminNote?: string | null;
+  },
+): Promise<ShopOrderView | null> {
+  await ensureShopTables(db);
+  await db.execute(sql`
+    UPDATE "vigas"."shop_orders"
+    SET
+      "supplier_type" = COALESCE(${patch.supplierType ?? null}, "supplier_type"),
+      "supplier_order_id" = COALESCE(${patch.supplierOrderId ?? null}, "supplier_order_id"),
+      "supplier_status" = COALESCE(${patch.supplierStatus ?? null}, "supplier_status"),
+      "supplier_error" = ${patch.supplierError === undefined ? sql`"supplier_error"` : patch.supplierError},
+      "activation_instructions" = COALESCE(${patch.activationInstructions ?? null}, "activation_instructions"),
+      "delivery_payload" = COALESCE(${patch.deliveryPayload ?? null}, "delivery_payload"),
+      "post_purchase_note" = COALESCE(${patch.postPurchaseNote ?? null}, "post_purchase_note"),
+      "status" = COALESCE(${patch.status ?? null}, "status"),
+      "admin_note" = COALESCE(${patch.adminNote ?? null}, "admin_note"),
+      "updated_at" = now()
+    WHERE "id" = ${orderId}
+  `);
+  return getShopOrderById(db, orderId);
+}
+
+export async function listPendingSupplierOrders(db: Db, limit = 40): Promise<ShopOrderView[]> {
+  await ensureShopTables(db);
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    SELECT o.*, u."tg_id"
+    FROM "vigas"."shop_orders" o
+    LEFT JOIN "vigas"."shop_users" u ON u."id" = o."user_id"
+    WHERE o."supplier_type" = 'prodseller'
+      AND o."status" = 'paid'
+      AND o."supplier_order_id" IS NOT NULL
+      AND o."supplier_order_id" <> ''
+    ORDER BY o."updated_at" ASC
+    LIMIT ${Math.min(100, Math.max(1, limit))}
+  `);
+  return rows.map(mapOrderRow);
 }
 
 export async function getShopOrderById(db: Db, orderId: string): Promise<ShopOrderView | null> {
@@ -1476,11 +1797,11 @@ export async function createShopOrder(
   });
 
   const cleanCustomerInput = (input.customerInput ?? '').trim().slice(0, 300);
-  if (product.requiresInput && !cleanCustomerInput) {
+  if ((product.requiresInput || variant.requiresEmailActivation) && !cleanCustomerInput) {
     throw new AdminInputError(
       quote.edition === 'fa'
-        ? `لطفاً «${product.inputLabelFa || 'اطلاعات اکانت مقصد'}» را وارد کنید.`
-        : `Please fill in "${product.inputLabelEn || 'target account info'}".`,
+        ? `لطفاً «${product.inputLabelFa || 'ایمیل اکانت مقصد'}» را وارد کنید.`
+        : `Please fill in "${product.inputLabelEn || 'target account email'}".`,
     );
   }
 
@@ -1497,6 +1818,11 @@ export async function createShopOrder(
   const titleFa = `${product.titleFa} — ${variant.titleFa}`;
   const titleEn = `${product.titleEn} — ${variant.titleEn}`;
   const cogsUsdMicros = variant.costUsdMicros * quote.qty;
+  const resolvedSupplierType = variant.supplierType || product.supplierType || 'manual';
+  const postPurchaseNote =
+    quote.edition === 'fa'
+      ? product.postPurchaseNoteFa || product.postPurchaseNoteEn || null
+      : product.postPurchaseNoteEn || product.postPurchaseNoteFa || null;
 
   await db.transaction(async (tx) => {
     // Lock wallet row and deduct bonus / cash atomically
@@ -1547,13 +1873,15 @@ export async function createShopOrder(
         "title_fa", "title_en", "qty", "customer_input", "unit_price", "subtotal",
         "coupon_code", "coupon_discount", "bonus_used", "wallet_cash_used",
         "payable_amount", "payable_usd_micros", "payable_irt", "payable_stars",
-        "cogs_usd_micros", "payment_method", "status", "delivery_type"
+        "cogs_usd_micros", "payment_method", "status", "delivery_type",
+        "supplier_type", "post_purchase_note"
       ) VALUES (
         ${orderId}, ${user.id}, ${quote.edition}, ${quote.currency}, 'product', ${product.slug}, ${variant.id},
         ${titleFa}, ${titleEn}, ${quote.qty}, ${cleanCustomerInput}, ${quote.unitPrice}, ${quote.subtotal},
         ${quote.couponCode}, ${quote.couponDiscount}, ${quote.bonusUsed}, ${quote.walletCashUsed},
         ${quote.payableAmount}, ${quote.payableUsdMicros}, ${quote.payableIrt}, ${quote.payableStars},
-        ${cogsUsdMicros}, ${effectiveMethod}, 'awaiting_payment', ${variant.deliveryType}
+        ${cogsUsdMicros}, ${effectiveMethod}, 'awaiting_payment', ${variant.deliveryType},
+        ${resolvedSupplierType}, ${postPurchaseNote}
       )
     `);
   });
@@ -2061,21 +2389,43 @@ export async function adminGetShopOverview(db: Db) {
     enabled: Boolean(c.enabled),
   }));
 
-  const tasks = taskRows.map((t) => ({
-    id: String(t.id),
-    kind: String(t.kind),
-    titleFa: String(t.title_fa),
-    titleEn: String(t.title_en),
-    descriptionFa: String(t.description_fa ?? ''),
-    descriptionEn: String(t.description_en ?? ''),
-    targetUrl: String(t.target_url ?? ''),
-    icon: String(t.icon || 'spark'),
-    rewardIrt: Number(t.reward_irt ?? 0),
-    rewardUsdMicros: Number(t.reward_usd_micros ?? 0),
-    repeatableDaily: Boolean(t.repeatable_daily),
-    sortOrder: Number(t.sort_order ?? 100),
-    enabled: Boolean(t.enabled),
-  }));
+  const tasks = taskRows.map((t) => {
+    const prizeTypeRaw = String(t.prize_type || 'cash');
+    const prizeType =
+      prizeTypeRaw === 'product' || prizeTypeRaw === 'discount' || prizeTypeRaw === 'none'
+        ? prizeTypeRaw
+        : 'cash';
+    let prizePayload: Record<string, unknown> | null = null;
+    if (t.prize_payload) {
+      try {
+        prizePayload = (typeof t.prize_payload === 'string' ? JSON.parse(t.prize_payload) : t.prize_payload) as Record<string, unknown>;
+      } catch {
+        prizePayload = null;
+      }
+    }
+    return {
+      id: String(t.id),
+      kind: String(t.kind),
+      titleFa: String(t.title_fa),
+      titleEn: String(t.title_en),
+      descriptionFa: String(t.description_fa ?? ''),
+      descriptionEn: String(t.description_en ?? ''),
+      targetUrl: String(t.target_url ?? ''),
+      icon: String(t.icon || 'spark'),
+      imageUrl: String(t.image_url ?? ''),
+      handle: String(t.handle ?? ''),
+      color: String(t.color || '#ff5b1f'),
+      needsEmail: Boolean(t.needs_email),
+      instant: Boolean(t.instant),
+      prizeType: prizeType as 'cash' | 'product' | 'discount' | 'none',
+      prizePayload,
+      rewardIrt: Number(t.reward_irt ?? 0),
+      rewardUsdMicros: Number(t.reward_usd_micros ?? 0),
+      repeatableDaily: Boolean(t.repeatable_daily),
+      sortOrder: Number(t.sort_order ?? 100),
+      enabled: Boolean(t.enabled),
+    };
+  });
 
   const users: ShopUserSummary[] = userListRows.map((r) => ({
     id: String(r.id),
@@ -2120,13 +2470,15 @@ export async function adminGetShopOverview(db: Db) {
 
 export async function adminUpdateShopSettings(
   db: Db,
-  patch: Partial<ShopSettingsData> & { oxapayMerchantKey?: string },
+  patch: Partial<ShopSettingsData> & { oxapayMerchantKey?: string; prodsellerApiKey?: string },
 ): Promise<ShopSettingsData> {
   await ensureShopTables(db);
   const cur = await getShopSettings(db);
   const next = { ...cur, ...patch };
   const oxaPlain = patch.oxapayMerchantKey?.trim();
   const oxaEnc = oxaPlain ? encryptUpstreamKey(oxaPlain) : null;
+  const psPlain = patch.prodsellerApiKey?.trim();
+  const psEnc = psPlain ? encryptUpstreamKey(psPlain) : null;
 
   await db.execute(sql`
     UPDATE "vigas"."shop_settings"
@@ -2141,7 +2493,7 @@ export async function adminUpdateShopSettings(
       "support_username" = ${next.supportUsername.trim().replace(/^@/, '')},
       "require_join_tg" = ${Boolean(next.requireJoinTg)},
       "require_join_web" = ${Boolean(next.requireJoinWeb)},
-      "usd_to_irt_rate" = ${Math.max(1000, Math.round(Number(next.usdToIrtRate) || 92_000))},
+      "usd_to_irt_rate" = ${Math.max(1000, Math.round(Number(next.usdToIrtRate) || 96_500))},
       "stars_per_usd" = ${Math.max(1, Math.round(Number(next.starsPerUsd) || 55))},
       "max_bonus_pct" = ${Math.min(100, Math.max(0, Math.round(Number(next.maxBonusPct) || 0)))},
       "referral_pct" = ${Math.min(50, Math.max(0, Math.round(Number(next.referralPct) || 0)))},
@@ -2153,6 +2505,9 @@ export async function adminUpdateShopSettings(
       "usdt_trc20_address" = ${next.usdtTrc20Address.trim()},
       "ton_address" = ${next.tonAddress.trim()},
       "oxapay_merchant_key_enc" = COALESCE(${oxaEnc}, "oxapay_merchant_key_enc"),
+      "prodseller_api_key_enc" = COALESCE(${psEnc}, "prodseller_api_key_enc"),
+      "default_profit_margin_pct" = ${Math.max(0, Math.min(1000, Number(next.defaultProfitMarginPct ?? 30)))},
+      "low_balance_alert_usd" = ${Math.max(0, Number(next.lowBalanceAlertUsd ?? 10))},
       "promo_banner_fa" = ${next.promoBannerFa.trim()},
       "promo_banner_en" = ${next.promoBannerEn.trim()},
       "promo_code" = ${next.promoCode.trim().toUpperCase()},
@@ -2196,6 +2551,16 @@ export async function adminSaveShopProduct(
     brand: string;
     brandColor?: string;
     coverTheme?: ShopCoverTheme;
+    imageUrl?: string;
+    supplierType?: ShopSupplierType;
+    supplierProductId?: string;
+    profitMarginPct?: number;
+    priceMode?: ShopPriceMode;
+    deliverableTitleFa?: string;
+    deliverableTitleEn?: string;
+    deliverableFormatSample?: string;
+    postPurchaseNoteFa?: string;
+    postPurchaseNoteEn?: string;
     titleFa: string;
     titleEn: string;
     subtitleFa?: string;
@@ -2213,6 +2578,8 @@ export async function adminSaveShopProduct(
     inputLabelFa?: string;
     inputLabelEn?: string;
     inputPlaceholder?: string;
+    rating?: number;
+    soldCount?: number;
     todaysPick?: boolean;
     featured?: boolean;
     enabled?: boolean;
@@ -2223,24 +2590,36 @@ export async function adminSaveShopProduct(
   const slug = String(raw.slug ?? '')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-');
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   if (slug.length < 2) throw new AdminInputError('شناسه (slug) محصول معتبر نیست.');
+
+  const profitMarginPct = Math.max(0, Math.min(1000, Number(raw.profitMarginPct ?? 30)));
+  const priceMode: ShopPriceMode = raw.priceMode === 'fixed' ? 'fixed' : 'margin_auto';
+  const supplierType: ShopSupplierType = raw.supplierType ?? 'manual';
 
   await db.execute(sql`
     INSERT INTO "vigas"."shop_products" (
       "slug", "category_slug", "section", "brand", "brand_color", "cover_theme",
+      "image_url", "supplier_type", "supplier_product_id", "profit_margin_pct", "price_mode",
+      "deliverable_title_fa", "deliverable_title_en", "deliverable_format_sample",
+      "post_purchase_note_fa", "post_purchase_note_en",
       "title_fa", "title_en", "subtitle_fa", "subtitle_en", "description_fa", "description_en",
       "badge_fa", "badge_en", "hero_pills", "features_fa", "features_en",
       "warranty_fa", "warranty_en", "requires_input", "input_label_fa", "input_label_en",
-      "input_placeholder", "todays_pick", "featured", "enabled", "sort_order", "updated_at"
+      "input_placeholder", "rating", "sold_count", "todays_pick", "featured", "enabled", "sort_order", "updated_at"
     ) VALUES (
       ${slug}, ${raw.categorySlug || 'ai'}, ${raw.section || 'services'}, ${raw.brand || 'Vigas'},
       ${raw.brandColor || '#FF6A1A'}, ${raw.coverTheme || 'light'},
-      ${raw.titleFa.trim()}, ${raw.titleEn.trim()}, ${raw.subtitleFa ?? ''}, ${raw.subtitleEn ?? ''},
+      ${raw.imageUrl ?? ''}, ${supplierType}, ${raw.supplierProductId ?? ''}, ${profitMarginPct}, ${priceMode},
+      ${raw.deliverableTitleFa ?? ''}, ${raw.deliverableTitleEn ?? ''}, ${raw.deliverableFormatSample ?? ''},
+      ${raw.postPurchaseNoteFa ?? ''}, ${raw.postPurchaseNoteEn ?? ''},
+      ${raw.titleFa.trim()}, ${(raw.titleEn || raw.titleFa).trim()}, ${raw.subtitleFa ?? ''}, ${raw.subtitleEn ?? ''},
       ${raw.descriptionFa ?? ''}, ${raw.descriptionEn ?? ''}, ${raw.badgeFa ?? ''}, ${raw.badgeEn ?? ''},
       ${JSON.stringify(raw.heroPills ?? [])}::jsonb, ${JSON.stringify(raw.featuresFa ?? [])}::jsonb, ${JSON.stringify(raw.featuresEn ?? [])}::jsonb,
       ${raw.warrantyFa ?? ''}, ${raw.warrantyEn ?? ''}, ${Boolean(raw.requiresInput)},
       ${raw.inputLabelFa ?? ''}, ${raw.inputLabelEn ?? ''}, ${raw.inputPlaceholder ?? ''},
+      ${Number(raw.rating ?? 4.9)}, ${Math.max(0, Math.round(Number(raw.soldCount ?? 0)))},
       ${Boolean(raw.todaysPick)}, ${Boolean(raw.featured)}, ${raw.enabled !== false}, ${Number(raw.sortOrder ?? 100)}, now()
     )
     ON CONFLICT ("slug") DO UPDATE SET
@@ -2249,6 +2628,16 @@ export async function adminSaveShopProduct(
       "brand" = EXCLUDED."brand",
       "brand_color" = EXCLUDED."brand_color",
       "cover_theme" = EXCLUDED."cover_theme",
+      "image_url" = EXCLUDED."image_url",
+      "supplier_type" = EXCLUDED."supplier_type",
+      "supplier_product_id" = EXCLUDED."supplier_product_id",
+      "profit_margin_pct" = EXCLUDED."profit_margin_pct",
+      "price_mode" = EXCLUDED."price_mode",
+      "deliverable_title_fa" = EXCLUDED."deliverable_title_fa",
+      "deliverable_title_en" = EXCLUDED."deliverable_title_en",
+      "deliverable_format_sample" = EXCLUDED."deliverable_format_sample",
+      "post_purchase_note_fa" = EXCLUDED."post_purchase_note_fa",
+      "post_purchase_note_en" = EXCLUDED."post_purchase_note_en",
       "title_fa" = EXCLUDED."title_fa",
       "title_en" = EXCLUDED."title_en",
       "subtitle_fa" = EXCLUDED."subtitle_fa",
@@ -2291,9 +2680,14 @@ export async function adminSaveShopVariant(
     subtitleEn?: string;
     durationLabelFa?: string;
     durationLabelEn?: string;
-    priceUsd: number;
+    priceUsd?: number;
     priceIrt?: number | null;
     costUsd?: number;
+    profitMarginPct?: number;
+    priceMode?: ShopPriceMode;
+    supplierType?: ShopSupplierType;
+    supplierProductId?: string;
+    requiresEmailActivation?: boolean;
     priceStars?: number | null;
     deliveryType?: ShopDeliveryType;
     creditUsd?: number;
@@ -2307,24 +2701,36 @@ export async function adminSaveShopVariant(
   const id = String(raw.id ?? '')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-');
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   if (id.length < 2) throw new AdminInputError('شناسه پلن معتبر نیست.');
-  const priceUsdMicros = Math.max(0, Math.round(Number(raw.priceUsd) * 1_000_000));
   const costUsdMicros = Math.max(0, Math.round(Number(raw.costUsd ?? 0) * 1_000_000));
+  const profitMarginPct = Math.max(0, Math.min(1000, Number(raw.profitMarginPct ?? 30)));
+  const priceMode: ShopPriceMode = raw.priceMode === 'fixed' ? 'fixed' : 'margin_auto';
+  const rawPriceUsdMicros = Math.max(0, Math.round(Number(raw.priceUsd ?? 0) * 1_000_000));
+  const priceUsdMicros =
+    priceMode === 'margin_auto' && costUsdMicros > 0
+      ? computeMarginPriceUsdMicros(costUsdMicros, profitMarginPct)
+      : rawPriceUsdMicros;
   const creditUsdMicros = Math.max(0, Math.round(Number(raw.creditUsd ?? 0) * 1_000_000));
   const priceIrt = raw.priceIrt && Number(raw.priceIrt) > 0 ? Math.round(Number(raw.priceIrt)) : null;
   const priceStars = raw.priceStars && Number(raw.priceStars) > 0 ? Math.round(Number(raw.priceStars)) : null;
+  const deliveryType: ShopDeliveryType = raw.deliveryType ?? (raw.supplierType === 'prodseller' ? 'prodseller' : 'manual');
+  const supplierType: ShopSupplierType = raw.supplierType ?? (deliveryType === 'prodseller' ? 'prodseller' : deliveryType === 'vigas_credit' ? 'vigas_api' : deliveryType === 'auto_stock' ? 'stock_pool' : 'manual');
 
   await db.execute(sql`
     INSERT INTO "vigas"."shop_variants" (
       "id", "product_slug", "title_fa", "title_en", "subtitle_fa", "subtitle_en",
       "duration_label_fa", "duration_label_en", "price_usd_micros", "price_irt",
-      "cost_usd_micros", "price_stars", "delivery_type", "credit_usd_micros",
+      "cost_usd_micros", "profit_margin_pct", "price_mode", "supplier_type", "supplier_product_id",
+      "requires_email_activation", "price_stars", "delivery_type", "credit_usd_micros",
       "manual_stock", "max_qty", "sort_order", "enabled"
     ) VALUES (
-      ${id}, ${raw.productSlug.trim()}, ${raw.titleFa.trim()}, ${raw.titleEn.trim()},
+      ${id}, ${raw.productSlug.trim()}, ${raw.titleFa.trim()}, ${(raw.titleEn || raw.titleFa).trim()},
       ${raw.subtitleFa ?? ''}, ${raw.subtitleEn ?? ''}, ${raw.durationLabelFa ?? '۱ ماهه'}, ${raw.durationLabelEn ?? '1 Month'},
-      ${priceUsdMicros}, ${priceIrt}, ${costUsdMicros}, ${priceStars}, ${raw.deliveryType ?? 'manual'},
+      ${priceUsdMicros}, ${priceIrt}, ${costUsdMicros}, ${profitMarginPct}, ${priceMode}, ${supplierType},
+      ${raw.supplierProductId ?? ''}, ${Boolean(raw.requiresEmailActivation)},
+      ${priceStars}, ${deliveryType},
       ${creditUsdMicros}, ${Math.max(0, Math.round(Number(raw.manualStock ?? 20)))},
       ${Math.max(1, Math.round(Number(raw.maxQty ?? 10)))}, ${Number(raw.sortOrder ?? 100)}, ${raw.enabled !== false}
     )
@@ -2338,6 +2744,11 @@ export async function adminSaveShopVariant(
       "price_usd_micros" = EXCLUDED."price_usd_micros",
       "price_irt" = EXCLUDED."price_irt",
       "cost_usd_micros" = EXCLUDED."cost_usd_micros",
+      "profit_margin_pct" = EXCLUDED."profit_margin_pct",
+      "price_mode" = EXCLUDED."price_mode",
+      "supplier_type" = EXCLUDED."supplier_type",
+      "supplier_product_id" = EXCLUDED."supplier_product_id",
+      "requires_email_activation" = EXCLUDED."requires_email_activation",
       "price_stars" = EXCLUDED."price_stars",
       "delivery_type" = EXCLUDED."delivery_type",
       "credit_usd_micros" = EXCLUDED."credit_usd_micros",
@@ -2352,6 +2763,147 @@ export async function adminSaveShopVariant(
 export async function adminDeleteShopVariant(db: Db, id: string): Promise<void> {
   await ensureShopTables(db);
   await db.execute(sql`DELETE FROM "vigas"."shop_variants" WHERE "id" = ${id.trim()}`);
+}
+
+export async function adminImportProdSellerCatalog(
+  db: Db,
+  products: ShopProductView[],
+  opts: { replaceNonSupplierSeeds?: boolean } = {},
+): Promise<{ importedProducts: number; importedVariants: number }> {
+  await ensureShopTables(db);
+  if (opts.replaceNonSupplierSeeds) {
+    // Disable old unlinked seed products (keep vigas-api active)
+    await db.execute(sql`
+      UPDATE "vigas"."shop_products"
+      SET "enabled" = false, "updated_at" = now()
+      WHERE "supplier_type" = 'manual' AND "slug" <> 'vigas-api'
+    `);
+  }
+
+  let importedProducts = 0;
+  let importedVariants = 0;
+  for (const p of products) {
+    await adminSaveShopProduct(db, {
+      slug: p.slug,
+      categorySlug: p.categorySlug,
+      section: p.section,
+      brand: p.brand,
+      brandColor: p.brandColor,
+      coverTheme: p.coverTheme,
+      imageUrl: p.imageUrl,
+      supplierType: p.supplierType,
+      supplierProductId: p.supplierProductId,
+      profitMarginPct: p.profitMarginPct,
+      priceMode: p.priceMode,
+      deliverableTitleFa: p.deliverableTitleFa,
+      deliverableTitleEn: p.deliverableTitleEn,
+      deliverableFormatSample: p.deliverableFormatSample,
+      postPurchaseNoteFa: p.postPurchaseNoteFa,
+      postPurchaseNoteEn: p.postPurchaseNoteEn,
+      titleFa: p.titleFa,
+      titleEn: p.titleEn,
+      subtitleFa: p.subtitleFa,
+      subtitleEn: p.subtitleEn,
+      descriptionFa: p.descriptionFa,
+      descriptionEn: p.descriptionEn,
+      badgeFa: p.badgeFa,
+      badgeEn: p.badgeEn,
+      heroPills: p.heroPills,
+      featuresFa: p.featuresFa,
+      featuresEn: p.featuresEn,
+      warrantyFa: p.warrantyFa,
+      warrantyEn: p.warrantyEn,
+      requiresInput: p.requiresInput,
+      inputLabelFa: p.inputLabelFa,
+      inputLabelEn: p.inputLabelEn,
+      inputPlaceholder: p.inputPlaceholder,
+      rating: p.rating,
+      soldCount: p.soldCount,
+      todaysPick: p.todaysPick,
+      featured: p.featured,
+      enabled: p.enabled,
+      sortOrder: p.sortOrder,
+    });
+    importedProducts++;
+    for (const v of p.variants) {
+      await adminSaveShopVariant(db, {
+        id: v.id,
+        productSlug: p.slug,
+        titleFa: v.titleFa,
+        titleEn: v.titleEn,
+        subtitleFa: v.subtitleFa,
+        subtitleEn: v.subtitleEn,
+        durationLabelFa: v.durationLabelFa,
+        durationLabelEn: v.durationLabelEn,
+        priceUsd: v.priceUsdMicros / 1_000_000,
+        priceIrt: v.priceIrtManual,
+        costUsd: v.costUsdMicros / 1_000_000,
+        profitMarginPct: v.profitMarginPct,
+        priceMode: v.priceMode,
+        supplierType: v.supplierType,
+        supplierProductId: v.supplierProductId,
+        requiresEmailActivation: v.requiresEmailActivation,
+        priceStars: v.priceStarsManual,
+        deliveryType: v.deliveryType,
+        creditUsd: v.creditUsdMicros / 1_000_000,
+        manualStock: v.availableStock,
+        maxQty: v.maxQty,
+        sortOrder: v.sortOrder,
+        enabled: v.enabled,
+      });
+      importedVariants++;
+    }
+  }
+  return { importedProducts, importedVariants };
+}
+
+export async function adminSyncProdSellerPricesAndStock(
+  db: Db,
+  items: Array<{ id: string; price: number; inStock: boolean; stock?: number | null; imageUrl?: string; sold?: number }>,
+): Promise<{ updatedVariants: number }> {
+  await ensureShopTables(db);
+  const byId = new Map(items.map((x) => [x.id, x]));
+  const rows = await db.execute<Record<string, unknown>>(sql`
+    SELECT "id", "product_slug", "supplier_product_id", "profit_margin_pct", "price_mode"
+    FROM "vigas"."shop_variants"
+    WHERE "supplier_type" = 'prodseller' AND "supplier_product_id" <> ''
+  `);
+
+  let updatedVariants = 0;
+  for (const r of rows) {
+    const psId = String(r.supplier_product_id ?? '');
+    const remote = byId.get(psId);
+    if (!remote) continue;
+    const costUsdMicros = Math.max(0, Math.round(Number(remote.price || 0) * 1_000_000));
+    const marginPct = Math.max(0, Number(r.profit_margin_pct ?? 30));
+    const priceMode = String(r.price_mode || 'margin_auto');
+    const nextStock = remote.inStock ? (typeof remote.stock === 'number' && remote.stock > 0 ? remote.stock : 50) : 0;
+
+    if (priceMode === 'margin_auto' && costUsdMicros > 0) {
+      const nextPriceMicros = computeMarginPriceUsdMicros(costUsdMicros, marginPct);
+      await db.execute(sql`
+        UPDATE "vigas"."shop_variants"
+        SET "cost_usd_micros" = ${costUsdMicros}, "price_usd_micros" = ${nextPriceMicros}, "manual_stock" = ${nextStock}
+        WHERE "id" = ${String(r.id)}
+      `);
+    } else {
+      await db.execute(sql`
+        UPDATE "vigas"."shop_variants"
+        SET "cost_usd_micros" = ${costUsdMicros}, "manual_stock" = ${nextStock}
+        WHERE "id" = ${String(r.id)}
+      `);
+    }
+    if (remote.imageUrl) {
+      await db.execute(sql`
+        UPDATE "vigas"."shop_products"
+        SET "image_url" = CASE WHEN "image_url" = '' THEN ${remote.imageUrl} ELSE "image_url" END,
+            "sold_count" = GREATEST("sold_count", ${Math.max(0, Math.round(Number(remote.sold ?? 0)))})
+        WHERE "slug" = ${String(r.product_slug)}
+      `);
+    }
+    updatedVariants++;
+  }
+  return { updatedVariants };
 }
 
 export async function adminAddShopStockItems(db: Db, input: { variantId: string; rawLines: string }): Promise<{ added: number }> {
@@ -2386,6 +2938,13 @@ export async function adminSaveShopTask(
     descriptionEn?: string;
     targetUrl?: string;
     icon?: string;
+    imageUrl?: string;
+    handle?: string;
+    color?: string;
+    needsEmail?: boolean;
+    instant?: boolean;
+    prizeType?: 'cash' | 'product' | 'discount' | 'none';
+    prizePayload?: Record<string, unknown> | null;
     rewardIrt: number;
     rewardUsd: number;
     repeatableDaily?: boolean;
@@ -2401,15 +2960,21 @@ export async function adminSaveShopTask(
   if (id.length < 2) throw new AdminInputError('شناسه تسک معتبر نیست.');
   const rewardUsdMicros = Math.max(0, Math.round(Number(raw.rewardUsd) * 1_000_000));
   const rewardIrt = Math.max(0, Math.round(Number(raw.rewardIrt)));
+  const prizeType = raw.prizeType ?? 'cash';
+  const prizeJson = raw.prizePayload ? JSON.stringify(raw.prizePayload) : null;
 
   await db.execute(sql`
     INSERT INTO "vigas"."shop_tasks" (
       "id", "kind", "title_fa", "title_en", "description_fa", "description_en",
-      "target_url", "icon", "reward_irt", "reward_usd_micros", "repeatable_daily", "sort_order", "enabled"
+      "target_url", "icon", "image_url", "handle", "color", "needs_email", "instant",
+      "prize_type", "prize_payload", "reward_irt", "reward_usd_micros", "repeatable_daily", "sort_order", "enabled"
     ) VALUES (
-      ${id}, ${raw.kind || 'follow_social'}, ${raw.titleFa.trim()}, ${raw.titleEn.trim()},
+      ${id}, ${raw.kind || 'channel'}, ${raw.titleFa.trim()}, ${(raw.titleEn || raw.titleFa).trim()},
       ${raw.descriptionFa ?? ''}, ${raw.descriptionEn ?? ''}, ${raw.targetUrl ?? ''},
-      ${raw.icon ?? 'spark'}, ${rewardIrt}, ${rewardUsdMicros},
+      ${raw.icon ?? 'spark'}, ${raw.imageUrl ?? ''}, ${raw.handle ?? ''}, ${raw.color || '#ff5b1f'},
+      ${Boolean(raw.needsEmail)}, ${Boolean(raw.instant)}, ${prizeType},
+      ${prizeJson ? sql`${prizeJson}::jsonb` : sql`NULL`},
+      ${rewardIrt}, ${rewardUsdMicros},
       ${Boolean(raw.repeatableDaily)}, ${Number(raw.sortOrder ?? 100)}, ${raw.enabled !== false}
     )
     ON CONFLICT ("id") DO UPDATE SET
@@ -2420,6 +2985,13 @@ export async function adminSaveShopTask(
       "description_en" = EXCLUDED."description_en",
       "target_url" = EXCLUDED."target_url",
       "icon" = EXCLUDED."icon",
+      "image_url" = EXCLUDED."image_url",
+      "handle" = EXCLUDED."handle",
+      "color" = EXCLUDED."color",
+      "needs_email" = EXCLUDED."needs_email",
+      "instant" = EXCLUDED."instant",
+      "prize_type" = EXCLUDED."prize_type",
+      "prize_payload" = EXCLUDED."prize_payload",
       "reward_irt" = EXCLUDED."reward_irt",
       "reward_usd_micros" = EXCLUDED."reward_usd_micros",
       "repeatable_daily" = EXCLUDED."repeatable_daily",

@@ -5,28 +5,39 @@ import {
   adminDeleteShopCoupon,
   adminDeleteShopGiftCode,
   adminDeleteShopProduct,
+  adminDeleteShopQuest,
   adminDeleteShopTask,
   adminDeleteShopVariant,
   adminDeliverShopOrder,
-  adminGetEngagementOverview,
   adminGetShopOverview,
+  adminImportProdSellerCatalog,
   adminReviewTaskSubmission,
   adminSaveShopCoupon,
   adminSaveShopGiftCode,
   adminSaveShopProduct,
+  adminSaveShopQuest,
   adminSaveShopTask,
   adminSaveShopVariant,
+  adminSyncProdSellerPricesAndStock,
   adminToggleShopQuest,
   adminUpdateShopSettings,
-  fulfillPaidShopOrder,
   getDb,
+  getShopOrderById,
   rejectShopOrder,
 } from '@vigas/db';
 import { adminErrorResponse, requireAdmin } from '@/lib/admin';
+import { buildAdminOverviewPayload, loadProdSellerStatus } from '@/lib/admin-shop-server';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
 import {
-  getShopPaymentCapabilities,
+  fetchProdSellerProducts,
+  fulfillOrderViaProdSeller,
+  mapProdSellerCatalogToShopProducts,
+  resolveProdSellerApiKey,
+  syncProdSellerOrderStatus,
+} from '@/lib/prodseller';
+import {
+  fulfillPaidOrderWithSupplier,
   notifyCustomerOrderUpdate,
   registerTelegramShopWebhook,
 } from '@/lib/shop-server';
@@ -36,13 +47,8 @@ export async function GET(req: Request) {
   if (auth instanceof Response) return auth;
   if (PREVIEW_MODE) return apiError(503, 'preview_mode', PREVIEW_MESSAGE);
   try {
-    const db = getDb();
-    const [overview, engagement, capabilities] = await Promise.all([
-      adminGetShopOverview(db),
-      adminGetEngagementOverview(db),
-      getShopPaymentCapabilities(db),
-    ]);
-    return privateJson({ ...overview, ...engagement, capabilities });
+    const payload = await buildAdminOverviewPayload();
+    return privateJson(payload);
   } catch (err) {
     return adminErrorResponse(err);
   }
@@ -65,8 +71,72 @@ export async function POST(req: Request) {
 
   try {
     switch (action) {
+      case 'prodseller_status': {
+        const prodseller = await loadProdSellerStatus(db, true);
+        return privateJson({ ok: true, prodseller });
+      }
+      case 'prodseller_import': {
+        const apiKey = await resolveProdSellerApiKey(db);
+        if (!apiKey) return apiError(400, 'missing_api_key', 'کلید API سرویس ProdSeller تنظیم نشده است.');
+        const remote = await fetchProdSellerProducts(apiKey, { skipCache: true });
+        const selectedIds = Array.isArray(body.productIds)
+          ? new Set(body.productIds.map((x) => String(x)))
+          : null;
+        const onlyInStock = body.onlyInStock !== false;
+        const filtered = selectedIds && selectedIds.size > 0
+          ? remote.filter((p) => selectedIds.has(p.id))
+          : onlyInStock
+            ? remote.filter((p) => p.inStock)
+            : remote;
+
+        const marginPct = Math.max(0, Math.min(1000, Number(body.marginPct ?? 30)));
+        const overview = await adminGetShopOverview(db);
+        const mapped = mapProdSellerCatalogToShopProducts(filtered, {
+          marginPct,
+          usdToIrtRate: overview.settings.usdToIrtRate,
+          starsPerUsd: overview.settings.starsPerUsd,
+          onlyInStock: false,
+        });
+        const result = await adminImportProdSellerCatalog(db, mapped, {
+          replaceNonSupplierSeeds: Boolean(body.replaceNonSupplierSeeds),
+        });
+        revalidateTag('shop', { expire: 0 });
+        return privateJson({ ok: true, ...result });
+      }
+      case 'prodseller_sync': {
+        const apiKey = await resolveProdSellerApiKey(db);
+        if (!apiKey) return apiError(400, 'missing_api_key', 'کلید API سرویس ProdSeller تنظیم نشده است.');
+        const remote = await fetchProdSellerProducts(apiKey, { skipCache: true });
+        const result = await adminSyncProdSellerPricesAndStock(db, remote);
+        revalidateTag('shop', { expire: 0 });
+        return privateJson({ ok: true, ...result });
+      }
+      case 'prodseller_retry_order': {
+        const orderId = String(body.orderId ?? '').trim();
+        const existing = await getShopOrderById(db, orderId);
+        if (!existing) return apiError(404, 'not_found', 'سفارش یافت نشد.');
+        const updated = await fulfillOrderViaProdSeller(db, existing);
+        if (updated.status === 'delivered') {
+          await notifyCustomerOrderUpdate(updated).catch(() => undefined);
+        }
+        return privateJson({ ok: true, order: updated });
+      }
+      case 'prodseller_poll_order': {
+        const orderId = String(body.orderId ?? '').trim();
+        const existing = await getShopOrderById(db, orderId);
+        if (!existing) return apiError(404, 'not_found', 'سفارش یافت نشد.');
+        const wasDelivered = existing.status === 'delivered';
+        const updated = await syncProdSellerOrderStatus(db, existing);
+        if (!wasDelivered && updated.status === 'delivered') {
+          await notifyCustomerOrderUpdate(updated).catch(() => undefined);
+        }
+        return privateJson({ ok: true, order: updated });
+      }
       case 'save_settings': {
-        const settings = await adminUpdateShopSettings(db, (body.settings as Parameters<typeof adminUpdateShopSettings>[1]) ?? {});
+        const settings = await adminUpdateShopSettings(
+          db,
+          (body.settings as Parameters<typeof adminUpdateShopSettings>[1]) ?? {},
+        );
         revalidateTag('shop', { expire: 0 });
         return privateJson({ ok: true, settings });
       }
@@ -76,7 +146,7 @@ export async function POST(req: Request) {
       }
       case 'approve_order': {
         const orderId = String(body.orderId ?? '').trim();
-        const order = await fulfillPaidShopOrder(db, orderId, { paymentRef: `admin:${auth.user.email}` });
+        const order = await fulfillPaidOrderWithSupplier(db, orderId, { paymentRef: `admin:${auth.user.email}` });
         if (order) await notifyCustomerOrderUpdate(order).catch(() => undefined);
         return privateJson({ ok: true, order });
       }
@@ -114,6 +184,17 @@ export async function POST(req: Request) {
         });
         return privateJson({ ok: true });
       }
+      case 'save_quest': {
+        const saved = await adminSaveShopQuest(
+          db,
+          (body.quest as Parameters<typeof adminSaveShopQuest>[1]) ?? ({} as Parameters<typeof adminSaveShopQuest>[1]),
+        );
+        return privateJson({ ok: true, ...saved });
+      }
+      case 'delete_quest': {
+        await adminDeleteShopQuest(db, String(body.id ?? ''));
+        return privateJson({ ok: true });
+      }
       case 'save_gift_code': {
         const saved = await adminSaveShopGiftCode(db, {
           code: String(body.code ?? ''),
@@ -128,7 +209,10 @@ export async function POST(req: Request) {
         return privateJson({ ok: true });
       }
       case 'save_product': {
-        const saved = await adminSaveShopProduct(db, (body.product as Parameters<typeof adminSaveShopProduct>[1]) ?? ({} as Parameters<typeof adminSaveShopProduct>[1]));
+        const saved = await adminSaveShopProduct(
+          db,
+          (body.product as Parameters<typeof adminSaveShopProduct>[1]) ?? ({} as Parameters<typeof adminSaveShopProduct>[1]),
+        );
         revalidateTag('shop', { expire: 0 });
         return privateJson({ ok: true, ...saved });
       }
@@ -138,7 +222,10 @@ export async function POST(req: Request) {
         return privateJson({ ok: true });
       }
       case 'save_variant': {
-        const saved = await adminSaveShopVariant(db, (body.variant as Parameters<typeof adminSaveShopVariant>[1]) ?? ({} as Parameters<typeof adminSaveShopVariant>[1]));
+        const saved = await adminSaveShopVariant(
+          db,
+          (body.variant as Parameters<typeof adminSaveShopVariant>[1]) ?? ({} as Parameters<typeof adminSaveShopVariant>[1]),
+        );
         revalidateTag('shop', { expire: 0 });
         return privateJson({ ok: true, ...saved });
       }
@@ -155,7 +242,10 @@ export async function POST(req: Request) {
         return privateJson({ ok: true, ...res });
       }
       case 'save_task': {
-        const saved = await adminSaveShopTask(db, (body.task as Parameters<typeof adminSaveShopTask>[1]) ?? ({} as Parameters<typeof adminSaveShopTask>[1]));
+        const saved = await adminSaveShopTask(
+          db,
+          (body.task as Parameters<typeof adminSaveShopTask>[1]) ?? ({} as Parameters<typeof adminSaveShopTask>[1]),
+        );
         return privateJson({ ok: true, ...saved });
       }
       case 'delete_task': {
@@ -163,7 +253,10 @@ export async function POST(req: Request) {
         return privateJson({ ok: true });
       }
       case 'save_coupon': {
-        const saved = await adminSaveShopCoupon(db, (body.coupon as Parameters<typeof adminSaveShopCoupon>[1]) ?? ({} as Parameters<typeof adminSaveShopCoupon>[1]));
+        const saved = await adminSaveShopCoupon(
+          db,
+          (body.coupon as Parameters<typeof adminSaveShopCoupon>[1]) ?? ({} as Parameters<typeof adminSaveShopCoupon>[1]),
+        );
         return privateJson({ ok: true, ...saved });
       }
       case 'delete_coupon': {
