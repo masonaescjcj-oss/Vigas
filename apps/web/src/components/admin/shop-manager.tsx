@@ -5,9 +5,12 @@ import type {
   AdminShopCouponRow,
   AdminShopMetrics,
   ShopCategoryView,
+  ShopGiftCodeView,
   ShopOrderView,
   ShopProductView,
+  ShopQuestDef,
   ShopSettingsData,
+  ShopTaskSubmissionView,
   ShopUserSummary,
 } from '@vigas/db';
 
@@ -36,6 +39,9 @@ export interface AdminShopOverviewPayload {
   tasks: AdminTaskRow[];
   coupons: AdminShopCouponRow[];
   users: ShopUserSummary[];
+  taskSubmissions?: ShopTaskSubmissionView[];
+  quests?: ShopQuestDef[];
+  giftCodes?: ShopGiftCodeView[];
   capabilities: {
     avexpay: boolean;
     oxapay: boolean;
@@ -50,6 +56,7 @@ type AdminTab = 'orders' | 'products' | 'stock' | 'tasks' | 'users' | 'settings'
 export function ShopManager({ initial }: { initial: AdminShopOverviewPayload | null }) {
   const [data, setData] = useState<AdminShopOverviewPayload | null>(initial);
   const [tab, setTab] = useState<AdminTab>('orders');
+  const [giftForm, setGiftForm] = useState({ code: '', amountUsd: '5', maxUses: '100' });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [orderFilter, setOrderFilter] = useState<string>('all');
@@ -619,6 +626,101 @@ export function ShopManager({ initial }: { initial: AdminShopOverviewPayload | n
               }
             >
               Save Coupon
+            </button>
+          </div>
+
+          <div className="adm-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <strong>Task Review Queue ({(data.taskSubmissions ?? []).filter((s) => s.status === 'review').length} pending)</strong>
+            {(data.taskSubmissions ?? []).length === 0 ? (
+              <div style={{ fontSize: 12.5, color: 'var(--vg-muted)' }}>No task submissions yet.</div>
+            ) : (
+              (data.taskSubmissions ?? []).slice(0, 20).map((s) => (
+                <div key={s.id} style={{ border: '1px solid var(--vg-line)', borderRadius: 10, padding: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div>
+                    <strong style={{ fontSize: 13 }}>{s.taskTitleFa}</strong>
+                    <div style={{ fontSize: 12, color: 'var(--vg-muted)' }}>
+                      {s.userDisplay} · {s.submittedEmail || 'Bot check'} · <b>{s.status}</b>
+                    </div>
+                  </div>
+                  {s.status === 'review' && (
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        style={{ padding: '4px 9px', fontSize: 11.5 }}
+                        disabled={busy}
+                        onClick={() => runAction({ action: 'review_task_submission', submissionId: s.id, decision: 'approve' }, 'Approved & rewarded')}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        style={{ padding: '4px 9px', fontSize: 11.5 }}
+                        disabled={busy}
+                        onClick={() => runAction({ action: 'review_task_submission', submissionId: s.id, decision: 'reject' }, 'Rejected')}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="adm-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <strong>Reward Boxes / Quests ({(data.quests ?? []).length})</strong>
+            {(data.quests ?? []).map((q) => (
+              <div key={q.id} style={{ border: '1px solid var(--vg-line)', borderRadius: 10, padding: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <strong style={{ fontSize: 13.5 }}>{q.title.fa}</strong>
+                  <div style={{ fontSize: 12, color: 'var(--vg-muted)' }}>
+                    {q.title.en} · ${q.valueUsd} · {q.tasks.length} tasks
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  style={{ padding: '4px 9px', fontSize: 11.5 }}
+                  disabled={busy}
+                  onClick={() => runAction({ action: 'toggle_quest', id: q.id, enabled: !q.enabled }, `Box ${q.enabled ? 'disabled' : 'enabled'}`)}
+                >
+                  {q.enabled ? 'Disable' : 'Enable'}
+                </button>
+              </div>
+            ))}
+
+            <hr style={{ borderColor: 'var(--vg-line)', width: '100%' }} />
+            <strong>Wallet Gift Codes ({(data.giftCodes ?? []).length})</strong>
+            {(data.giftCodes ?? []).map((g) => (
+              <div key={g.code} style={{ border: '1px solid var(--vg-line)', borderRadius: 10, padding: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div>
+                  <code>{g.code}</code> — ${(g.amountUsdMicros / 1_000_000).toFixed(2)} (used {g.usedCount}/{g.maxUses ?? '∞'})
+                </div>
+                <button type="button" className="btn ghost" style={{ padding: '4px 9px', fontSize: 11.5 }} onClick={() => runAction({ action: 'delete_gift_code', code: g.code }, 'Gift code deleted')}>
+                  Delete
+                </button>
+              </div>
+            ))}
+            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr 0.8fr', gap: 8 }}>
+              <input className="inp" placeholder="CODE (e.g. VIGAS10)" value={giftForm.code} onChange={(e) => setGiftForm({ ...giftForm, code: e.target.value })} />
+              <input className="inp" type="number" step="0.5" placeholder="$ USD" value={giftForm.amountUsd} onChange={(e) => setGiftForm({ ...giftForm, amountUsd: e.target.value })} />
+              <input className="inp" type="number" placeholder="Max uses" value={giftForm.maxUses} onChange={(e) => setGiftForm({ ...giftForm, maxUses: e.target.value })} />
+            </div>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy || !giftForm.code.trim()}
+              onClick={async () => {
+                const ok = await runAction(
+                  { action: 'save_gift_code', code: giftForm.code, amountUsd: Number(giftForm.amountUsd || 5), maxUses: Number(giftForm.maxUses || 0) || null },
+                  'Gift code saved',
+                );
+                if (ok) setGiftForm({ code: '', amountUsd: '5', maxUses: '100' });
+              }}
+            >
+              Save Gift Code
             </button>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { adminGetShopOverview, getDb } from '@vigas/db';
+import { adminGetEngagementOverview, adminGetShopOverview, getDb } from '@vigas/db';
 import { AdminPage, AdminSkeleton } from '@/components/admin/admin-shell';
 import { ShopManager, type AdminShopOverviewPayload } from '@/components/admin/shop-manager';
 import { getAdminUser } from '@/lib/admin';
@@ -40,9 +40,10 @@ async function AdminShopLoader() {
   const db = getDb();
   const initial: AdminShopOverviewPayload | null = await Promise.all([
     adminGetShopOverview(db),
+    adminGetEngagementOverview(db),
     getShopPaymentCapabilities(db),
   ])
-    .then(([overview, capabilities]) => ({ ...overview, capabilities }))
+    .then(([overview, engagement, capabilities]) => ({ ...overview, ...engagement, capabilities }))
     .catch(() => null);
 
   return <ShopManager initial={initial} />;

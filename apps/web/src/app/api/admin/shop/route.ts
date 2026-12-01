@@ -3,15 +3,20 @@ import {
   adminAddShopStockItems,
   adminAdjustShopWallet,
   adminDeleteShopCoupon,
+  adminDeleteShopGiftCode,
   adminDeleteShopProduct,
   adminDeleteShopTask,
   adminDeleteShopVariant,
   adminDeliverShopOrder,
+  adminGetEngagementOverview,
   adminGetShopOverview,
+  adminReviewTaskSubmission,
   adminSaveShopCoupon,
+  adminSaveShopGiftCode,
   adminSaveShopProduct,
   adminSaveShopTask,
   adminSaveShopVariant,
+  adminToggleShopQuest,
   adminUpdateShopSettings,
   fulfillPaidShopOrder,
   getDb,
@@ -32,11 +37,12 @@ export async function GET(req: Request) {
   if (PREVIEW_MODE) return apiError(503, 'preview_mode', PREVIEW_MESSAGE);
   try {
     const db = getDb();
-    const [overview, capabilities] = await Promise.all([
+    const [overview, engagement, capabilities] = await Promise.all([
       adminGetShopOverview(db),
+      adminGetEngagementOverview(db),
       getShopPaymentCapabilities(db),
     ]);
-    return privateJson({ ...overview, capabilities });
+    return privateJson({ ...overview, ...engagement, capabilities });
   } catch (err) {
     return adminErrorResponse(err);
   }
@@ -92,20 +98,53 @@ export async function POST(req: Request) {
         if (order) await notifyCustomerOrderUpdate(order).catch(() => undefined);
         return privateJson({ ok: true, order });
       }
+      case 'review_task_submission': {
+        const res = await adminReviewTaskSubmission(db, {
+          submissionId: String(body.submissionId ?? '').trim(),
+          decision: body.decision === 'reject' ? 'reject' : 'approve',
+          adminEmail: auth.user.email,
+          note: typeof body.note === 'string' ? body.note : undefined,
+        });
+        return privateJson({ ok: true, ...res });
+      }
+      case 'toggle_quest': {
+        await adminToggleShopQuest(db, {
+          id: String(body.id ?? '').trim(),
+          enabled: Boolean(body.enabled),
+        });
+        return privateJson({ ok: true });
+      }
+      case 'save_gift_code': {
+        const saved = await adminSaveShopGiftCode(db, {
+          code: String(body.code ?? ''),
+          amountUsd: Number(body.amountUsd ?? 5),
+          maxUses: body.maxUses != null ? Number(body.maxUses) : null,
+          enabled: body.enabled !== false,
+        });
+        return privateJson({ ok: true, ...saved });
+      }
+      case 'delete_gift_code': {
+        await adminDeleteShopGiftCode(db, String(body.code ?? ''));
+        return privateJson({ ok: true });
+      }
       case 'save_product': {
         const saved = await adminSaveShopProduct(db, (body.product as Parameters<typeof adminSaveShopProduct>[1]) ?? ({} as Parameters<typeof adminSaveShopProduct>[1]));
+        revalidateTag('shop', { expire: 0 });
         return privateJson({ ok: true, ...saved });
       }
       case 'delete_product': {
         await adminDeleteShopProduct(db, String(body.slug ?? ''));
+        revalidateTag('shop', { expire: 0 });
         return privateJson({ ok: true });
       }
       case 'save_variant': {
         const saved = await adminSaveShopVariant(db, (body.variant as Parameters<typeof adminSaveShopVariant>[1]) ?? ({} as Parameters<typeof adminSaveShopVariant>[1]));
+        revalidateTag('shop', { expire: 0 });
         return privateJson({ ok: true, ...saved });
       }
       case 'delete_variant': {
         await adminDeleteShopVariant(db, String(body.id ?? ''));
+        revalidateTag('shop', { expire: 0 });
         return privateJson({ ok: true });
       }
       case 'add_stock': {

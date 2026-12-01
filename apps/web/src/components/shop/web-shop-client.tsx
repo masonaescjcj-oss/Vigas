@@ -1,1308 +1,1843 @@
 'use client';
 
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type {
-  ShopCatalogData,
-  ShopEdition,
-  ShopOrderView,
-  ShopPaymentMethod,
-  ShopProductView,
-  ShopTaskView,
-  ShopUserSummary,
-  ShopVariantView,
-} from '@vigas/db';
-import { Icon, LogoMark } from '../ui';
+import React, { useMemo, useState } from 'react';
 import {
-  formatIrt,
-  formatProductPriceRange,
-  formatShopMoney,
-  formatUsdMicros,
-  ShopBrandLogo,
-  ShopProductCover,
-} from './shop-visuals';
-import './shop.css';
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  Gift,
+  Headphones,
+  ListChecks,
+  Moon,
+  Package,
+  Plus,
+  QrCode,
+  Search,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Store,
+  Sun,
+  User,
+  Wallet,
+  Zap,
+} from 'lucide-react';
+import type { ShopCatalogData, ShopFigmaTaskDef, ShopQuestDef } from '@vigas/db';
+import './vigas-store.css';
+import { Checkout, OrderRow, RedeemGiftModal, TxnList } from './shop-checkout';
+import {
+  formatMoney,
+  formatNum,
+  ShopStoreProvider,
+  STORE_CATS,
+  TOPUP_PRESETS,
+  tr,
+  useShopStore,
+  type StoreCat,
+  type StoreProduct,
+} from './shop-store';
+import {
+  CouponList,
+  DailyCheckin,
+  filterShopTasks,
+  QuestCard,
+  QuestDetail,
+  TaskCard,
+  TaskDetail,
+  TaskFilters,
+  TasksSummary,
+} from './shop-tasks';
+import { Badge, CopyButton, Logo, Price, ProductArt, Rating, Segmented, Stepper } from './shop-ui';
 
-interface WebShopBootstrap {
-  sessionToken: string;
-  user: ShopUserSummary;
-  tasks: ShopTaskView[];
-  orders: ShopOrderView[];
-  paymentCapabilities: {
-    avexpay: boolean;
-    oxapay: boolean;
-    stars: boolean;
-    card: boolean;
-  };
-  referralBotLink: string;
-}
-
-const SHOP_FAQS = [
-  {
-    qFa: 'تحویل اشتراک‌ها و بسته‌های اعتبار API چقدر زمان می‌برد؟',
-    aFa: 'شارژ اعتبار API ویگاس و محصولات انبار خودکار (کدهای لینکدین، ایرتیبل و گیفت‌کارت‌ها) بلافاصله و در کمتر از ۵ ثانیه پس از پرداخت در بخش «سفارش‌های من» نمایش داده می‌شوند. فعال‌سازی اشتراک روی ایمیل شخصی معمولاً بین ۵ تا ۴۵ دقیقه انجام می‌شود.',
-    qEn: 'How fast is order delivery?',
-    aEn: 'Vigas API Credits and auto-stock items (LinkedIn, Airtable, Gift Cards) deliver automatically within 5 seconds. Custom email upgrades typically complete in 5–45 minutes.',
-  },
-  {
-    qFa: 'روش‌های پرداخت در ویگاس استور چیست؟',
-    aFa: 'در نسخه فارسی امکان پرداخت ریالی از طریق کارت‌به‌کارت، رمزارز (USDT و TON از طریق درگاه‌های AvexPay و OxaPay) و کیف‌پول فروشگاه فراهم است. در نسخه انگلیسی پرداخت دلاری با AvexPay، OxaPay و Telegram Stars پشتیبانی می‌شود.',
-    qEn: 'Which payment methods are supported?',
-    aEn: 'Pay with AvexPay (USDT, TON, BTC, Cards), OxaPay crypto, Telegram Stars inside the Mini App, store wallet balance, or Iranian card-to-card in the Persian edition.',
-  },
-  {
-    qFa: 'سیستم تسک‌ها و پاداش کیف‌پول چگونه کار می‌کند؟',
-    aFa: 'با انجام چک‌این روزانه، عضویت در کانال و گروه و دعوت دوستان از طریق لینک اختصاصی، اعتبار هدیه دریافت می‌کنید. این اعتبار تا سقف ۳۰٪ مبلغ هر سفارش قابل کسر است و ۵٪ اولین خرید هر دوست دعوت‌شده به کیف‌پول شما اضافه می‌شود.',
-    qEn: 'How do Tasks & Referral rewards work?',
-    aEn: 'Earn bonus credit from daily check-ins, social tasks, and referrals. Cover up to 30% of any order with bonus credit, plus earn 5% on your invited friends’ first purchase.',
-  },
-  {
-    qFa: 'شرایط گارانتی و پشتیبانی محصولات چگونه است؟',
-    aFa: 'تمامی اشتراک‌ها و لایسنس‌ها اورجینال هستند و مدت گارانتی دقیق هر محصول روی صفحه آن درج شده است. در صورت بروز هرگونه اختلال طی دوره گارانتی، تعویض فوری یا بازگشت کامل وجه به کیف‌پول انجام می‌شود.',
-    qEn: 'What warranty is included?',
-    aEn: 'Every product is 100% genuine with explicit warranty terms listed on its page, backed by 24/7 Telegram support and instant replacement or refund.',
-  },
-];
-
-function stripLeadingEmoji(str: string): string {
-  return str.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '').trim();
-}
+type AppTab = 'store' | 'tasks' | 'orders' | 'wallet' | 'profile';
 
 export function WebShopClient({
   initialCatalog,
-  initialProductSlug = null,
-  initialEdition = 'fa',
+  initialProductSlug,
 }: {
   initialCatalog: ShopCatalogData;
-  initialProductSlug?: string | null;
-  initialEdition?: ShopEdition;
+  initialProductSlug?: string;
 }) {
-  const [edition, setEdition] = useState<ShopEdition>(initialEdition);
-  const [boot, setBoot] = useState<WebShopBootstrap | null>(null);
-  const [search, setSearch] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<'popular' | 'price_asc' | 'price_desc' | 'rating'>('popular');
-  const [openFaq, setOpenFaq] = useState<number>(0);
-
-  // Slide-over drawer state
-  const [drawer, setDrawer] = useState<'none' | 'checkout' | 'orders' | 'tasks'>('none');
-
-  // Dedicated product page OR quick-buy drawer selection
-  const pdpProduct = useMemo(
-    () => (initialProductSlug ? initialCatalog.products.find((p) => p.slug === initialProductSlug) ?? null : null),
-    [initialCatalog.products, initialProductSlug],
+  return (
+    <ShopStoreProvider initialCatalog={initialCatalog} initialLang="fa">
+      <WebStoreInner initialProductSlug={initialProductSlug} />
+    </ShopStoreProvider>
   );
-  const [checkoutProduct, setCheckoutProduct] = useState<ShopProductView | null>(pdpProduct);
-  const [selectedVariant, setSelectedVariant] = useState<ShopVariantView | null>(pdpProduct?.variants[0] ?? null);
-  const [qty, setQty] = useState(1);
-  const [customerInput, setCustomerInput] = useState('');
-  const [couponInput, setCouponInput] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number } | null>(null);
-  const [useBonus, setUseBonus] = useState(true);
-  const [payMethod, setPayMethod] = useState<ShopPaymentMethod>(initialEdition === 'fa' ? 'card' : 'avexpay');
-  const [submitting, setSubmitting] = useState(false);
+}
 
-  // Card receipt dialog
-  const [receiptOrder, setReceiptOrder] = useState<ShopOrderView | null>(null);
-  const [receiptRef, setReceiptRef] = useState('');
-  const [receiptLast4, setReceiptLast4] = useState('');
-  const [toast, setToast] = useState<string | null>(null);
+function WebStoreInner({ initialProductSlug }: { initialProductSlug?: string }) {
+  const { lang, theme, byId } = useShopStore();
+  const initialProduct = initialProductSlug ? byId(initialProductSlug) ?? null : null;
+  const [surface, setSurface] = useState<'landing' | 'app'>(initialProduct ? 'app' : 'landing');
+  const [tab, setTab] = useState<AppTab>('store');
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(initialProduct?.id ?? null);
+  const [activeTask, setActiveTask] = useState<ShopFigmaTaskDef | null>(null);
+  const [activeQuest, setActiveQuest] = useState<ShopQuestDef | null>(null);
+  const [showRedeem, setShowRedeem] = useState(false);
 
-  const isFa = edition === 'fa';
-  const currency = isFa ? 'irt' : 'usd';
-  const settings = initialCatalog.settings;
-  const activeProduct = pdpProduct ?? checkoutProduct;
+  const selectedProduct = selectedProductId ? byId(selectedProductId) ?? null : null;
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3400);
-  }, []);
-
-  const refreshBoot = useCallback(async (ed?: ShopEdition) => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const res = await fetch('/api/shop/bootstrap', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          refCode: params.get('ref') || undefined,
-          reconcileOrder: params.get('order') || undefined,
-          edition: ed,
-        }),
-        cache: 'no-store',
-      });
-      const json = (await res.json()) as WebShopBootstrap;
-      if (json.user) {
-        setBoot(json);
-        if (!ed) {
-          setEdition(json.user.edition);
-          setPayMethod(json.user.edition === 'fa' ? 'card' : 'avexpay');
-        }
-      }
-      if (params.get('checkout') === 'success') {
-        showToast(isFa ? 'پرداخت شما با موفقیت ثبت و بررسی شد.' : 'Payment verified successfully.');
-        setDrawer('orders');
-      }
-    } catch {
-      // keep SSR catalog intact
-    }
-  }, [isFa, showToast]);
-
-  useEffect(() => {
-    let active = true;
-    const run = async () => {
-      if (!active) return;
-      await refreshBoot();
-    };
-    void run();
-    return () => {
-      active = false;
-    };
-  }, [refreshBoot]);
-
-  const switchEdition = async (next: ShopEdition) => {
-    setEdition(next);
-    setPayMethod(next === 'fa' ? 'card' : 'avexpay');
-    setAppliedCoupon(null);
-    await fetch('/api/shop/edition', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ edition: next }),
-    }).catch(() => undefined);
-    void refreshBoot(next);
+  const enterApp = (nextTab: AppTab = 'store', p?: StoreProduct | null) => {
+    setTab(nextTab);
+    setSelectedProductId(p ? p.id : null);
+    setSurface('app');
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openQuickCheckout = (p: ShopProductView, variant?: ShopVariantView) => {
-    setCheckoutProduct(p);
-    setSelectedVariant(variant ?? p.variants[0] ?? null);
-    setQty(1);
-    setCustomerInput(p.slug === 'vigas-api-credit' && boot?.user.email ? boot.user.email : '');
-    setCouponInput('');
-    setAppliedCoupon(null);
-    setUseBonus(true);
-    setDrawer('checkout');
-  };
+  return (
+    <div className="vgs" dir={lang === 'fa' ? 'rtl' : 'ltr'} data-vgs-theme={theme}>
+      {surface === 'landing' ? (
+        <LandingView
+          onEnterApp={enterApp}
+          onOpenTask={(tk) => setActiveTask(tk)}
+          onOpenQuest={(q) => setActiveQuest(q)}
+        />
+      ) : (
+        <WebAppView
+          tab={tab}
+          selectedProduct={selectedProduct}
+          onGo={(nextTab, p) => {
+            setTab(nextTab);
+            setSelectedProductId(p ? p.id : null);
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onBackToLanding={() => setSurface('landing')}
+          onOpenTask={(tk) => setActiveTask(tk)}
+          onOpenQuest={(q) => setActiveQuest(q)}
+          onOpenRedeem={() => setShowRedeem(true)}
+        />
+      )}
 
-  const filteredProducts = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = initialCatalog.products.filter((p) => {
-      if (activeCategory !== 'all' && p.categorySlug !== activeCategory) return false;
-      if (!q) return true;
-      return `${p.titleFa} ${p.titleEn} ${p.brand} ${p.subtitleFa} ${p.subtitleEn}`.toLowerCase().includes(q);
-    });
-    if (sortBy === 'price_asc') return [...list].sort((a, b) => a.minUsdMicros - b.minUsdMicros);
-    if (sortBy === 'price_desc') return [...list].sort((a, b) => b.minUsdMicros - a.minUsdMicros);
-    if (sortBy === 'rating') return [...list].sort((a, b) => b.rating - a.rating || b.soldCount - a.soldCount);
-    return [...list].sort((a, b) => b.soldCount - a.soldCount);
-  }, [initialCatalog.products, activeCategory, search, sortBy]);
+      {activeTask && <TaskDetail task={activeTask} onClose={() => setActiveTask(null)} />}
+      {activeQuest && (
+        <QuestDetail
+          quest={activeQuest}
+          onClose={() => setActiveQuest(null)}
+          onSelectSubTask={(tk) => setActiveTask(tk)}
+        />
+      )}
+      {showRedeem && <RedeemGiftModal onClose={() => setShowRedeem(false)} />}
+    </div>
+  );
+}
 
-  const featuredBoard = useMemo(() => {
-    const priority = ['chatgpt-plus', 'claude-pro', 'google-gemini-pro', 'vigas-api-credit', 'telegram-premium'];
-    const picked = priority
-      .map((slug) => initialCatalog.products.find((p) => p.slug === slug))
-      .filter((p): p is ShopProductView => Boolean(p));
-    return picked.length >= 4 ? picked : initialCatalog.products.slice(0, 5);
-  }, [initialCatalog.products]);
+/* ─────────────────────────── EDITORIAL LANDING ─────────────────────────── */
 
-  const quote = useMemo(() => {
-    if (!selectedVariant) return null;
-    const unit = isFa ? selectedVariant.resolvedIrt : selectedVariant.priceUsdMicros;
-    const subtotal = unit * qty;
-    const discount = appliedCoupon ? Math.min(appliedCoupon.discount, subtotal) : 0;
-    const afterCoupon = Math.max(0, subtotal - discount);
-    const availBonus = boot ? (isFa ? boot.user.wallet.bonusIrt : boot.user.wallet.bonusUsdMicros) : 0;
-    const bonusUsed = useBonus ? Math.min(availBonus, Math.floor((afterCoupon * settings.maxBonusPct) / 100)) : 0;
-    const payable = Math.max(0, afterCoupon - bonusUsed);
-    return { unit, subtotal, discount, bonusUsed, payable, availBonus };
-  }, [selectedVariant, isFa, qty, appliedCoupon, boot, useBonus, settings.maxBonusPct]);
+function LandingView({
+  onEnterApp,
+  onOpenTask,
+  onOpenQuest,
+}: {
+  onEnterApp: (tab?: AppTab, p?: StoreProduct | null) => void;
+  onOpenTask: (t: ShopFigmaTaskDef) => void;
+  onOpenQuest: (q: ShopQuestDef) => void;
+}) {
+  const { lang, setLang, theme, setTheme, products, tasks, quests, rate } = useShopStore();
+  const fa = lang === 'fa';
+  const Arrow = fa ? ArrowLeft : ArrowRight;
 
-  const handleApplyCoupon = async () => {
-    if (!couponInput.trim() || !quote) return;
-    const res = await fetch('/api/shop/coupons/validate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: couponInput.trim(), currency, subtotal: quote.subtotal }),
-    });
-    const json = (await res.json()) as { code?: string; discount?: number; error?: { message?: string } };
-    if (!res.ok || !json.code) {
-      showToast(json.error?.message || (isFa ? 'کد تخفیف معتبر نیست.' : 'Invalid promo code.'));
-      return;
-    }
-    setAppliedCoupon({ code: json.code, discount: Number(json.discount ?? 0) });
-    showToast(isFa ? `کد تخفیف ${json.code} اعمال شد.` : `Promo code ${json.code} applied.`);
-  };
+  const liveDeals = useMemo(() => {
+    const ids = ['chatgpt', 'claude', 'gemini', 'cursor', 'vigas-api'];
+    const picked = ids.map((id) => products.find((p) => p.id === id)).filter((x): x is StoreProduct => Boolean(x));
+    return picked.length >= 4 ? picked : products.slice(0, 5);
+  }, [products]);
 
-  const handlePlaceOrder = async () => {
-    if (!activeProduct || !selectedVariant) return;
-    if (activeProduct.requiresInput && !customerInput.trim()) {
-      showToast(isFa ? `لطفاً ${activeProduct.inputLabelFa} را وارد کنید.` : `Please fill in ${activeProduct.inputLabelEn}.`);
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/shop/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          variantId: selectedVariant.id,
-          qty,
-          edition,
-          paymentMethod: payMethod,
-          customerInput: customerInput.trim(),
-          couponCode: appliedCoupon?.code || undefined,
-          useBonus,
-          useWalletCash: payMethod === 'wallet',
-          returnPath: pdpProduct ? `/shop/p/${pdpProduct.slug}` : '/shop',
-        }),
-      });
-      const json = (await res.json()) as {
-        order?: ShopOrderView;
-        mode?: string;
-        checkoutUrl?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok || !json.order) {
-        showToast(json.error?.message || (isFa ? 'ثبت سفارش انجام نشد.' : 'Could not complete order.'));
-        return;
-      }
-      setDrawer('none');
-      await refreshBoot(edition);
-      if (json.mode === 'instant') {
-        setDrawer('orders');
-        showToast(isFa ? 'سفارش شما ثبت و تحویل داده شد.' : 'Order completed & delivered.');
-      } else if (json.mode === 'redirect' && json.checkoutUrl) {
-        window.location.href = json.checkoutUrl;
-      } else {
-        setReceiptOrder(json.order);
-        setReceiptRef('');
-        setReceiptLast4('');
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const bestSellers = useMemo(() => products.slice(0, 8), [products]);
+  const tickerItems = useMemo(() => [...products.slice(0, 10), ...products.slice(0, 10)], [products]);
 
-  const handleSubmitReceipt = async () => {
-    if (!receiptOrder || !receiptRef.trim()) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/shop/orders', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderId: receiptOrder.id,
-          paymentRef: receiptRef.trim(),
-          cardLast4: receiptLast4.trim(),
-        }),
-      });
-      if (!res.ok) {
-        showToast(isFa ? 'خطا در ثبت رسید پرداخت.' : 'Could not submit receipt.');
-        return;
-      }
-      setReceiptOrder(null);
-      setDrawer('orders');
-      showToast(isFa ? 'رسید شما ثبت شد و برای تایید سریع ارسال گردید.' : 'Receipt submitted for verification.');
-      await refreshBoot(edition);
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  return (
+    <div>
+      {/* Sticky Header */}
+      <header className="vgs-header">
+        <div className="vgs-header-inner">
+          <a href="https://vigas.app" style={{ display: 'inline-flex', alignItems: 'center' }}>
+            <Logo sub={fa ? 'استور' : 'Store'} />
+          </a>
 
-  const handleClaimTask = async (t: ShopTaskView) => {
-    if (t.targetUrl) window.open(t.targetUrl, '_blank', 'noopener,noreferrer');
-    const res = await fetch('/api/shop/tasks/claim', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ taskId: t.id }),
-    });
-    const json = (await res.json()) as { error?: { message?: string } };
-    if (!res.ok) {
-      showToast(json.error?.message || (isFa ? 'امکان دریافت پاداش وجود ندارد.' : 'Could not claim reward.'));
-      return;
-    }
-    showToast(isFa ? 'پاداش با موفقیت به کیف‌پول فروشگاه اضافه شد.' : 'Reward added to your store wallet.');
-    await refreshBoot(edition);
-  };
+          <nav className="vgs-nav" style={{ marginInlineStart: 12 }}>
+            <a href="https://vigas.app/models">{fa ? 'مدل‌ها' : 'Models'}</a>
+            <a href="https://vigas.app/leaderboard">{fa ? 'رتبه‌بندی' : 'Leaderboard'}</a>
+            <a href="https://vigas.app/tools">{fa ? 'ابزارها' : 'Tools'}</a>
+            <a href="https://vigas.app/news">{fa ? 'اخبار' : 'News'}</a>
+            <a href="https://vigas.app/api">API</a>
+            <a
+              href="#store-catalog"
+              onClick={(e) => {
+                e.preventDefault();
+                onEnterApp('store');
+              }}
+              className="is-active"
+            >
+              {fa ? 'فروشگاه' : 'Store'}
+            </a>
+          </nav>
 
-  const jumpToCategory = (catSlug: string) => {
-    setActiveCategory(catSlug);
-    const el = document.getElementById('catalog');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+          <div style={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label="Toggle theme"
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 999,
+                border: '1px solid var(--vg-line-strong)',
+                background: 'var(--vg-surface)',
+                display: 'grid',
+                placeItems: 'center',
+              }}
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
 
-  // Reusable Checkout Configurator (used both on /shop/p/[slug] page & Quick-Buy Drawer)
-  const renderCheckoutForm = (product: ShopProductView) => {
-    const variant = selectedVariant && selectedVariant.productSlug === product.slug ? selectedVariant : product.variants[0]!;
-    const unit = isFa ? variant.resolvedIrt : variant.priceUsdMicros;
-    const subtotal = unit * qty;
-    const discount = appliedCoupon ? Math.min(appliedCoupon.discount, subtotal) : 0;
-    const afterCoupon = Math.max(0, subtotal - discount);
-    const availBonus = boot ? (isFa ? boot.user.wallet.bonusIrt : boot.user.wallet.bonusUsdMicros) : 0;
-    const bonusUsed = useBonus ? Math.min(availBonus, Math.floor((afterCoupon * settings.maxBonusPct) / 100)) : 0;
-    const payable = Math.max(0, afterCoupon - bonusUsed);
+            <Segmented
+              value={lang}
+              onChange={setLang}
+              options={[
+                { v: 'fa', label: 'فا' },
+                { v: 'en', label: 'EN' },
+              ]}
+            />
 
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Plan Selection */}
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--sh-muted)', marginBottom: 8 }}>
-            {isFa ? 'انتخاب پلن و مدت اشتراک' : 'Select Plan & Duration'}
+            <a
+              href="/tg-shop"
+              className="vgs-btn-ghost vgs-hide-sm"
+              style={{
+                height: 36,
+                borderRadius: 999,
+                padding: '0 14px',
+                fontSize: 12.5,
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Send size={13} color="#2aabee" />
+              {fa ? 'مینی‌اپ تلگرام' : 'TG Mini App'}
+            </a>
+
+            <button
+              type="button"
+              onClick={() => onEnterApp('store')}
+              className="vgs-btn-accent"
+              style={{
+                height: 36,
+                borderRadius: 999,
+                padding: '0 16px',
+                fontSize: 12.5,
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              {fa ? 'ورود به فروشگاه' : 'Open Store'}
+              <Arrow size={14} />
+            </button>
           </div>
-          <div className="vg-detail-variants">
-            {product.variants.map((v) => {
-              const on = v.id === variant.id;
+        </div>
+      </header>
+
+      {/* LIVE Marquee Ticker */}
+      <div
+        style={{
+          borderBottom: '1px solid var(--vg-line)',
+          background: 'var(--vg-surface)',
+          height: 38,
+          display: 'flex',
+          alignItems: 'center',
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            zIndex: 2,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '0 14px',
+            height: '100%',
+            background: 'var(--vg-surface)',
+            borderInlineEnd: '1px solid var(--vg-line)',
+            fontSize: 11,
+            fontWeight: 800,
+            color: 'var(--vg-mint)',
+            flexShrink: 0,
+          }}
+        >
+          <span className="vgs-pulse" style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--vg-mint)' }} />
+          LIVE
+        </div>
+        <div style={{ overflow: 'hidden', flex: 1 }}>
+          <div className="vgs-anim-marquee" dir="ltr">
+            {tickerItems.map((p, idx) => {
+              const pl = p.plans[0];
+              const pct = pl?.was && pl.was > pl.usd ? Math.round(((pl.was - pl.usd) / pl.was) * 100) : 0;
               return (
                 <button
-                  key={v.id}
+                  key={`${p.id}-${idx}`}
                   type="button"
-                  className={`vg-variant-card${on ? ' on' : ''}`}
-                  onClick={() => {
-                    setSelectedVariant(v);
-                    setQty(1);
-                    setAppliedCoupon(null);
+                  onClick={() => onEnterApp('store', p)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '0 18px',
+                    fontSize: 12,
+                    color: 'var(--vg-ink-2)',
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  {on && (
-                    <span className="vg-variant-check">
-                      <Icon name="check" size={11} />
+                  <strong style={{ color: 'var(--vg-ink)', fontWeight: 700 }}>{tr(p.name, lang)}</strong>
+                  <span className="vgs-mono" style={{ color: 'var(--vg-ink-2)' }}>
+                    {pl ? formatMoney(pl.usd, lang, { short: true, rate }) : ''}
+                  </span>
+                  {pct > 0 && (
+                    <span className="vgs-mono" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--vg-mint)' }}>
+                      -{pct}%
                     </span>
                   )}
-                  <span style={{ fontSize: 12.5, fontWeight: 700 }}>{isFa ? v.titleFa : v.titleEn}</span>
-                  <strong style={{ fontSize: 15, color: on ? '#fff' : 'var(--sh-gold)' }}>
-                    {isFa ? formatIrt(v.resolvedIrt, 'fa') : formatUsdMicros(v.priceUsdMicros)}
-                  </strong>
-                  <span style={{ fontSize: 11, color: 'var(--sh-muted)' }}>{isFa ? v.subtitleFa : v.subtitleEn}</span>
                 </button>
               );
             })}
           </div>
         </div>
-
-        {/* Quantity */}
-        <div className="vg-qty-box">
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 13.5 }}>{isFa ? 'تعداد' : 'Quantity'}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--sh-muted)' }}>
-              {isFa
-                ? `${variant.availableStock} عدد موجود در انبار`
-                : `${variant.availableStock} available in stock`}
-            </div>
-          </div>
-          <div className="vg-qty-stepper">
-            <button type="button" onClick={() => setQty((n) => Math.max(1, n - 1))}>
-              −
-            </button>
-            <strong style={{ minWidth: 20, textAlign: 'center', fontSize: 14 }}>{qty}</strong>
-            <button type="button" onClick={() => setQty((n) => Math.min(variant.maxQty, variant.availableStock, n + 1))}>
-              +
-            </button>
-          </div>
-        </div>
-
-        {/* Customer target email / username */}
-        {product.requiresInput && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--sh-ink-2)' }}>
-              {isFa ? product.inputLabelFa : product.inputLabelEn}
-            </label>
-            <input
-              className="vg-sh-input"
-              dir="ltr"
-              value={customerInput}
-              onChange={(e) => setCustomerInput(e.target.value)}
-              placeholder={product.inputPlaceholder}
-            />
-          </div>
-        )}
-
-        {/* Promo code */}
-        <div style={{ display: 'flex', gap: 8 }}>
-          <input
-            className="vg-sh-input"
-            dir="ltr"
-            value={couponInput}
-            onChange={(e) => setCouponInput(e.target.value)}
-            placeholder={isFa ? 'کد تخفیف (مثلاً VIGAS10)' : 'Promo code (e.g. VIGAS10)'}
-          />
-          <button type="button" className="vg-es-btn-ghost" onClick={handleApplyCoupon}>
-            {isFa ? 'اعمال' : 'Apply'}
-          </button>
-        </div>
-
-        {availBonus > 0 && (
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: 12.5,
-              color: 'var(--sh-ink-2)',
-              cursor: 'pointer',
-            }}
-          >
-            <span>
-              {isFa
-                ? `استفاده از پاداش تسک‌ها (تا ${settings.maxBonusPct}٪ سفارش)`
-                : `Apply Task Bonus (up to ${settings.maxBonusPct}%)`}
-            </span>
-            <input type="checkbox" checked={useBonus} onChange={(e) => setUseBonus(e.target.checked)} />
-          </label>
-        )}
-
-        {/* Payment Method */}
-        <div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--sh-muted)', marginBottom: 8 }}>
-            {isFa ? 'روش پرداخت' : 'Payment Method'}
-          </div>
-          <div className="vg-pay-grid">
-            {isFa && (
-              <button type="button" className={`vg-pay-opt${payMethod === 'card' ? ' on' : ''}`} onClick={() => setPayMethod('card')}>
-                <strong style={{ fontSize: 13 }}>{isFa ? 'کارت‌به‌کارت ریالی' : 'Bank Card'}</strong>
-                <span style={{ fontSize: 11, color: 'var(--sh-muted)' }}>تایید سریع رسید</span>
-              </button>
-            )}
-            {(boot?.paymentCapabilities.avexpay ?? true) && (
-              <button type="button" className={`vg-pay-opt${payMethod === 'avexpay' ? ' on' : ''}`} onClick={() => setPayMethod('avexpay')}>
-                <strong style={{ fontSize: 13 }}>AvexPay</strong>
-                <span style={{ fontSize: 11, color: 'var(--sh-muted)' }}>USDT · TON · Crypto</span>
-              </button>
-            )}
-            {boot?.paymentCapabilities.oxapay && (
-              <button type="button" className={`vg-pay-opt${payMethod === 'oxapay' ? ' on' : ''}`} onClick={() => setPayMethod('oxapay')}>
-                <strong style={{ fontSize: 13 }}>OxaPay</strong>
-                <span style={{ fontSize: 11, color: 'var(--sh-muted)' }}>رمزارز مستقیم</span>
-              </button>
-            )}
-            <button type="button" className={`vg-pay-opt${payMethod === 'wallet' ? ' on' : ''}`} onClick={() => setPayMethod('wallet')}>
-              <strong style={{ fontSize: 13 }}>{isFa ? 'کیف‌پول فروشگاه' : 'Store Wallet'}</strong>
-              <span style={{ fontSize: 11, color: 'var(--sh-muted)' }}>
-                {boot ? formatShopMoney(isFa ? boot.user.wallet.cashIrt : boot.user.wallet.cashUsdMicros, currency, edition) : '0'}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Summary + Primary Buy CTA */}
-        <div
-          style={{
-            borderTop: '1px solid var(--sh-border)',
-            paddingTop: 14,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
-          {(discount > 0 || bonusUsed > 0) && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, color: '#4ade80' }}>
-              <span>{isFa ? 'تخفیف و کسر پاداش' : 'Discounts applied'}</span>
-              <span>−{formatShopMoney(discount + bonusUsed, currency, edition)}</span>
-            </div>
-          )}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <span style={{ fontSize: 13, color: 'var(--sh-muted)' }}>{isFa ? 'مبلغ قابل پرداخت' : 'Total payable'}</span>
-            <strong style={{ fontSize: 20 }}>{formatShopMoney(payable, currency, edition)}</strong>
-          </div>
-          <button
-            type="button"
-            className="vg-es-btn-primary"
-            style={{ width: '100%', height: 46, fontSize: 14.5, marginTop: 4 }}
-            disabled={submitting}
-            onClick={handlePlaceOrder}
-          >
-            {submitting
-              ? isFa
-                ? 'در حال ثبت سفارش…'
-                : 'Processing…'
-              : isFa
-                ? `ادامه و پرداخت ${formatIrt(payable, 'fa')}`
-                : `Pay ${formatUsdMicros(payable)}`}
-          </button>
-        </div>
       </div>
-    );
-  };
 
-  return (
-    <div className="vg-es-root" dir={isFa ? 'rtl' : 'ltr'} lang={edition}>
-      {toast && <div className="vg-toast">{toast}</div>}
+      {/* Split Hero */}
+      <section style={{ position: 'relative', overflow: 'hidden' }}>
+        <div className="vgs-grid-bg" style={{ position: 'absolute', inset: 0 }} />
+        <div
+          className="vgs-glow-orb"
+          style={{ position: 'absolute', top: -120, insetInlineStart: '18%', width: 520, height: 520, opacity: 0.4 }}
+        />
 
-      {/* Slim Understated Promo Strip */}
-      {settings.promoCode && (
-        <div className="vg-es-promo-bar">
-          <div className="vg-es-wrap vg-es-promo-inner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span>{stripLeadingEmoji(isFa ? settings.promoBannerFa : settings.promoBannerEn)}</span>
-              <button
-                type="button"
-                className="vg-es-promo-code"
-                onClick={() => {
-                  navigator.clipboard?.writeText(settings.promoCode).catch(() => undefined);
-                  showToast(isFa ? 'کد تخفیف کپی شد.' : 'Promo code copied.');
+        <div className="vgs-container" style={{ position: 'relative', zIndex: 1 }}>
+          <div className="vgs-hero-grid">
+            <div>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  borderRadius: 999,
+                  border: '1px solid var(--vg-line-strong)',
+                  background: 'var(--vg-surface)',
+                  padding: '5px 13px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: 'var(--vg-ink-2)',
                 }}
               >
-                <Icon name="copy" size={12} />
-                <span>{settings.promoCode}</span>
-              </button>
-            </div>
-            <Link
-              href={isFa ? '/fa' : '/'}
-              style={{ color: 'var(--sh-muted)', textDecoration: 'none', fontSize: 12, fontWeight: 600 }}
-              className="vg-es-hide-sm"
-            >
-              {isFa ? 'بازگشت به پلتفرم اصلی vigas.app' : 'Back to vigas.app'}
-            </Link>
-          </div>
-        </div>
-      )}
-
-      {/* Flagship E-Commerce Header */}
-      <header className="vg-es-header">
-        <div className="vg-es-wrap vg-es-header-inner">
-          <Link href="/shop" className="vg-es-brand">
-            <LogoMark size={26} />
-            <span className="vg-es-brand-name">{isFa ? settings.shopNameFa : settings.shopNameEn}</span>
-            <span className="vg-es-brand-tag" dir="ltr">
-              STORE
-            </span>
-          </Link>
-
-          <nav className="vg-es-nav" aria-label={isFa ? 'دسته‌بندی‌های فروشگاه' : 'Store categories'}>
-            <button type="button" className={activeCategory === 'ai' ? 'on' : ''} onClick={() => jumpToCategory('ai')}>
-              {isFa ? 'هوش مصنوعی' : 'AI Plans'}
-            </button>
-            <button type="button" className={activeCategory === 'vigas-api' ? 'on' : ''} onClick={() => jumpToCategory('vigas-api')}>
-              {isFa ? 'اعتبار API' : 'Vigas API'}
-            </button>
-            <button type="button" className={activeCategory === 'telegram' ? 'on' : ''} onClick={() => jumpToCategory('telegram')}>
-              {isFa ? 'تلگرام' : 'Telegram'}
-            </button>
-            <button type="button" className={activeCategory === 'verify' ? 'on' : ''} onClick={() => jumpToCategory('verify')}>
-              {isFa ? 'وریفای' : 'Verify'}
-            </button>
-          </nav>
-
-          {!pdpProduct && (
-            <label className="vg-es-search-bar">
-              <Icon name="search" size={15} />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={isFa ? 'جستجوی محصول…' : 'Search products…'}
-              />
-            </label>
-          )}
-
-          <div className="vg-es-actions">
-            <div className="vg-es-lang-seg" role="group" aria-label="Store edition">
-              <button type="button" className={isFa ? 'on' : ''} onClick={() => switchEdition('fa')}>
-                فا
-              </button>
-              <button type="button" className={!isFa ? 'on' : ''} onClick={() => switchEdition('en')}>
-                EN
-              </button>
-            </div>
-
-            <button type="button" className="vg-es-btn-ghost vg-es-hide-sm" onClick={() => setDrawer('tasks')}>
-              <Icon name="spark" size={14} style={{ color: 'var(--sh-gold)' }} />
-              <span>{isFa ? 'تسک و پاداش' : 'Earn'}</span>
-            </button>
-
-            <button type="button" className="vg-es-btn-ghost" onClick={() => setDrawer('orders')} aria-label={isFa ? 'سفارش‌ها' : 'Orders'}>
-              <Icon name="briefcase" size={14} />
-              <span className="vg-es-hide-sm">{isFa ? 'سفارش‌ها' : 'Orders'}</span>
-              <span>({boot?.orders.length ?? 0})</span>
-            </button>
-
-            <a
-              href={`https://t.me/${settings.botUsername}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="vg-es-btn-primary vg-es-hide-sm"
-            >
-              <Icon name="send" size={14} />
-              <span>{isFa ? 'مینی‌اپ تلگرام' : 'Telegram App'}</span>
-            </a>
-          </div>
-        </div>
-      </header>
-
-      {/* ═════════════════════════════════════════════════════════════════════
-          MODE A: DEDICATED SEO PRODUCT DETAIL PAGE (/shop/p/[slug])
-          ═════════════════════════════════════════════════════════════════════ */}
-      {pdpProduct ? (
-        <main className="vg-es-wrap" style={{ paddingTop: 28, paddingBottom: 72 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--sh-muted)', marginBottom: 22 }}>
-            <Link href="/shop" style={{ color: 'var(--sh-muted)', textDecoration: 'none' }}>
-              {isFa ? settings.shopNameFa : settings.shopNameEn}
-            </Link>
-            <span>/</span>
-            <span style={{ color: 'var(--sh-ink)' }}>{isFa ? pdpProduct.titleFa : pdpProduct.titleEn}</span>
-          </div>
-
-          <div className="vg-pdp-grid">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <ShopProductCover product={pdpProduct} variant="detail" edition={edition} style={{ height: 220 }} />
-              <div>
-                <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, lineHeight: 1.3 }}>
-                  {isFa ? pdpProduct.titleFa : pdpProduct.titleEn}
-                </h1>
-                <p style={{ margin: '10px 0 0', fontSize: 14.5, color: 'var(--sh-muted)', lineHeight: 1.8 }}>
-                  {isFa ? pdpProduct.descriptionFa : pdpProduct.descriptionEn}
-                </p>
+                <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--vg-accent)' }} />
+                {fa ? 'فروشگاه رسمی ویگاس · تحویل آنی' : 'Official Vigas Store · Instant delivery'}
               </div>
 
-              <div className="vg-what-list">
-                {(isFa ? pdpProduct.featuresFa : pdpProduct.featuresEn).map((feat) => (
-                  <div key={feat} className="vg-what-row">
-                    <Icon name="check" size={16} style={{ color: '#4ade80', flexShrink: 0, marginTop: 3 }} />
-                    <span>{feat}</span>
-                  </div>
-                ))}
-                {(isFa ? pdpProduct.warrantyFa : pdpProduct.warrantyEn) && (
-                  <div className="vg-what-row" style={{ color: 'var(--sh-gold)' }}>
-                    <Icon name="shield" size={16} style={{ flexShrink: 0, marginTop: 3 }} />
-                    <span>{isFa ? pdpProduct.warrantyFa : pdpProduct.warrantyEn}</span>
-                  </div>
+              <h1
+                className="vgs-display"
+                style={{
+                  marginTop: 22,
+                  fontSize: fa ? 'clamp(36px, 5vw, 58px)' : 'clamp(48px, 6.2vw, 76px)',
+                }}
+              >
+                {fa ? (
+                  <>
+                    هر ابزار هوش مصنوعی.
+                    <br />
+                    <em>یک کیف پول،</em> تحویل آنی.
+                  </>
+                ) : (
+                  <>
+                    Every AI tool.
+                    <br />
+                    <em>One wallet,</em> instant delivery.
+                  </>
                 )}
-              </div>
-            </div>
+              </h1>
 
-            <div className="vg-pdp-card" style={{ position: 'sticky', top: 88 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ fontSize: 16 }}>{isFa ? 'پیکربندی و خرید سریع' : 'Configure & Checkout'}</strong>
-                <span className="vg-studio-rating" dir="ltr">
-                  <Icon name="star" size={13} style={{ color: '#EAB308' }} />
-                  {pdpProduct.rating.toFixed(1)} · {pdpProduct.soldCount} {isFa ? 'خرید' : 'sold'}
+              <p style={{ marginTop: 20, maxWidth: 520, fontSize: 15.5, lineHeight: 1.75, color: 'var(--vg-ink-2)' }}>
+                {fa
+                  ? 'اشتراک رسمی ChatGPT Plus، Claude Pro، Gemini، Cursor، کلید API ویگاس و گیفت‌کارت‌ها — پرداخت با کارت به کارت، کیف پول یا رمزارز و تحویل در چند ثانیه.'
+                  : 'Official ChatGPT Plus, Claude Pro, Gemini, Cursor, Vigas API credits and gift cards — pay by wallet or crypto and receive your code in seconds.'}
+              </p>
+
+              <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => onEnterApp('store')}
+                  className="vgs-btn-accent"
+                  style={{
+                    height: 50,
+                    borderRadius: 999,
+                    padding: '0 26px',
+                    fontSize: 14.5,
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  {fa ? 'ورود به فروشگاه' : 'Browse catalog'}
+                  <Arrow size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEnterApp('tasks')}
+                  className="vgs-btn-ghost"
+                  style={{
+                    height: 50,
+                    borderRadius: 999,
+                    padding: '0 22px',
+                    fontSize: 14.5,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <Gift size={16} color="var(--vg-gold)" />
+                  {fa ? 'کسب اعتبار و باکس جایزه' : 'Earn credit & boxes'}
+                </button>
+              </div>
+
+              <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 12.5, color: 'var(--vg-ink-3)' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Zap size={14} color="var(--vg-accent)" />
+                  {fa ? 'تحویل ۲.۴ ثانیه‌ای' : '2.4s avg delivery'}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ShieldCheck size={14} color="var(--vg-mint)" />
+                  {fa ? 'گارانتی کامل دوره' : 'Full period warranty'}
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Headphones size={14} color="var(--vg-gold)" />
+                  {fa ? 'پشتیبانی ۲۴/۷ تلگرام' : '24/7 Telegram support'}
                 </span>
               </div>
-              {renderCheckoutForm(pdpProduct)}
             </div>
-          </div>
-        </main>
-      ) : (
-        /* ═══════════════════════════════════════════════════════════════════
-           MODE B: MAIN STOREFRONT (shop.vigas.app / /shop)
-           ═══════════════════════════════════════════════════════════════════ */
-        <>
-          {/* Full-Bleed Architectural Split Hero */}
-          <section className="vg-es-hero">
-            <div className="vg-es-wrap vg-es-hero-grid">
-              <div>
-                <div className="vg-es-eyebrow">
-                  <span className="vg-es-eyebrow-dot" />
-                  <span>
-                    {isFa
-                      ? `${initialCatalog.products.length} سرویس رسمی فعال · تحویل خودکار و گارانتی کامل`
-                      : `${initialCatalog.products.length} verified plans live · Instant delivery & warranty`}
+
+            {/* LiveDeals Glass Panel */}
+            <div
+              style={{
+                borderRadius: 28,
+                border: '1px solid var(--vg-line-strong)',
+                background: 'var(--vg-surface)',
+                padding: 20,
+                boxShadow: '0 28px 64px -24px rgba(0,0,0,0.65)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="vgs-pulse" style={{ width: 8, height: 8, borderRadius: 99, background: 'var(--vg-mint)' }} />
+                  <span style={{ fontSize: 13.5, fontWeight: 800 }}>
+                    {fa ? 'قیمت‌های زنده امروز' : "Today's live deals"}
                   </span>
                 </div>
-
-                <h1 className="vg-es-h1">
-                  {isFa ? (
-                    <>
-                      اشتراک رسمی هوش مصنوعی.
-                      <br />
-                      <em>تحویل در چند دقیقه.</em>
-                    </>
-                  ) : (
-                    <>
-                      Official AI Subscriptions.
-                      <br />
-                      <em>Delivered in minutes.</em>
-                    </>
-                  )}
-                </h1>
-
-                <p className="vg-es-lead">
-                  {isFa
-                    ? 'خرید مستقیم اشتراک‌های ChatGPT Plus، Claude Pro، Google Gemini، Cursor، تلگرام پریمیوم و شارژ آنی اعتبار API ویگاس؛ با پرداخت ریالی یا رمزارز و پشتیبانی تخصصی ۲۴ ساعته.'
-                    : 'Direct access to ChatGPT Plus, Claude Pro, Google Gemini, Cursor, Telegram Premium & Vigas Unified API Credits with instant delivery and crypto/wallet checkout.'}
-                </p>
-
-                <div className="vg-es-hero-ctas">
-                  <a href="#catalog" className="vg-es-btn-primary" style={{ height: 46, padding: '0 22px', fontSize: 14.5 }}>
-                    <span>{isFa ? 'مشاهده اشتراک‌ها و قیمت‌ها' : 'Browse Catalog'}</span>
-                    <Icon name="arrow" size={15} />
-                  </a>
-                  <button
-                    type="button"
-                    className="vg-es-btn-ghost"
-                    style={{ height: 46, padding: '0 18px', fontSize: 14 }}
-                    onClick={() => {
-                      const apiProd = initialCatalog.products.find((p) => p.slug === 'vigas-api-credit');
-                      if (apiProd) openQuickCheckout(apiProd);
-                    }}
-                  >
-                    <Icon name="bolt" size={15} style={{ color: 'var(--sh-orange)' }} />
-                    <span>{isFa ? 'شارژ آنی API ویگاس' : 'Top Up Vigas API'}</span>
-                  </button>
-                </div>
-
-                <div className="vg-es-hero-meta">
-                  <span>
-                    <Icon name="shield" size={14} style={{ color: '#4ade80' }} />
-                    {isFa ? 'گارانتی ۱۰۰٪ تا روز آخر' : 'Full period warranty'}
-                  </span>
-                  <span>
-                    <Icon name="wallet" size={14} style={{ color: 'var(--sh-gold)' }} />
-                    {isFa ? 'کارت‌به‌کارت، AvexPay و OxaPay' : 'AvexPay, OxaPay & Stars'}
-                  </span>
-                  <span>
-                    <Icon name="spark" size={14} style={{ color: 'var(--sh-orange)' }} />
-                    {isFa ? `تا ${settings.maxBonusPct}٪ تخفیف با پاداش تسک‌ها` : `Up to ${settings.maxBonusPct}% off with Task Bonus`}
-                  </span>
-                </div>
+                <span className="vgs-mono" style={{ fontSize: 11, color: 'var(--vg-ink-3)' }}>
+                  {fa ? 'تحویل آنی' : 'INSTANT'}
+                </span>
               </div>
 
-              {/* Live Bestsellers Pricing Board (matches Vigas home board) */}
-              <div className="vg-es-board">
-                <div className="vg-es-board-head">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                    <span className="vg-es-eyebrow-dot" />
-                    <span>{isFa ? 'پرفروش‌ترین اشتراک‌های امروز' : 'Live Bestsellers'}</span>
-                  </span>
-                  <span style={{ color: 'var(--sh-gold)', fontSize: 11.5 }}>
-                    {isFa ? 'نرخ به‌روز تومانی' : 'Live USD pricing'}
-                  </span>
-                </div>
-
-                {featuredBoard.map((p) => {
-                  const firstVar = p.variants[0];
-                  const isInstant = firstVar?.deliveryType !== 'manual';
+              <div style={{ display: 'grid', gap: 9 }}>
+                {liveDeals.map((p) => {
+                  const pl = p.plans[0];
+                  const savePct = pl?.was && pl.was > pl.usd ? Math.round(((pl.was - pl.usd) / pl.was) * 100) : 0;
                   return (
-                    <button key={p.slug} type="button" className="vg-es-board-row" onClick={() => openQuickCheckout(p)}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-                        <div className="vg-studio-logo-tile md" style={{ width: 40, height: 40, borderRadius: 11 }}>
-                          <ShopBrandLogo brand={p.brand} size={22} />
-                        </div>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {isFa ? p.titleFa : p.titleEn}
-                          </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--sh-muted)', marginTop: 2 }}>
-                            {p.brand} · {isInstant ? (isFa ? 'تحویل خودکار آنی' : 'Instant delivery') : isFa ? 'تحویل ۵ تا ۳۰ دقیقه' : '5–30 min delivery'}
-                          </div>
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => onEnterApp('store', p)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        width: '100%',
+                        borderRadius: 16,
+                        border: '1px solid var(--vg-line)',
+                        background: 'var(--vg-bg)',
+                        padding: '10px 12px',
+                        textAlign: 'start',
+                        transition: 'border-color 0.15s ease',
+                      }}
+                    >
+                      <ProductArt p={p} size="sm" />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13.5, fontWeight: 800 }}>{tr(p.name, lang)}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--vg-ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {tr(p.tagline, lang)}
                         </div>
                       </div>
                       <div style={{ textAlign: 'end', flexShrink: 0 }}>
-                        <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--sh-ink)' }}>
-                          {formatProductPriceRange(p, edition)}
-                        </div>
-                        <div style={{ fontSize: 11, color: '#4ade80' }}>
-                          {p.variants.length} {isFa ? 'پلن' : 'plans'}
-                        </div>
+                        {pl && <Price usd={pl.usd} was={pl.was} short style={{ fontSize: 14, fontWeight: 800 }} />}
+                        {savePct > 0 && (
+                          <div className="vgs-mono" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--vg-mint)' }}>
+                            −{formatNum(savePct, lang)}٪
+                          </div>
+                        )}
                       </div>
                     </button>
                   );
                 })}
-
-                <div className="vg-es-board-foot">
-                  <span>{isFa ? 'کد تخفیف اولین خرید:' : 'First-order promo:'} <strong>{settings.promoCode}</strong></span>
-                  <a href="#catalog" style={{ color: 'var(--sh-orange)', textDecoration: 'none', fontWeight: 700 }}>
-                    {isFa ? `مشاهده همه ${initialCatalog.products.length} محصول` : `View all ${initialCatalog.products.length} items`}
-                  </a>
-                </div>
               </div>
             </div>
-          </section>
+          </div>
+        </div>
+      </section>
 
-          {/* 4-Column Full-Width Hairline Stats Strip */}
-          <section className="vg-es-kpi-strip" aria-label="Store highlights">
-            <div className="vg-es-wrap vg-es-kpi-grid">
-              <div className="vg-es-kpi-cell">
-                <span className="vg-es-kpi-val">{isFa ? `${initialCatalog.products.length}+` : `${initialCatalog.products.length}+`}</span>
-                <span className="vg-es-kpi-lbl">{isFa ? 'سرویس و اشتراک اورجینال' : 'Verified AI & digital plans'}</span>
+      {/* 4-Column Stats Strip */}
+      <section style={{ borderTop: '1px solid var(--vg-line)', borderBottom: '1px solid var(--vg-line)', background: 'var(--vg-surface)' }}>
+        <div className="vgs-container">
+          <div className="vgs-stats-strip">
+            {[
+              [fa ? '۱۴۰+' : '140+', fa ? 'محصول و پلن فعال' : 'Products & plans'],
+              [fa ? '۲.۴ ثانیه' : '2.4s', fa ? 'میانگین زمان تحویل' : 'Average delivery'],
+              [fa ? '۳۸K+' : '38K+', fa ? 'سفارش تحویل‌شده' : 'Orders delivered'],
+              ['$0', fa ? 'کارمزد API و رمزارز' : 'Markup on API & crypto'],
+            ].map(([val, label], i) => (
+              <div key={i}>
+                <div className="vgs-display vgs-num" style={{ fontSize: fa ? 36 : 46, color: i === 3 ? 'var(--vg-accent)' : 'var(--vg-ink)' }}>
+                  {val}
+                </div>
+                <div style={{ marginTop: 6, fontSize: 13, color: 'var(--vg-ink-2)' }}>{label}</div>
               </div>
-              <div className="vg-es-kpi-cell">
-                <span className="vg-es-kpi-val" dir="ltr">
-                  &lt; 5s
-                </span>
-                <span className="vg-es-kpi-lbl">{isFa ? 'تحویل خودکار انبار و اعتبار API' : 'Auto-stock & API credit delivery'}</span>
-              </div>
-              <div className="vg-es-kpi-cell">
-                <span className="vg-es-kpi-val">100%</span>
-                <span className="vg-es-kpi-lbl">{isFa ? 'گارانتی تعویض تا آخرین روز' : 'Full-period replacement warranty'}</span>
-              </div>
-              <div className="vg-es-kpi-cell">
-                <span className="vg-es-kpi-val">{isFa ? `تا ${settings.maxBonusPct}٪` : `Up to ${settings.maxBonusPct}%`}</span>
-                <span className="vg-es-kpi-lbl">{isFa ? 'پرداخت با پاداش تسک و رفرال' : 'Cover orders via Task-to-Earn'}</span>
-              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works — 3 Steps */}
+      <section style={{ padding: '72px 0' }}>
+        <div className="vgs-container">
+          <div className="vgs-kicker">{fa ? 'چطور کار می‌کند؟' : 'How it works'}</div>
+          <h2 className="vgs-display" style={{ marginTop: 10, fontSize: fa ? 38 : 52 }}>
+            {fa ? (
+              <>
+                سه قدم تا <em>تحویل آنی</em>
+              </>
+            ) : (
+              <>
+                Three steps to <em>delivered</em>
+              </>
+            )}
+          </h2>
+          <div className="vgs-grid-3" style={{ marginTop: 28 }}>
+            {[
+              {
+                num: '01',
+                title: fa ? 'محصول و پلن را انتخاب کن' : 'Pick a product',
+                desc: fa
+                  ? 'از میان اشتراک‌های هوش مصنوعی، کلید API ویگاس یا گیفت‌کارت‌ها پلن دلخواهت را انتخاب کن.'
+                  : 'Choose from AI subscriptions, zero-markup Vigas API credits, or global gift cards.',
+                icon: Store,
+              },
+              {
+                num: '02',
+                title: fa ? 'به روش خودت پرداخت کن' : 'Pay your way',
+                desc: fa
+                  ? 'پرداخت با کیف پول، کارت به کارت با مبلغ یکتا، تتر، تون، AvexPay یا تلگرام استارز.'
+                  : 'Pay via Vigas Wallet, Card-to-Card, USDT/TON/TRX, AvexPay, OxaPay, or Telegram Stars.',
+                icon: CreditCard,
+              },
+              {
+                num: '03',
+                title: fa ? 'فوری تحویل بگیر' : 'Get it instantly',
+                desc: fa
+                  ? 'کد دیجیتال یا اعتبار API بلافاصله در سفارش‌ها و ربات تلگرام برایت ارسال می‌شود.'
+                  : 'Digital codes and API credits arrive immediately in Orders and your Telegram bot.',
+                icon: Zap,
+              },
+            ].map((s) => {
+              const Icon = s.icon;
+              return (
+                <div
+                  key={s.num}
+                  style={{
+                    borderRadius: 24,
+                    border: '1px solid var(--vg-line)',
+                    background: 'var(--vg-surface)',
+                    padding: 24,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <span className="vgs-mono" style={{ fontSize: 12, fontWeight: 800, color: 'var(--vg-accent)' }}>
+                      {s.num}
+                    </span>
+                    <span style={{ width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--vg-raised)', color: 'var(--vg-accent)' }}>
+                      <Icon size={18} />
+                    </span>
+                  </div>
+                  <h3 style={{ marginTop: 18, fontSize: 18, fontWeight: 800 }}>{s.title}</h3>
+                  <p style={{ marginTop: 8, fontSize: 13.5, lineHeight: 1.7, color: 'var(--vg-ink-2)' }}>{s.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Best Sellers 8-Product Grid */}
+      <section id="store-catalog" style={{ padding: '20px 0 76px' }}>
+        <div className="vgs-container">
+          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+            <div>
+              <div className="vgs-kicker">{fa ? 'پرفروش‌ترین‌ها' : 'Best sellers'}</div>
+              <h2 className="vgs-display" style={{ marginTop: 8, fontSize: fa ? 38 : 52 }}>
+                {fa ? (
+                  <>
+                    محبوب‌ترین ابزارهای <em>هوش مصنوعی</em>
+                  </>
+                ) : (
+                  <>
+                    Most popular <em>picks</em>
+                  </>
+                )}
+              </h2>
             </div>
-          </section>
-
-          {/* Main Product Catalog */}
-          <section id="catalog" className="vg-es-section">
-            <div className="vg-es-wrap">
-              <div className="vg-es-sec-top">
-                <div>
-                  <h2>{isFa ? 'کاتالوگ اشتراک‌ها و محصولات' : 'Subscriptions & Digital Goods'}</h2>
-                  <p>
-                    {isFa
-                      ? 'دسته مورد نظر را انتخاب کنید یا مستقیم پلن دلخواهتان را سفارش دهید.'
-                      : 'Filter by category, compare durations, and check out in seconds.'}
-                  </p>
-                </div>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <select
-                    aria-label={isFa ? 'مرتب‌سازی' : 'Sort by'}
-                    className="vg-es-sort-select"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  >
-                    <option value="popular">{isFa ? 'پرفروش‌ترین' : 'Most Popular'}</option>
-                    <option value="price_asc">{isFa ? 'ارزان‌ترین' : 'Price: Low to High'}</option>
-                    <option value="price_desc">{isFa ? 'گران‌ترین' : 'Price: High to Low'}</option>
-                    <option value="rating">{isFa ? 'بالاترین امتیاز' : 'Top Rated'}</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Category Filter Pills with Product Counts */}
-              <div className="vg-es-filter-bar">
-                <div className="vg-es-cat-pills">
-                  <button
-                    type="button"
-                    className={`vg-es-cat-pill${activeCategory === 'all' ? ' on' : ''}`}
-                    onClick={() => setActiveCategory('all')}
-                  >
-                    <span>{isFa ? 'همه دسته‌ها' : 'All'}</span>
-                    <span className="cnt">({initialCatalog.products.length})</span>
-                  </button>
-                  {initialCatalog.categories.map((c) => (
-                    <button
-                      key={c.slug}
-                      type="button"
-                      className={`vg-es-cat-pill${activeCategory === c.slug ? ' on' : ''}`}
-                      onClick={() => setActiveCategory(c.slug)}
-                    >
-                      <span>{isFa ? c.titleFa : c.titleEn}</span>
-                      <span className="cnt">({c.productCount})</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 3-Column Studio Product Grid */}
-              <div className="vg-es-grid">
-                {filteredProducts.map((p) => (
-                  <article key={p.slug} className="vg-es-card">
-                    <div onClick={() => openQuickCheckout(p)} style={{ cursor: 'pointer' }}>
-                      <ShopProductCover product={p} variant="web" edition={edition} />
-                    </div>
-                    <div className="vg-es-card-body">
-                      <Link href={`/shop/p/${p.slug}`} className="vg-es-card-title">
-                        {isFa ? p.titleFa : p.titleEn}
-                      </Link>
-                      <p className="vg-es-card-sub">{isFa ? p.subtitleFa : p.subtitleEn}</p>
-
-                      {/* Inline Plan Tags */}
-                      <div className="vg-es-card-plans">
-                        {p.variants.slice(0, 3).map((v) => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            className="vg-es-plan-tag"
-                            style={{ cursor: 'pointer' }}
-                            onClick={() => openQuickCheckout(p, v)}
-                          >
-                            {isFa ? v.durationLabelFa : v.durationLabelEn} ·{' '}
-                            {isFa ? formatIrt(v.resolvedIrt, 'fa').replace(' تومان', ' ت') : formatUsdMicros(v.priceUsdMicros)}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="vg-es-card-foot">
-                        <div className="vg-es-price-col">
-                          <span className="vg-es-price-main">{formatProductPriceRange(p, edition)}</span>
-                          <span className="vg-es-price-sub">
-                            {isFa ? `${p.soldCount} خرید موفق` : `${p.soldCount} completed orders`}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          className="vg-es-btn-primary"
-                          style={{ height: 36, padding: '0 14px', fontSize: 12.5 }}
-                          onClick={() => openQuickCheckout(p)}
-                        >
-                          {isFa ? 'مشاهده و خرید' : 'Select Plan'}
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* Telegram Mini App & Task-to-Earn Callout Band */}
-          <section className="vg-es-section" style={{ background: 'var(--sh-bg-2)' }}>
-            <div
-              className="vg-es-wrap"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                gap: 28,
-                alignItems: 'center',
-              }}
+            <button
+              type="button"
+              onClick={() => onEnterApp('store')}
+              className="vgs-btn-ghost"
+              style={{ height: 42, borderRadius: 999, padding: '0 18px', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
-              <div>
-                <h2 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>
-                  {isFa ? 'خرید سریع‌تر و کسب موجودی رایگان در مینی‌اپ تلگرام' : 'Faster Checkout & Free Credit in Telegram Mini App'}
-                </h2>
-                <p style={{ margin: '10px 0 0', fontSize: 14, color: 'var(--sh-muted)', lineHeight: 1.75 }}>
-                  {isFa
-                    ? 'در ربات تلگرام ویگاس، بدون نیاز به رمز عبور وارد شوید، با چک‌این روزانه و دعوت دوستان موجودی رایگان بگیرید و وضعیت تحویل سفارش‌ها را لحظه‌ای در تلگرام دریافت کنید.'
-                    : 'Zero passwords, native Telegram Stars checkout, daily check-in streaks, referral commissions, and instant delivery DMs right inside Telegram.'}
-                </p>
+              {fa ? `مشاهده همه ${formatNum(products.length, lang)} محصول` : `See all ${products.length} products`}
+              <Arrow size={14} />
+            </button>
+          </div>
+
+          <div className="vgs-grid-4" style={{ marginTop: 24 }}>
+            {bestSellers.map((p) => (
+              <ProductCard key={p.id} p={p} onOpen={() => onEnterApp('store', p)} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Tasks & Reward Boxes Promo Section */}
+      <section style={{ padding: '0 0 76px' }}>
+        <div className="vgs-container">
+          <div className="vgs-tasks-promo">
+            <div
+              className="vgs-glow-orb"
+              style={{ position: 'absolute', bottom: -140, insetInlineEnd: -80, width: 420, height: 420, opacity: 0.45 }}
+            />
+            <div style={{ position: 'relative', zIndex: 1 }}>
+              <div className="vgs-kicker" style={{ color: 'var(--vg-mint)' }}>
+                {fa ? 'تسک و باکس جایزه' : 'Earn credit & boxes'}
               </div>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <button type="button" className="vg-es-btn-ghost" style={{ height: 44 }} onClick={() => setDrawer('tasks')}>
-                  <Icon name="spark" size={15} style={{ color: 'var(--sh-gold)' }} />
-                  <span>{isFa ? 'مشاهده تسک‌ها و پاداش' : 'View Earn Tasks'}</span>
+              <h2 className="vgs-display" style={{ marginTop: 10, fontSize: fa ? 36 : 50 }}>
+                {fa ? (
+                  <>
+                    تسک بزن، <em>کمتر پرداخت کن.</em>
+                  </>
+                ) : (
+                  <>
+                    Do tasks, <em>pay less.</em>
+                  </>
+                )}
+              </h2>
+              <p style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.75, color: 'var(--vg-ink-2)' }}>
+                {fa
+                  ? 'باکس‌های جایزه را باز کن، عضو کانال و گروه شو یا در اپ‌های همکار ثبت‌نام کن تا اشتراک Gemini ۶ماهه، کد تخفیف ۵۰٪ یا موجودی رایگان کیف پول بگیری.'
+                  : 'Open reward boxes, join our Telegram channels, or sign up on partner apps to unlock free 6-month Gemini, 50% off tickets, and instant wallet credit.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => onEnterApp('tasks')}
+                className="vgs-btn-accent"
+                style={{ marginTop: 22, height: 46, borderRadius: 999, padding: '0 22px', fontSize: 14, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 8 }}
+              >
+                {fa ? 'مشاهده همه باکس‌ها و تسک‌ها' : 'Explore boxes & tasks'}
+                <Arrow size={15} />
+              </button>
+            </div>
+
+            <div style={{ position: 'relative', zIndex: 1, display: 'grid', gap: 12 }}>
+              {quests[0] && <QuestCard q={quests[0]} onOpen={() => onOpenQuest(quests[0]!)} />}
+              {tasks.slice(0, 2).map((tk) => (
+                <TaskCard key={tk.id} task={tk} onOpen={() => onOpenTask(tk)} />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3 Payment Method Cards */}
+      <section style={{ padding: '0 0 80px' }}>
+        <div className="vgs-container">
+          <div className="vgs-grid-3">
+            {[
+              {
+                icon: Wallet,
+                color: 'var(--vg-accent)',
+                title: fa ? 'کیف پول یکپارچه ویگاس' : 'Unified Vigas Wallet',
+                desc: fa
+                  ? 'یک بار شارژ کن و با یک کلیک هر اشتراک یا اعتبار API را بدون کارمزد بخر.'
+                  : 'Top up once and buy any AI subscription or API credit in one tap.',
+              },
+              {
+                icon: CreditCard,
+                color: 'var(--vg-gold)',
+                title: fa ? 'کارت به کارت هوشمند (تومان)' : 'Card-to-Card (Iranian Toman)',
+                desc: fa
+                  ? 'مبلغ یکتای اختصاصی با تایمر ۱۵ دقیقه‌ای برای تشخیص سریع و بدون معطلی.'
+                  : 'Unique trailing-digit Toman invoice with instant matching & verification.',
+              },
+              {
+                icon: QrCode,
+                color: 'var(--vg-mint)',
+                title: fa ? 'رمزارز · AvexPay · OxaPay · Stars' : 'Crypto · AvexPay · OxaPay · Stars',
+                desc: fa
+                  ? 'تتر TRC20/BEP20، تون، ترون و تلگرام استارز با تسویه خودکار و کارمزد صفر.'
+                  : 'USDT TRC20/BEP20, TON, TRX, AvexPay, OxaPay and Telegram Stars.',
+              },
+            ].map((item, i) => {
+              const Icon = item.icon;
+              return (
+                <div key={i} style={{ borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 22 }}>
+                  <Icon size={22} color={item.color} />
+                  <div style={{ marginTop: 14, fontSize: 16, fontWeight: 800 }}>{item.title}</div>
+                  <p style={{ marginTop: 6, fontSize: 13, lineHeight: 1.65, color: 'var(--vg-ink-2)' }}>{item.desc}</p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Final Radial-Glow CTA */}
+      <section style={{ padding: '0 0 80px' }}>
+        <div className="vgs-container">
+          <div
+            style={{
+              position: 'relative',
+              overflow: 'hidden',
+              borderRadius: 32,
+              border: '1px solid var(--vg-line-strong)',
+              background: '#0d0a08',
+              color: '#ffffff',
+              padding: '56px 28px',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'radial-gradient(60% 90% at 50% 115%, rgba(255,91,31,0.5), transparent 72%)',
+                pointerEvents: 'none',
+              }}
+            />
+            <div style={{ position: 'relative', zIndex: 1 }}>
+              <h2 className="vgs-display" style={{ fontSize: fa ? 'clamp(30px, 4.5vw, 48px)' : 'clamp(40px, 5vw, 62px)' }}>
+                {fa ? (
+                  <>
+                    آماده شروع در <em>ویگاس استور؟</em>
+                  </>
+                ) : (
+                  <>
+                    Ready for <em>Vigas Store?</em>
+                  </>
+                )}
+              </h2>
+              <p style={{ marginTop: 12, fontSize: 14.5, color: 'rgba(255,255,255,0.68)' }}>
+                {fa
+                  ? 'هم در وب (shop.vigas.app) و هم در مینی‌اپ تلگرام همیشه همراه شما.'
+                  : 'Available on web (shop.vigas.app) and inside Telegram Mini App.'}
+              </p>
+              <div style={{ marginTop: 26, display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => onEnterApp('store')}
+                  className="vgs-btn-accent"
+                  style={{ height: 50, borderRadius: 999, padding: '0 28px', fontSize: 14.5, fontWeight: 800 }}
+                >
+                  {fa ? 'ورود به فروشگاه وب' : 'Open Web Store'}
                 </button>
                 <a
-                  href={`https://t.me/${settings.botUsername}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="vg-es-btn-primary"
-                  style={{ height: 44 }}
+                  href="/tg-shop"
+                  style={{
+                    height: 50,
+                    borderRadius: 999,
+                    padding: '0 24px',
+                    fontSize: 14,
+                    fontWeight: 700,
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    background: 'rgba(255,255,255,0.06)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    color: '#fff',
+                  }}
                 >
-                  <Icon name="send" size={15} />
-                  <span>{isFa ? `ورود به ربات @${settings.botUsername}` : `Open @${settings.botUsername}`}</span>
+                  <Send size={15} color="#2aabee" />
+                  {fa ? 'باز کردن در تلگرام' : 'Launch Telegram Mini App'}
                 </a>
               </div>
             </div>
-          </section>
-
-          {/* FAQ Accordion Section */}
-          <section id="faq" className="vg-es-section">
-            <div className="vg-es-wrap" style={{ maxWidth: 880 }}>
-              <div className="vg-es-sec-top">
-                <div>
-                  <h2>{isFa ? 'پرسش‌های متداول' : 'Frequently Asked Questions'}</h2>
-                  <p>{isFa ? 'پاسخ سریع به سوالات درباره تحویل، گارانتی و پرداخت.' : 'Quick answers on delivery speed, warranties, and payments.'}</p>
-                </div>
-              </div>
-              <div className="vg-what-list">
-                {SHOP_FAQS.map((f, idx) => {
-                  const isOpen = openFaq === idx;
-                  return (
-                    <div key={f.qFa} style={{ borderTop: idx > 0 ? '1px solid var(--sh-border)' : undefined }}>
-                      <button
-                        type="button"
-                        onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                        style={{
-                          width: '100%',
-                          padding: '16px 18px',
-                          background: 'transparent',
-                          border: 0,
-                          color: 'var(--sh-ink)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 12,
-                          textAlign: 'start',
-                          fontSize: 14.5,
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          fontFamily: 'inherit',
-                        }}
-                      >
-                        <span>{isFa ? f.qFa : f.qEn}</span>
-                        <Icon
-                          name="chevDown"
-                          size={16}
-                          style={{
-                            color: 'var(--sh-muted)',
-                            transform: isOpen ? 'rotate(180deg)' : undefined,
-                            transition: 'transform 0.16s ease',
-                            flexShrink: 0,
-                          }}
-                        />
-                      </button>
-                      {isOpen && (
-                        <div style={{ padding: '0 18px 16px', fontSize: 13.5, color: 'var(--sh-muted)', lineHeight: 1.8 }}>
-                          {isFa ? f.aFa : f.aEn}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
-        </>
-      )}
-
-      {/* Full 4-Column Storefront Footer */}
-      <footer className="vg-es-footer">
-        <div className="vg-es-wrap">
-          <div className="vg-es-footer-grid">
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--sh-ink)', marginBottom: 10 }}>
-                <LogoMark size={24} />
-                <strong style={{ fontSize: 16 }}>{isFa ? settings.shopNameFa : settings.shopNameEn}</strong>
-              </div>
-              <p style={{ margin: 0, lineHeight: 1.75, maxWidth: 320 }}>
-                {isFa
-                  ? 'مرجع تخصصی خرید اشتراک‌های اورجینال هوش مصنوعی، شارژ اعتبار API ویگاس، تلگرام پریمیوم و لایسنس نرم‌افزار با تحویل سریع و گارانتی.'
-                  : 'Official storefront for frontier AI subscriptions, Vigas Unified API credits, Telegram Premium & digital licenses.'}
-              </p>
-            </div>
-
-            <div>
-              <h4>{isFa ? 'دسته‌بندی‌ها' : 'Categories'}</h4>
-              <ul>
-                {initialCatalog.categories.slice(0, 5).map((c) => (
-                  <li key={c.slug}>
-                    <button
-                      type="button"
-                      onClick={() => jumpToCategory(c.slug)}
-                      style={{ background: 'none', border: 0, padding: 0, color: 'inherit', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13 }}
-                    >
-                      {isFa ? c.titleFa : c.titleEn}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h4>{isFa ? 'پلتفرم ویگاس' : 'Vigas Platform'}</h4>
-              <ul>
-                <li><Link href="/chat">{isFa ? 'چت رایگان هوش مصنوعی' : 'AI Chat'}</Link></li>
-                <li><Link href="/models">{isFa ? 'مدل‌ها و تعرفه API' : 'Models & API Pricing'}</Link></li>
-                <li><Link href="/leaderboard">{isFa ? 'بنچمارک و لیدربورد' : 'Benchmarks'}</Link></li>
-                <li><Link href="/tools">{isFa ? 'دایرکتوری ابزارها' : 'AI Tools'}</Link></li>
-                <li><Link href="/dashboard">{isFa ? 'پنل کلید API' : 'API Dashboard'}</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4>{isFa ? 'پشتیبانی و تلگرام' : 'Support & Telegram'}</h4>
-              <ul>
-                <li>
-                  <a href={`https://t.me/${settings.botUsername}`} target="_blank" rel="noopener noreferrer">
-                    {isFa ? 'مینی‌اپ فروشگاه' : 'Telegram Mini App'} (@{settings.botUsername})
-                  </a>
-                </li>
-                <li>
-                  <a href={`https://t.me/${settings.supportUsername}`} target="_blank" rel="noopener noreferrer">
-                    {isFa ? 'پشتیبانی ۲۴ ساعته' : '24/7 Support'} (@{settings.supportUsername})
-                  </a>
-                </li>
-                <li>
-                  <a href={settings.channelUrl || `https://t.me/${settings.channelUsername}`} target="_blank" rel="noopener noreferrer">
-                    {isFa ? 'کانال اطلاع‌رسانی' : 'Official Channel'}
-                  </a>
-                </li>
-              </ul>
-            </div>
           </div>
+        </div>
+      </section>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingTop: 20, fontSize: 12 }}>
-            <span>© 2026 Vigas Store · shop.vigas.app</span>
-            <span dir="ltr">AvexPay · OxaPay · Telegram Stars · Bank Card</span>
+      {/* Footer */}
+      <footer style={{ borderTop: '1px solid var(--vg-line)', padding: '26px 0' }}>
+        <div className="vgs-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+          <Logo sub={fa ? 'استور' : 'Store'} />
+          <div style={{ display: 'flex', gap: 18, fontSize: 12.5, color: 'var(--vg-ink-3)' }}>
+            <a href="https://vigas.app">vigas.app</a>
+            <a href="https://vigas.app/api">API</a>
+            <a href="/tg-shop">Telegram Mini App</a>
+            <span>© 2026 Vigas</span>
           </div>
         </div>
       </footer>
+    </div>
+  );
+}
 
-      {/* ═════════════════════════════════════════════════════════════════════
-          SLIDE-OVER DRAWER (Checkout / Orders / Tasks)
-          ═════════════════════════════════════════════════════════════════════ */}
-      {drawer !== 'none' && (
+/* ─────────────────────────── WEB APP WORKSPACE ─────────────────────────── */
+
+function WebAppView({
+  tab,
+  selectedProduct,
+  onGo,
+  onBackToLanding,
+  onOpenTask,
+  onOpenQuest,
+  onOpenRedeem,
+}: {
+  tab: AppTab;
+  selectedProduct: StoreProduct | null;
+  onGo: (tab: AppTab, p?: StoreProduct | null) => void;
+  onBackToLanding: () => void;
+  onOpenTask: (t: ShopFigmaTaskDef) => void;
+  onOpenQuest: (q: ShopQuestDef) => void;
+  onOpenRedeem: () => void;
+}) {
+  const { lang, setLang, theme, setTheme, balanceUsd, rate, tasks, taskStates, user } = useShopStore();
+  const fa = lang === 'fa';
+  const pendingTasks = tasks.filter((tk) => taskStates[tk.id]?.status !== 'done').length;
+
+  const navItems: { id: AppTab; label: string; icon: typeof Store; badge?: number }[] = [
+    { id: 'store', label: fa ? 'فروشگاه' : 'Store', icon: Store },
+    { id: 'tasks', label: fa ? 'تسک‌ها و باکس' : 'Tasks & Boxes', icon: ListChecks, badge: pendingTasks },
+    { id: 'orders', label: fa ? 'سفارش‌ها' : 'Orders', icon: Package },
+    { id: 'wallet', label: fa ? 'کیف پول' : 'Wallet', icon: Wallet },
+    { id: 'profile', label: fa ? 'پروفایل' : 'Profile', icon: User },
+  ];
+
+  return (
+    <div className="vgs-app-shell">
+      {/* Desktop Sidebar */}
+      <aside className="vgs-sidebar">
+        <button type="button" onClick={onBackToLanding} style={{ textAlign: 'start', padding: '4px 6px' }}>
+          <Logo sub={fa ? 'استور' : 'Store'} />
+        </button>
+
+        <nav style={{ marginTop: 24, display: 'grid', gap: 4 }}>
+          {navItems.map((n) => {
+            const Icon = n.icon;
+            const active = tab === n.id && !selectedProduct;
+            return (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => onGo(n.id, null)}
+                className={`vgs-side-btn ${active ? 'is-active' : ''}`}
+              >
+                <Icon size={17} />
+                <span style={{ flex: 1, textAlign: 'start' }}>{n.label}</span>
+                {n.badge ? (
+                  <span
+                    className="vgs-mono"
+                    style={{
+                      borderRadius: 999,
+                      background: 'var(--vg-accent)',
+                      color: '#fff',
+                      padding: '1px 7px',
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                    }}
+                  >
+                    {formatNum(n.badge, lang)}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Dark Glowing Wallet Mini-Card */}
         <div
-          className="vg-drawer-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawer('none');
+          style={{
+            marginTop: 'auto',
+            borderRadius: 20,
+            background: '#0d0a08',
+            color: '#fff',
+            padding: 16,
+            border: '1px solid var(--vg-line-strong)',
+            position: 'relative',
+            overflow: 'hidden',
           }}
         >
-          <aside className="vg-drawer-panel" role="dialog" aria-modal="true">
-            <div className="vg-drawer-head">
-              <strong style={{ fontSize: 16 }}>
-                {drawer === 'checkout' && activeProduct
-                  ? isFa
-                    ? activeProduct.titleFa
-                    : activeProduct.titleEn
-                  : drawer === 'orders'
-                    ? isFa
-                      ? 'سفارش‌های من'
-                      : 'My Orders'
-                    : isFa
-                      ? 'تسک‌ها و کسب موجودی رایگان'
-                      : 'Tasks & Earn Bonus'}
-              </strong>
-              <button type="button" className="vg-es-btn-ghost" style={{ height: 34, padding: '0 10px' }} onClick={() => setDrawer('none')}>
-                <Icon name="x" size={15} />
-              </button>
-            </div>
-
-            <div className="vg-drawer-body">
-              {drawer === 'checkout' && activeProduct && (
-                <>
-                  <ShopProductCover product={activeProduct} variant="detail" edition={edition} style={{ height: 152 }} />
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--sh-muted)', lineHeight: 1.65 }}>
-                    {isFa ? activeProduct.descriptionFa : activeProduct.descriptionEn}
-                  </p>
-                  {renderCheckoutForm(activeProduct)}
-                  <Link
-                    href={`/shop/p/${activeProduct.slug}`}
-                    className="vg-es-btn-ghost"
-                    style={{ justifyContent: 'center' }}
-                    onClick={() => setDrawer('none')}
-                  >
-                    {isFa ? 'مشاهده صفحه کامل محصول و جزئیات گارانتی' : 'Open Full Product Page'}
-                  </Link>
-                </>
-              )}
-
-              {drawer === 'orders' &&
-                (boot?.orders.length ? (
-                  boot.orders.map((ord) => (
-                    <div key={ord.id} className="vg-sh-panel">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <code style={{ fontSize: 12, color: 'var(--sh-muted)' }}>{ord.id}</code>
-                        <span className={`vg-status-pill ${ord.status}`}>{ord.status}</span>
-                      </div>
-                      <strong style={{ fontSize: 14 }}>{isFa ? ord.titleFa : ord.titleEn}</strong>
-                      <div style={{ fontSize: 12.5, color: 'var(--sh-muted)' }}>
-                        {formatShopMoney(ord.subtotal, ord.currency, edition)} · {ord.paymentMethod.toUpperCase()}
-                      </div>
-                      {ord.deliveryPayload && (
-                        <pre
-                          style={{
-                            margin: 0,
-                            background: 'rgba(34,197,94,0.1)',
-                            border: '1px solid rgba(34,197,94,0.28)',
-                            borderRadius: 10,
-                            padding: 10,
-                            whiteSpace: 'pre-wrap',
-                            fontSize: 12,
-                          }}
-                        >
-                          {ord.deliveryPayload}
-                        </pre>
-                      )}
-                      {ord.status === 'awaiting_payment' && ord.paymentMethod === 'card' && (
-                        <button type="button" className="vg-es-btn-primary" onClick={() => setReceiptOrder(ord)}>
-                          {isFa ? 'ثبت رسید کارت‌به‌کارت' : 'Submit Bank Receipt'}
-                        </button>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <div className="vg-sh-panel" style={{ textAlign: 'center', padding: 32 }}>
-                    <div style={{ color: 'var(--sh-muted)', fontSize: 13.5 }}>
-                      {isFa ? 'هنوز سفارشی ثبت نکرده‌اید.' : 'You have no orders yet.'}
-                    </div>
-                  </div>
-                ))}
-
-              {drawer === 'tasks' && (
-                <>
-                  <div className="vg-sh-panel">
-                    <div style={{ fontSize: 12, color: 'var(--sh-gold)', fontWeight: 700 }}>
-                      {isFa ? 'موجودی پاداش شما' : 'Your Earned Bonus'}
-                    </div>
-                    <div style={{ fontSize: 24, fontWeight: 800 }}>
-                      {boot
-                        ? isFa
-                          ? formatIrt(boot.user.wallet.bonusIrt, 'fa')
-                          : formatUsdMicros(boot.user.wallet.bonusUsdMicros)
-                        : '0'}
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--sh-muted)' }}>
-                      {isFa
-                        ? `قابل مصرف تا ${settings.maxBonusPct}٪ مبلغ هر سفارش در وب و تلگرام.`
-                        : `Redeemable up to ${settings.maxBonusPct}% of every order on web & Telegram.`}
-                    </div>
-                  </div>
-                  {(boot?.tasks ?? []).map((t) => (
-                    <div key={t.id} className="vg-sh-panel">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-                        <div>
-                          <strong style={{ fontSize: 13.5 }}>{isFa ? t.titleFa : t.titleEn}</strong>
-                          <div style={{ fontSize: 12, color: 'var(--sh-muted)', marginTop: 2 }}>
-                            {isFa ? t.descriptionFa : t.descriptionEn}
-                          </div>
-                        </div>
-                        {t.claimed ? (
-                          <span className="vg-gate-joined">
-                            <Icon name="check" size={14} />
-                            {isFa ? 'دریافت شد' : 'Claimed'}
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="vg-es-btn-primary"
-                            style={{ height: 34, padding: '0 12px', fontSize: 12, flexShrink: 0 }}
-                            disabled={!t.canClaim}
-                            onClick={() => handleClaimTask(t)}
-                          >
-                            +{isFa ? formatIrt(t.rewardIrt, 'fa').replace(' تومان', ' ت') : formatUsdMicros(t.rewardUsdMicros)}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-          </aside>
+          <div
+            style={{
+              position: 'absolute',
+              bottom: -55,
+              insetInlineEnd: -30,
+              width: 140,
+              height: 140,
+              borderRadius: 999,
+              background: 'radial-gradient(closest-side,#ff5b1f,transparent)',
+              opacity: 0.65,
+              pointerEvents: 'none',
+            }}
+          />
+          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.58)' }}>{fa ? 'موجودی کیف پول' : 'Wallet balance'}</div>
+          <div className="vgs-num" style={{ marginTop: 4, fontSize: 22, fontWeight: 900 }}>
+            {formatMoney(balanceUsd, lang, { short: true, rate })}
+            {fa && <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.55)', marginInlineStart: 4 }}>تومان</span>}
+          </div>
+          <button
+            type="button"
+            onClick={() => onGo('wallet', null)}
+            className="vgs-btn-accent"
+            style={{ marginTop: 12, width: '100%', height: 34, borderRadius: 999, fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
+          >
+            <Plus size={13} />
+            {fa ? 'شارژ سریع' : 'Top up'}
+          </button>
         </div>
-      )}
 
-      {/* Card-to-Card Receipt Modal */}
-      {receiptOrder && (
-        <div className="vg-drawer-backdrop" style={{ justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-          <div className="vg-pdp-card" style={{ width: 'min(440px, 100%)', background: '#11141c' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: 16 }}>پرداخت کارت‌به‌کارت — {receiptOrder.id}</strong>
-              <button type="button" className="vg-es-btn-ghost" style={{ height: 32, padding: '0 9px' }} onClick={() => setReceiptOrder(null)}>
-                <Icon name="x" size={14} />
-              </button>
-            </div>
-            <div style={{ fontSize: 13, color: 'var(--sh-muted)', lineHeight: 1.7 }}>
-              مبلغ <strong style={{ color: '#fff' }}>{formatIrt(receiptOrder.payableIrt, 'fa')}</strong> را به شماره کارت زیر واریز و کد پیگیری را ثبت کنید:
-            </div>
-            <div
+        <a
+          href="https://vigas.app"
+          style={{ marginTop: 12, fontSize: 12, color: 'var(--vg-ink-3)', padding: '6px 8px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          ← {fa ? 'بازگشت به vigas.app' : 'Back to vigas.app'}
+        </a>
+      </aside>
+
+      {/* Main Column */}
+      <div style={{ minWidth: 0 }}>
+        <header className="vgs-topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              style={{ fontSize: 13, fontWeight: 700, color: 'var(--vg-ink-2)' }}
+            >
+              {fa ? 'صفحه اصلی' : 'Overview'}
+            </button>
+            <span style={{ color: 'var(--vg-ink-3)' }}>/</span>
+            <strong style={{ fontSize: 14 }}>
+              {selectedProduct ? tr(selectedProduct.name, lang) : navItems.find((n) => n.id === tab)?.label}
+            </strong>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label="Toggle theme"
               style={{
-                background: 'rgba(255,255,255,0.035)',
-                border: '1px solid var(--sh-border-strong)',
-                borderRadius: 12,
-                padding: 14,
-                textAlign: 'center',
+                width: 34,
+                height: 34,
+                borderRadius: 999,
+                border: '1px solid var(--vg-line-strong)',
+                background: 'var(--vg-surface)',
+                display: 'grid',
+                placeItems: 'center',
               }}
             >
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 18, fontWeight: 800, letterSpacing: '0.06em' }} dir="ltr">
-                {settings.cardNumber}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--sh-gold)', marginTop: 4 }}>
-                {settings.cardHolder} · {settings.bankName}
-              </div>
-            </div>
-            <input
-              className="vg-sh-input"
-              dir="ltr"
-              value={receiptRef}
-              onChange={(e) => setReceiptRef(e.target.value)}
-              placeholder="شماره پیگیری / ارجاع تراکنش"
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+
+            <Segmented
+              value={lang}
+              onChange={setLang}
+              options={[
+                { v: 'fa', label: 'فا' },
+                { v: 'en', label: 'EN' },
+              ]}
             />
-            <input
-              className="vg-sh-input"
-              dir="ltr"
-              maxLength={4}
-              value={receiptLast4}
-              onChange={(e) => setReceiptLast4(e.target.value)}
-              placeholder="۴ رقم آخر کارت مبدأ (اختیاری)"
-            />
-            <button type="button" className="vg-es-btn-primary" style={{ height: 44 }} disabled={submitting} onClick={handleSubmitReceipt}>
-              ثبت رسید و ارسال برای تایید
+
+            <button
+              type="button"
+              onClick={() => onGo('wallet', null)}
+              className="vgs-hide-sm"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                height: 34,
+                borderRadius: 999,
+                border: '1px solid var(--vg-line-strong)',
+                background: 'var(--vg-surface)',
+                padding: '0 12px',
+                fontSize: 12.5,
+                fontWeight: 800,
+              }}
+            >
+              <Wallet size={13} color="var(--vg-accent)" />
+              <span className="vgs-num">{formatMoney(balanceUsd, lang, { short: true, rate })}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onGo('profile', null)}
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 999,
+                background: 'linear-gradient(145deg,#ff8a3d,#ff5b1f)',
+                color: '#fff',
+                fontSize: 13,
+                fontWeight: 900,
+                display: 'grid',
+                placeItems: 'center',
+              }}
+              title={user?.firstName || 'Vigas'}
+            >
+              {(user?.firstName || 'V').slice(0, 1).toUpperCase()}
             </button>
           </div>
+        </header>
+
+        <main className="vgs-app-main">
+          {selectedProduct ? (
+            <ProductPage p={selectedProduct} onGo={onGo} />
+          ) : tab === 'store' ? (
+            <StorePage onGo={onGo} />
+          ) : tab === 'tasks' ? (
+            <TasksPage onOpenTask={onOpenTask} onOpenQuest={onOpenQuest} />
+          ) : tab === 'orders' ? (
+            <OrdersPage />
+          ) : tab === 'wallet' ? (
+            <WalletPage onOpenRedeem={onOpenRedeem} />
+          ) : (
+            <ProfilePage />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav className="vgs-mobile-bar">
+        {navItems.map((n) => {
+          const Icon = n.icon;
+          const active = tab === n.id && !selectedProduct;
+          return (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => onGo(n.id, null)}
+              className={`vgs-mini-tab ${active ? 'is-active' : ''}`}
+            >
+              <Icon size={18} />
+              <span>{n.label.split(' ')[0]}</span>
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+function ProductCard({ p, onOpen }: { p: StoreProduct; onOpen: () => void }) {
+  const { lang } = useShopStore();
+  const pl = p.plans[0];
+  return (
+    <button type="button" onClick={onOpen} className="vgs-card">
+      <ProductArt p={p} size="md" />
+      <div style={{ padding: '12px 4px 4px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <span style={{ fontSize: 14.5, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {tr(p.name, lang)}
+          </span>
+          <Badge type={p.badge} />
+        </div>
+        <div style={{ marginTop: 3, fontSize: 12, color: 'var(--vg-ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {tr(p.tagline, lang)}
+        </div>
+        <div style={{ marginTop: 'auto', paddingTop: 12, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+          {pl && <Price usd={pl.usd} was={pl.was} short style={{ fontSize: 15.5, fontWeight: 900 }} />}
+          <Rating value={p.rating} />
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function StorePage({ onGo }: { onGo: (tab: AppTab, p?: StoreProduct | null) => void }) {
+  const { lang, products, byId, tasks, taskStates } = useShopStore();
+  const fa = lang === 'fa';
+  const [cat, setCat] = useState<StoreCat>('all');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'popular' | 'cheap' | 'high'>('popular');
+
+  const vigasApi = byId('vigas-api') ?? products[0];
+  const chatgpt = byId('chatgpt') ?? products[1];
+  const todoCount = tasks.filter((tk) => taskStates[tk.id]?.status !== 'done').length;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = products.filter((p) => {
+      if (cat !== 'all' && p.cat !== cat) return false;
+      if (!q) return true;
+      return (
+        p.name.en.toLowerCase().includes(q) ||
+        p.name.fa.toLowerCase().includes(q) ||
+        p.tagline.en.toLowerCase().includes(q) ||
+        p.tagline.fa.toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (sort === 'cheap') return (a.plans[0]?.usd ?? 0) - (b.plans[0]?.usd ?? 0);
+      if (sort === 'high') return (b.plans[0]?.usd ?? 0) - (a.plans[0]?.usd ?? 0);
+      return b.sold - a.sold;
+    });
+  }, [cat, products, query, sort]);
+
+  return (
+    <div className="vgs-anim-fade" style={{ display: 'grid', gap: 22 }}>
+      {/* Asymmetric Hero Bento */}
+      <div className="vgs-bento-hero">
+        {vigasApi && (
+          <button
+            type="button"
+            onClick={() => onGo('store', vigasApi)}
+            style={{
+              position: 'relative',
+              overflow: 'hidden',
+              borderRadius: 26,
+              background: 'radial-gradient(120% 120% at 85% 110%,#ff5b1f 0%,#3a1306 42%,#0d0a08 75%)',
+              color: '#fff',
+              padding: 28,
+              textAlign: 'start',
+              border: '1px solid rgba(255,255,255,0.12)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              minHeight: 220,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="vgs-mono" style={{ borderRadius: 999, background: 'rgba(63,214,139,0.2)', color: '#3fd68b', padding: '3px 10px', fontSize: 11, fontWeight: 800 }}>
+                {fa ? '۰٪ کارمزد' : '0% MARKUP'}
+              </span>
+              <span className="vgs-mono" style={{ fontSize: 11, opacity: 0.65 }}>
+                75+ MODELS
+              </span>
+            </div>
+            <div>
+              <h2 className="vgs-display" style={{ fontSize: fa ? 34 : 44, marginTop: 14 }}>
+                {fa ? (
+                  <>
+                    یک کلید. <em>همه مدل‌ها.</em>
+                  </>
+                ) : (
+                  <>
+                    One key. <em>Every mind.</em>
+                  </>
+                )}
+              </h2>
+              <p style={{ marginTop: 8, fontSize: 13.5, opacity: 0.8 }}>
+                {fa ? 'شارژ آنی اعتبار API ویگاس از ۵ دلار · سازگار با OpenAI SDK' : 'Instant Vigas API credit from $5 · OpenAI SDK compatible'}
+              </p>
+            </div>
+          </button>
+        )}
+
+        <div style={{ display: 'grid', gap: 14 }}>
+          {chatgpt && (
+            <button
+              type="button"
+              onClick={() => onGo('store', chatgpt)}
+              style={{
+                borderRadius: 22,
+                border: '1px solid var(--vg-line-strong)',
+                background: 'var(--vg-surface)',
+                padding: 20,
+                textAlign: 'start',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 14,
+              }}
+            >
+              <div>
+                <span style={{ borderRadius: 999, background: 'rgba(255,91,31,0.16)', color: 'var(--vg-accent)', padding: '3px 9px', fontSize: 11, fontWeight: 800 }}>
+                  −55%
+                </span>
+                <div style={{ marginTop: 8, fontSize: 18, fontWeight: 900 }}>ChatGPT Plus</div>
+                <div style={{ fontSize: 12.5, color: 'var(--vg-ink-3)' }}>{fa ? 'فعال‌سازی روی اکانت شخصی' : 'On your own account'}</div>
+              </div>
+              <Price usd={chatgpt.plans[0]?.usd ?? 9} was={chatgpt.plans[0]?.was} short style={{ fontSize: 20, fontWeight: 900 }} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => onGo('tasks', null)}
+            style={{
+              borderRadius: 22,
+              border: '1px solid color-mix(in srgb, var(--vg-mint) 30%, transparent)',
+              background: 'color-mix(in srgb, var(--vg-mint) 9%, var(--vg-surface))',
+              padding: 20,
+              textAlign: 'start',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 14,
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--vg-mint)' }}>
+                {fa ? `${formatNum(todoCount, lang)} تسک و باکس جایزه آماده` : `${todoCount} tasks & boxes waiting`}
+              </div>
+              <div style={{ marginTop: 4, fontSize: 12.5, color: 'var(--vg-ink-2)' }}>
+                {fa ? 'اشتراک Gemini رایگان و کد تخفیف ۵۰٪ بگیر' : 'Unlock free Gemini Pro & 50% discount codes'}
+              </div>
+            </div>
+            <Sparkles size={22} color="var(--vg-mint)" />
+          </button>
+        </div>
+      </div>
+
+      {/* Category, Search & Sort Toolbar */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {STORE_CATS.map((c) => {
+            const active = cat === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCat(c.id)}
+                style={{
+                  borderRadius: 999,
+                  padding: '8px 15px',
+                  fontSize: 13,
+                  fontWeight: active ? 800 : 600,
+                  border: `1px solid ${active ? 'var(--vg-accent)' : 'var(--vg-line)'}`,
+                  background: active ? 'color-mix(in srgb, var(--vg-accent) 14%, transparent)' : 'var(--vg-surface)',
+                  color: active ? 'var(--vg-accent)' : 'var(--vg-ink-2)',
+                }}
+              >
+                {tr(c.label, lang)}
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative' }}>
+            <Search size={14} color="var(--vg-ink-3)" style={{ position: 'absolute', top: '50%', insetInlineStart: 12, transform: 'translateY(-50%)' }} />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={fa ? 'جستجوی محصول...' : 'Search products…'}
+              style={{
+                height: 38,
+                width: 220,
+                borderRadius: 999,
+                border: '1px solid var(--vg-line-strong)',
+                background: 'var(--vg-surface)',
+                paddingInlineStart: 34,
+                paddingInlineEnd: 14,
+                fontSize: 13,
+                outline: 'none',
+              }}
+            />
+          </div>
+
+          <Segmented
+            value={sort}
+            onChange={setSort}
+            options={[
+              { v: 'popular', label: fa ? 'محبوب' : 'Popular' },
+              { v: 'cheap', label: fa ? 'ارزان‌ترین' : 'Low' },
+              { v: 'high', label: fa ? 'گران‌ترین' : 'High' },
+            ]}
+          />
+        </div>
+      </div>
+
+      {/* Product Grid */}
+      <div className="vgs-grid-4">
+        {filtered.map((p) => (
+          <ProductCard key={p.id} p={p} onOpen={() => onGo('store', p)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ProductPage({ p, onGo }: { p: StoreProduct; onGo: (tab: AppTab, p?: StoreProduct | null) => void }) {
+  const { lang, products, rate } = useShopStore();
+  const fa = lang === 'fa';
+  const [pi, setPi] = useState(0);
+  const [qty, setQty] = useState(1);
+  const [checkout, setCheckout] = useState(false);
+
+  const plan = p.plans[pi] ?? p.plans[0];
+  const related = useMemo(() => products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4), [p.cat, p.id, products]);
+  const BackIcon = fa ? ChevronRight : ChevronLeft;
+
+  if (!plan) return null;
+
+  return (
+    <div className="vgs-anim-fade">
+      <button
+        type="button"
+        onClick={() => onGo('store', null)}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--vg-ink-2)', marginBottom: 18 }}
+      >
+        <BackIcon size={15} />
+        {fa ? 'بازگشت به فروشگاه' : 'Back to catalog'}
+      </button>
+
+      <div className="vgs-pdp-grid">
+        {/* Left: Art, Details & Trust */}
+        <div>
+          <ProductArt p={p} size="lg" />
+          <div style={{ marginTop: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h1 style={{ fontSize: 28, fontWeight: 900, margin: 0 }}>{tr(p.name, lang)}</h1>
+              <p style={{ marginTop: 4, fontSize: 14, color: 'var(--vg-ink-2)' }}>{tr(p.tagline, lang)}</p>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Badge type={p.badge} />
+              <span style={{ borderRadius: 999, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: '5px 11px', fontSize: 11.5, fontWeight: 700, color: 'var(--vg-mint)' }}>
+                {tr(p.warranty, lang)}
+              </span>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 12 }}>
+            <Rating value={p.rating} sold={p.sold} />
+          </div>
+
+          <p style={{ marginTop: 14, fontSize: 14, lineHeight: 1.8, color: 'var(--vg-ink-2)' }}>{tr(p.description, lang)}</p>
+
+          <div style={{ marginTop: 24 }}>
+            <div className="vgs-kicker" style={{ marginBottom: 10 }}>
+              {fa ? 'چه چیزی دریافت می‌کنید' : 'What you get'}
+            </div>
+            <div className="vgs-grid-2" style={{ gap: 10 }}>
+              {p.features[lang].map((f, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    borderRadius: 14,
+                    border: '1px solid var(--vg-line)',
+                    background: 'var(--vg-surface)',
+                    padding: '12px 14px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                >
+                  <span style={{ width: 20, height: 20, borderRadius: 99, background: 'rgba(63,214,139,0.16)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                    <Check size={12} color="var(--vg-mint)" strokeWidth={3} />
+                  </span>
+                  {f}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="vgs-grid-3" style={{ marginTop: 16, gap: 10 }}>
+            {[
+              [Zap, fa ? 'تحویل آنی' : 'Instant delivery'],
+              [ShieldCheck, fa ? 'پرداخت امن' : 'Secure checkout'],
+              [Headphones, fa ? 'پشتیبانی ۲۴/۷' : '24/7 support'],
+            ].map(([IconComp, lbl], i) => {
+              const Icon = IconComp as typeof Zap;
+              return (
+                <div
+                  key={i}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    borderRadius: 14,
+                    border: '1px solid var(--vg-line)',
+                    background: 'var(--vg-surface)',
+                    padding: '12px 14px',
+                    fontSize: 12.5,
+                    fontWeight: 700,
+                    color: 'var(--vg-ink-2)',
+                  }}
+                >
+                  <Icon size={15} color="var(--vg-accent)" />
+                  {lbl as string}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right: Sticky Plan & Checkout Box */}
+        <div
+          style={{
+            position: 'sticky',
+            top: 84,
+            borderRadius: 26,
+            border: '1px solid var(--vg-line-strong)',
+            background: 'var(--vg-surface)',
+            padding: 22,
+          }}
+        >
+          {checkout ? (
+            <Checkout
+              mode="order"
+              product={p}
+              plan={plan}
+              qty={qty}
+              usd={plan.usd * qty}
+              onClose={() => setCheckout(false)}
+              onViewOrders={() => onGo('orders', null)}
+            />
+          ) : (
+            <>
+              <div className="vgs-kicker" style={{ marginBottom: 12 }}>
+                {fa ? 'انتخاب پلن' : 'Choose a plan'}
+              </div>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {p.plans.map((pl, idx) => {
+                  const active = pi === idx;
+                  return (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => setPi(idx)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        width: '100%',
+                        borderRadius: 16,
+                        border: `1px solid ${active ? 'var(--vg-accent)' : 'var(--vg-line)'}`,
+                        background: active ? 'color-mix(in srgb, var(--vg-accent) 9%, var(--vg-bg))' : 'var(--vg-bg)',
+                        padding: 14,
+                        textAlign: 'start',
+                        boxShadow: active ? '0 0 0 3px var(--vg-glow)' : 'none',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 99,
+                          border: `2px solid ${active ? 'var(--vg-accent)' : 'var(--vg-line-strong)'}`,
+                          background: active ? 'var(--vg-accent)' : 'transparent',
+                          display: 'grid',
+                          placeItems: 'center',
+                        }}
+                      >
+                        {active && <span style={{ width: 6, height: 6, borderRadius: 99, background: '#fff' }} />}
+                      </span>
+                      <span style={{ flex: 1 }}>
+                        <span style={{ display: 'block', fontSize: 14, fontWeight: 800 }}>{tr(pl.label, lang)}</span>
+                        <span style={{ display: 'block', fontSize: 11.5, color: 'var(--vg-ink-3)' }}>{tr(pl.note, lang)}</span>
+                      </span>
+                      <span style={{ textAlign: 'end' }}>
+                        <Price usd={pl.usd} was={pl.was} short style={{ fontSize: 14.5, fontWeight: 800 }} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                style={{
+                  marginTop: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  borderRadius: 16,
+                  border: '1px solid var(--vg-line)',
+                  background: 'var(--vg-bg)',
+                  padding: '12px 14px',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 800 }}>{fa ? 'تعداد' : 'Quantity'}</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--vg-ink-3)' }}>
+                    {formatNum(Math.min(p.stock, 999), lang)} {fa ? 'موجود' : 'in stock'}
+                  </div>
+                </div>
+                <Stepper value={qty} onChange={setQty} max={Math.min(10, p.stock)} />
+              </div>
+
+              <div style={{ marginTop: 20, marginBottom: 12, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: 13, color: 'var(--vg-ink-2)' }}>{fa ? 'مبلغ کل' : 'Total'}</span>
+                <Price usd={plan.usd * qty} style={{ fontSize: 24, fontWeight: 900 }} />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setCheckout(true)}
+                className="vgs-btn-accent"
+                style={{ width: '100%', height: 52, borderRadius: 999, fontSize: 15, fontWeight: 800 }}
+              >
+                {fa ? 'خرید با' : 'Buy for'} {formatMoney(plan.usd * qty, lang, { rate })}
+              </button>
+
+              <p style={{ marginTop: 12, textAlign: 'center', fontSize: 11.5, color: 'var(--vg-ink-3)' }}>
+                {fa ? 'کیف پول · کارت به کارت · تتر · تون · AvexPay' : 'Wallet · USDT · TON · TRX · AvexPay'}
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+
+      {related.length > 0 && (
+        <section style={{ marginTop: 48 }}>
+          <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 14 }}>{fa ? 'شاید این‌ها را هم بخواهید' : 'You may also like'}</h3>
+          <div className="vgs-grid-4">
+            {related.map((x) => (
+              <ProductCard key={x.id} p={x} onOpen={() => onGo('store', x)} />
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function TasksPage({ onOpenTask, onOpenQuest }: { onOpenTask: (t: ShopFigmaTaskDef) => void; onOpenQuest: (q: ShopQuestDef) => void }) {
+  const { lang, tasks, taskStates, quests } = useShopStore();
+  const fa = lang === 'fa';
+  const [f, setF] = useState<'all' | 'todo' | 'done'>('todo');
+  const list = filterShopTasks(f, tasks, taskStates);
+
+  return (
+    <div className="vgs-anim-fade">
+      <h2 className="vgs-display" style={{ fontSize: fa ? 40 : 54 }}>
+        {fa ? (
+          <>
+            تسک بزن، <em>پاداش بگیر.</em>
+          </>
+        ) : (
+          <>
+            Do tasks, <em>get paid.</em>
+          </>
+        )}
+      </h2>
+
+      <div style={{ marginTop: 28 }}>
+        <h3 style={{ fontSize: 18, fontWeight: 800 }}>{fa ? 'باکس‌های جایزه' : 'Reward boxes'}</h3>
+        <p style={{ marginTop: 4, fontSize: 13, color: 'var(--vg-ink-3)' }}>
+          {fa ? 'باکس را باز کن، تسک‌های داخلش را انجام بده و با تأیید نهایی جایزه بگیر.' : 'Open a box, finish the tasks inside, then confirm to claim the prize.'}
+        </p>
+        <div className="vgs-grid-3" style={{ marginTop: 14 }}>
+          {quests.map((q) => (
+            <QuestCard key={q.id} q={q} onOpen={() => onOpenQuest(q)} />
+          ))}
+        </div>
+      </div>
+
+      <div className="vgs-tasks-split" style={{ marginTop: 32 }}>
+        <div>
+          <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 12 }}>{fa ? 'تسک‌های تکی' : 'Single tasks'}</h3>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+            <TaskFilters value={f} onChange={setF} />
+            <span className="vgs-mono" style={{ fontSize: 11.5, color: 'var(--vg-ink-3)' }}>
+              {formatNum(list.length, lang)} {fa ? 'تسک' : 'tasks'}
+            </span>
+          </div>
+          <div className="vgs-grid-2" style={{ gap: 12 }}>
+            {list.map((tk) => (
+              <TaskCard key={tk.id} task={tk} onOpen={() => onOpenTask(tk)} />
+            ))}
+          </div>
+          {list.length === 0 && (
+            <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--vg-ink-3)' }}>
+              {fa ? 'همه تسک‌ها انجام شده 🎉' : 'All caught up 🎉'}
+            </div>
+          )}
+        </div>
+
+        <div style={{ position: 'sticky', top: 84, display: 'grid', gap: 12 }}>
+          <TasksSummary />
+          <DailyCheckin />
+          <div style={{ borderRadius: 18, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 16, fontSize: 12.5, lineHeight: 1.75, color: 'var(--vg-ink-2)' }}>
+            <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--vg-ink)', marginBottom: 4 }}>
+              {fa ? 'تأیید چطور انجام می‌شود؟' : 'How verification works'}
+            </div>
+            {fa
+              ? 'تسک‌های کانال و گروه فوراً توسط ربات بررسی می‌شوند. ثبت‌نام در اپ‌ها با ایمیل شما و حداکثر تا ۲۴ ساعت با همکار تطبیق داده می‌شود.'
+              : 'Channel and group tasks are checked instantly by our bot. App sign-ups are matched by email with the partner within 24 hours.'}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrdersPage() {
+  const { orders, lang } = useShopStore();
+  const fa = lang === 'fa';
+  const [f, setF] = useState<'all' | 'delivered' | 'processing'>('all');
+  const list = orders.filter((o) => f === 'all' || (f === 'delivered' ? o.status === 'delivered' : o.status !== 'delivered'));
+
+  return (
+    <div className="vgs-anim-fade">
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <h2 className="vgs-display" style={{ fontSize: fa ? 40 : 54 }}>
+          {fa ? (
+            <>
+              سفارش‌های <em>من</em>
+            </>
+          ) : (
+            <>
+              My <em>orders</em>
+            </>
+          )}
+        </h2>
+        <Segmented
+          value={f}
+          onChange={setF}
+          options={[
+            { v: 'all', label: fa ? 'همه' : 'All' },
+            { v: 'delivered', label: fa ? 'تحویل‌شده' : 'Delivered' },
+            { v: 'processing', label: fa ? 'در حال انجام' : 'Processing' },
+          ]}
+        />
+      </div>
+
+      {list.length === 0 ? (
+        <div style={{ marginTop: 28, borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 48, textAlign: 'center', color: 'var(--vg-ink-3)' }}>
+          {fa ? 'هنوز سفارشی ثبت نکرده‌اید.' : 'No orders yet.'}
+        </div>
+      ) : (
+        <div className="vgs-grid-2" style={{ marginTop: 24, gap: 14 }}>
+          {list.map((o) => (
+            <OrderRow key={o.id} o={o} />
+          ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function WalletPage({ onOpenRedeem }: { onOpenRedeem: () => void }) {
+  const { lang, balanceUsd, rate } = useShopStore();
+  const fa = lang === 'fa';
+  const [amt, setAmt] = useState<number>(25);
+  const [pay, setPay] = useState(false);
+
+  return (
+    <div className="vgs-anim-fade vgs-wallet-split">
+      <div>
+        <div
+          style={{
+            position: 'relative',
+            overflow: 'hidden',
+            borderRadius: 28,
+            border: '1px solid var(--vg-line-strong)',
+            background: '#0d0a08',
+            color: '#fff',
+            padding: 28,
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              bottom: -140,
+              insetInlineEnd: -50,
+              width: 380,
+              height: 380,
+              borderRadius: 999,
+              background: 'radial-gradient(closest-side,#ff5b1f,transparent)',
+              opacity: 0.7,
+              pointerEvents: 'none',
+            }}
+          />
+          <div className="vgs-grid-bg" style={{ position: 'absolute', inset: 0, opacity: 0.25 }} />
+          <div style={{ position: 'relative', zIndex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Logo />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={onOpenRedeem}
+                  style={{
+                    borderRadius: 999,
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    background: 'rgba(255,255,255,0.08)',
+                    color: '#fff',
+                    padding: '5px 12px',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                >
+                  <Gift size={12} />
+                  {fa ? 'کد هدیه' : 'Redeem'}
+                </button>
+                <span className="vgs-mono" style={{ borderRadius: 999, border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.06)', padding: '5px 10px', fontSize: 10.5 }}>
+                  {fa ? 'IRT · تومان' : 'USD'}
+                </span>
+              </div>
+            </div>
+            <div style={{ marginTop: 34, fontSize: 13, color: 'rgba(255,255,255,0.58)' }}>{fa ? 'موجودی قابل استفاده' : 'Available balance'}</div>
+            <div style={{ marginTop: 4, display: 'flex', alignItems: 'baseline', gap: 8 }}>
+              <span className="vgs-num" style={{ fontSize: 48, fontWeight: 900, lineHeight: 1 }}>
+                {formatMoney(balanceUsd, lang, { short: true, rate })}
+              </span>
+              {fa && <span style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', fontWeight: 600 }}>تومان</span>}
+            </div>
+            <div className="vgs-mono" style={{ marginTop: 10, fontSize: 12, color: '#3fd68b' }}>
+              {fa ? `≈ ${formatMoney(balanceUsd, 'en', { rate })} · بدون کارمزد` : `≈ ${formatMoney(balanceUsd, 'fa', { rate })} · $0 fee`}
+            </div>
+          </div>
+        </div>
+
+        <h3 style={{ marginTop: 28, marginBottom: 12, fontSize: 16, fontWeight: 800 }}>{fa ? 'کدهای تخفیف من' : 'My discount codes'}</h3>
+        <CouponList />
+
+        <h3 style={{ marginTop: 28, marginBottom: 12, fontSize: 16, fontWeight: 800 }}>{fa ? 'تراکنش‌ها' : 'Activity'}</h3>
+        <TxnList />
+      </div>
+
+      <div style={{ position: 'sticky', top: 84, borderRadius: 26, border: '1px solid var(--vg-line-strong)', background: 'var(--vg-surface)', padding: 22 }}>
+        {pay ? (
+          <Checkout mode="topup" usd={amt} onClose={() => setPay(false)} />
+        ) : (
+          <>
+            <div style={{ fontSize: 17, fontWeight: 800 }}>{fa ? 'شارژ کیف پول' : 'Top up wallet'}</div>
+            <p style={{ marginTop: 4, fontSize: 12.5, color: 'var(--vg-ink-3)' }}>
+              {fa ? 'کارت به کارت، ارز دیجیتال یا AvexPay · بدون کارمزد' : 'Crypto or AvexPay gateway · zero fees'}
+            </p>
+            <div className="vgs-grid-2" style={{ marginTop: 18, gap: 8 }}>
+              {TOPUP_PRESETS.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setAmt(v)}
+                  style={{
+                    borderRadius: 14,
+                    border: `1px solid ${amt === v ? 'var(--vg-accent)' : 'var(--vg-line)'}`,
+                    background: amt === v ? 'color-mix(in srgb, var(--vg-accent) 12%, var(--vg-bg))' : 'var(--vg-bg)',
+                    padding: '13px 10px',
+                    fontSize: 14,
+                    fontWeight: 800,
+                  }}
+                >
+                  <Price usd={v} short />
+                </button>
+              ))}
+            </div>
+            <div style={{ marginTop: 20, paddingTop: 14, borderTop: '1px solid var(--vg-line)', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 13, color: 'var(--vg-ink-2)' }}>{fa ? 'مبلغ پرداختی' : 'You pay'}</span>
+              <Price usd={amt} style={{ fontSize: 22, fontWeight: 900 }} />
+            </div>
+            <button
+              type="button"
+              onClick={() => setPay(true)}
+              className="vgs-btn-accent"
+              style={{ marginTop: 14, width: '100%', height: 48, borderRadius: 999, fontSize: 14.5, fontWeight: 800 }}
+            >
+              {fa ? 'ادامه' : 'Continue'}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProfilePage() {
+  const { lang, user, referralBotLink, referralWebLink, settings } = useShopStore();
+  const fa = lang === 'fa';
+  return (
+    <div className="vgs-anim-fade" style={{ maxWidth: 680, display: 'grid', gap: 16 }}>
+      <h2 className="vgs-display" style={{ fontSize: fa ? 38 : 50 }}>
+        {fa ? (
+          <>
+            حساب <em>کاربری</em>
+          </>
+        ) : (
+          <>
+            Your <em>profile</em>
+          </>
+        )}
+      </h2>
+
+      <div style={{ borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
+        <div
+          style={{
+            width: 56,
+            height: 56,
+            borderRadius: 18,
+            background: 'linear-gradient(145deg,#ff8a3d,#ff5b1f)',
+            color: '#fff',
+            fontSize: 22,
+            fontWeight: 900,
+            display: 'grid',
+            placeItems: 'center',
+          }}
+        >
+          {(user?.firstName || 'V').slice(0, 1).toUpperCase()}
+        </div>
+        <div>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>{user?.firstName || (fa ? 'کاربر ویگاس' : 'Vigas Member')}</div>
+          <div className="vgs-mono" style={{ fontSize: 12, color: 'var(--vg-ink-3)' }}>
+            {user?.tgUsername ? `@${user.tgUsername}` : user?.email || `Ref: ${user?.refCode || 'VG'}`}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 20, display: 'grid', gap: 12 }}>
+        <div style={{ fontSize: 15, fontWeight: 800 }}>
+          {fa ? `دعوت از دوستان (${settings.referralPct}٪ کمیسیون دائمی)` : `Invite friends (${settings.referralPct}% lifetime commission)`}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderRadius: 14, border: '1px solid var(--vg-line)', background: 'var(--vg-bg)', padding: '10px 12px' }}>
+          <span className="vgs-mono" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {referralWebLink}
+          </span>
+          <CopyButton text={referralWebLink} />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderRadius: 14, border: '1px solid var(--vg-line)', background: 'var(--vg-bg)', padding: '10px 12px' }}>
+          <span className="vgs-mono" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {referralBotLink}
+          </span>
+          <CopyButton text={referralBotLink} label={fa ? 'لینک تلگرام' : 'TG link'} />
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <a
+          href="/tg-shop"
+          className="vgs-btn-ghost"
+          style={{ height: 44, borderRadius: 999, padding: '0 18px', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 7 }}
+        >
+          <Send size={14} color="#2aabee" />
+          {fa ? 'باز کردن نسخه مینی‌اپ تلگرام' : 'Open Telegram Mini App'}
+        </a>
+        <a
+          href={`https://t.me/${settings.supportUsername || 'VigasSupport'}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="vgs-btn-ghost"
+          style={{ height: 44, borderRadius: 999, padding: '0 18px', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 7 }}
+        >
+          <Headphones size={14} color="var(--vg-accent)" />
+          {fa ? 'پشتیبانی تلگرام ۲۴/۷' : '24/7 Telegram Support'}
+        </a>
+      </div>
     </div>
   );
 }

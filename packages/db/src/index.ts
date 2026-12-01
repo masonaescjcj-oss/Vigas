@@ -11,6 +11,7 @@ export * from './providers';
 export * from './oauth';
 export * from './news-ingest';
 export * from './shop';
+export * from './shop-engagement';
 export { seedDatabase } from './seed';
 export { migrateDatabase } from './migrate';
 export { ensureVigasSchema } from './bootstrap';
