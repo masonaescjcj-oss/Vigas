@@ -26,7 +26,7 @@ export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
   );
 }
 
-export function ProductArt({ p, size = 'md', className = '' }: { p: Product; size?: 'icon' | 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
+export function ProductArt({ p, size = 'md', className = '' }: { p: Product; size?: 'icon' | 'xs' | 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
   const { art } = p;
   if (size === 'icon')
     return (
@@ -42,7 +42,7 @@ export function ProductArt({ p, size = 'md', className = '' }: { p: Product; siz
         )}
       </div>
     );
-  const markSize = { icon: '', sm: 'text-[17px]', md: 'text-[22px]', lg: 'text-[34px]', xl: 'text-[46px]' }[size];
+  const markSize = { icon: '', xs: 'text-[10px]', sm: 'text-[17px]', md: 'text-[22px]', lg: 'text-[34px]', xl: 'text-[46px]' }[size];
   const isVigas = p.id === 'vigas-api';
   return (
     <div
@@ -59,20 +59,20 @@ export function ProductArt({ p, size = 'md', className = '' }: { p: Product; siz
             : 'linear-gradient(180deg, transparent 55%, rgba(120,110,160,0.10))',
         }}
       />
-      <div className={`flex items-center gap-2 font-bold tracking-tight ${markSize}`} style={{ fontFamily: 'Inter, sans-serif' }}>
+      <div className={`flex items-center font-bold tracking-tight ${size === 'xs' ? 'gap-1 px-1' : 'gap-2'} ${markSize}`} style={{ fontFamily: 'Inter, sans-serif' }}>
         {isVigas ? (
           <>
-            <VigasMark className={size === 'sm' ? 'h-4' : size === 'md' ? 'h-5' : 'h-8'} />
+            <VigasMark className={size === 'xs' ? 'h-2.5' : size === 'sm' ? 'h-4' : size === 'md' ? 'h-5' : 'h-8'} />
             <span className="font-serif font-normal">Vigas</span>
           </>
         ) : (
           <>
-            {art.dot && <span className="inline-block aspect-square w-[0.62em] rounded-[30%]" style={{ background: art.dot }} />}
-            <span>{art.mark}</span>
+            {art.dot && <span className="inline-block aspect-square w-[0.62em] shrink-0 rounded-[30%]" style={{ background: art.dot }} />}
+            <span className="truncate">{art.mark}</span>
           </>
         )}
       </div>
-      {size !== 'sm' && (
+      {size !== 'sm' && size !== 'xs' && (
         <div className="mt-2 font-mono text-[9.5px] font-medium tracking-[0.18em] opacity-60" style={{ fontSize: size === 'xl' ? 12 : undefined }}>
           {art.sub}
         </div>

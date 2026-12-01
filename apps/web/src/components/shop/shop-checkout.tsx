@@ -156,7 +156,7 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
         {mode === 'order' && product && (
           <div className="mt-6 w-full overflow-hidden rounded-2xl border border-line bg-surface text-start">
             <div className="flex items-center gap-3 border-b border-line p-3">
-              <ProductArt p={product} size="sm" className="h-11 w-16 shrink-0 rounded-lg" />
+              <ProductArt p={product} size="xs" className="h-11 w-16 shrink-0 rounded-lg" />
               <div className="min-w-0">
                 <div className="truncate text-[13.5px] font-semibold text-ink">{tr(product.name, lang)}</div>
                 <div className="text-[11.5px] text-ink-3">
@@ -356,7 +356,7 @@ export default function Checkout({ mode, usd: subtotal, product, plan, qty = 1, 
       {header(mode === 'order' ? t({ en: 'Checkout', fa: 'تکمیل خرید' }) : t({ en: 'Top up wallet', fa: 'شارژ کیف پول' }))}
       {product && plan && (
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
-          <ProductArt p={product} size="sm" className="h-12 w-[72px] shrink-0 rounded-xl" />
+          <ProductArt p={product} size="xs" className="h-12 w-[72px] shrink-0 rounded-xl" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[14px] font-semibold text-ink">{tr(product.name, lang)}</div>
             <div className="text-[12px] text-ink-3">

@@ -339,7 +339,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
 
       {/* Tasks */}
       <section className="mx-auto max-w-[1240px] px-4 pt-16 sm:px-6 lg:px-8 lg:pt-24">
-        <div className="relative grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[26px] border border-line bg-surface p-6 sm:p-8 lg:grid-cols-[1fr_520px] lg:gap-14 lg:rounded-[32px] lg:p-12">
+        <div className="relative grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[26px] border border-line bg-surface p-6 sm:p-8 lg:grid-cols-[1fr_560px] lg:gap-10 lg:rounded-[32px] lg:p-12">
           <div className="absolute -start-24 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,var(--vg-mint),transparent)] opacity-15" />
           <div className="relative">
             <div className="kicker flex items-center gap-2 !text-mint">
@@ -384,7 +384,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
           </div>
           <div className="relative grid grid-cols-1 items-center gap-4 sm:grid-cols-[230px_1fr]">
             <QuestCard q={QUESTS[0]!} onOpen={() => go('tasks')} className="shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)] sm:rotate-[-2deg]" />
-            <div className="space-y-2.5">
+            <div className="min-w-0 space-y-2.5">
               {[TASKS[1]!, TASKS[2]!, TASKS[4]!].map((task) => (
                 <TaskCard key={task.id} task={task} onOpen={() => go('tasks')} />
               ))}
@@ -1133,7 +1133,7 @@ function WalletPage() {
             <div className="mt-3 font-mono text-[12px] text-[#3fd68b]">{fa ? `≈ ${money(balance, 'en', { rate })} · بدون کارمزد` : `≈ ${money(balance, 'fa', { rate })} · $0 fee`}</div>
           </div>
           <h3 className="mb-3 mt-8 text-[16px] font-bold">{t({ en: 'My discount codes', fa: 'کدهای تخفیف من' })}</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>div]:contents">
+          <div className="grid grid-cols-1 gap-3 [&>div]:contents">
             <CouponList />
           </div>
           <h3 className="mb-3 mt-8 text-[16px] font-bold">{t({ en: 'Activity', fa: 'تراکنش‌ها' })}</h3>

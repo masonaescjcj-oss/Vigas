@@ -761,7 +761,7 @@ export function OrderRow({ o }: { o: Order }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-line bg-surface">
       <div className="flex items-center gap-3 p-3">
-        <ProductArt p={p} size="sm" className="h-12 w-[68px] shrink-0 rounded-xl ring-1 ring-line" />
+        <ProductArt p={p} size="xs" className="h-12 w-[68px] shrink-0 rounded-xl ring-1 ring-line" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-semibold">{tr(p.name, lang)}</div>
           <div className="mt-0.5 font-mono text-[10.5px] text-ink-3">

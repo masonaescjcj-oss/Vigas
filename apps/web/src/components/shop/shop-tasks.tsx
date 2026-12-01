@@ -593,7 +593,7 @@ export function PrizeReveal({ prize, cash, code, compact }: { prize: Prize; cash
   return (
     <div className="overflow-hidden rounded-2xl border border-violet/30 bg-violet/[0.07] anim-pop">
       <div className="flex items-center gap-3 p-3">
-        <ProductArt p={p} size="sm" className="h-12 w-[72px] shrink-0 rounded-xl ring-1 ring-line" />
+        <ProductArt p={p} size="xs" className="h-12 w-[72px] shrink-0 rounded-xl ring-1 ring-line" />
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-semibold text-violet">{t({ en: 'Gift delivered', fa: 'هدیه تحویل شد' })}</div>
           <div className="truncate text-[13.5px] font-bold">{tr(prize.label, lang)}</div>
