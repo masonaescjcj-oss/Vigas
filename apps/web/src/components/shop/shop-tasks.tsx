@@ -622,18 +622,27 @@ function useQuestState(q: Quest) {
 function BoxArt({ q, open, size = 'md' }: { q: Quest; open?: boolean; size?: 'md' | 'lg' }) {
   const big = size === 'lg';
   return (
-    <div className="relative isolate flex items-center justify-center overflow-hidden" style={{ background: q.theme, height: big ? 190 : 128 }}>
+    <div className="relative isolate flex items-center justify-center overflow-hidden" style={{ background: q.theme, height: big ? 190 : 132 }}>
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(60%_60%_at_50%_60%,rgba(255,255,255,0.35),transparent)]" />
       <div className="absolute inset-0 -z-10 opacity-25 [background-image:radial-gradient(rgba(255,255,255,0.7)_1px,transparent_1px)] [background-size:14px_14px]" />
       {/* 3D gift box with animated tilting lid */}
-      <div className={`relative ${open ? 'anim-pop' : ''}`} style={{ width: big ? 96 : 66, height: big ? 86 : 58 }}>
+      <div className={`relative ${open ? 'anim-pop' : ''}`} style={{ width: big ? 96 : 68, height: big ? 86 : 60 }}>
+        {/* Ribbon bow */}
         <div
-          className="absolute inset-x-[-6%] rounded-[10px] bg-white/95 shadow-[0_10px_30px_rgba(0,0,0,0.35)] transition-transform duration-500"
-          style={{ top: 0, height: '30%', transform: open ? 'translateY(-55%) rotate(-14deg)' : 'none' }}
+          className="absolute left-1/2 -translate-x-1/2 transition-transform duration-500"
+          style={{ top: big ? -10 : -7, transform: open ? 'translate(-50%, -26px) rotate(-14deg)' : 'translateX(-50%)' }}
+        >
+          <span className="inline-block rounded-full border-2 border-[var(--vg-accent)] bg-white/90" style={{ width: big ? 16 : 12, height: big ? 12 : 9, transform: 'rotate(-18deg)' }} />
+          <span className="-ms-1 inline-block rounded-full border-2 border-[var(--vg-accent)] bg-white/90" style={{ width: big ? 16 : 12, height: big ? 12 : 9, transform: 'rotate(18deg)' }} />
+        </div>
+        <div
+          className="absolute inset-x-[-6%] rounded-[10px] bg-white/95 shadow-[0_10px_28px_rgba(0,0,0,0.32)] transition-transform duration-500"
+          style={{ top: 0, height: '31%', transform: open ? 'translateY(-55%) rotate(-14deg)' : 'none' }}
         >
           <div className="absolute inset-y-0 left-1/2 w-[18%] -translate-x-1/2 bg-[var(--vg-accent)]" />
         </div>
-        <div className="absolute inset-x-0 bottom-0 rounded-b-[10px] bg-white/85 shadow-[0_10px_30px_rgba(0,0,0,0.35)]" style={{ top: '28%' }}>
+        <div className="absolute inset-x-0 bottom-0 rounded-b-[11px] bg-white/88 shadow-[0_14px_32px_rgba(0,0,0,0.35)]" style={{ top: '29%' }}>
+          <div className="absolute inset-x-0 top-0 h-[3px] bg-black/10" />
           <div className="absolute inset-y-0 left-1/2 w-[18%] -translate-x-1/2 bg-[var(--vg-accent)]" />
         </div>
         {open && <div className="absolute -top-6 left-1/2 size-16 -translate-x-1/2 rounded-full bg-white/60 blur-xl" />}
@@ -679,8 +688,8 @@ export function QuestCard({ q, onOpen, className = '' }: { q: Quest; onOpen: () 
     );
   const lockTarget = q.lockedBy ? QUESTS.find((x) => x.id === q.lockedBy) : null;
   return (
-    <button type="button" onClick={onOpen} className={`group relative overflow-hidden rounded-[22px] border border-line bg-surface text-start transition hover:border-line-strong ${className}`}>
-      <div className="relative">
+    <button type="button" onClick={onOpen} className={`group relative flex h-full flex-col overflow-hidden rounded-[22px] border border-line bg-surface text-start transition hover:border-line-strong ${className}`}>
+      <div className="relative w-full shrink-0">
         <BoxArt q={q} open={st !== 'closed' && !locked} />
         {locked && (
           <div className="absolute inset-0 grid place-items-center bg-black/45 backdrop-blur-[2px]">
@@ -697,7 +706,7 @@ export function QuestCard({ q, onOpen, className = '' }: { q: Quest; onOpen: () 
           {tr(q.ends, lang)}
         </span>
       </div>
-      <div className="p-3.5">
+      <div className="flex w-full flex-1 flex-col p-3.5">
         <div className="flex items-center gap-2">
           <span className="truncate text-[15px] font-extrabold">{tr(q.title, lang)}</span>
           {q.tag && <span className="shrink-0 rounded-md bg-accent/12 px-1.5 py-0.5 text-[10px] font-bold text-accent">{tr(q.tag, lang)}</span>}
@@ -705,20 +714,22 @@ export function QuestCard({ q, onOpen, className = '' }: { q: Quest; onOpen: () 
         <div className="mt-1.5">
           <PrizePill prize={q.prize} cash={q.value} />
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-            <div className="h-full rounded-full bg-gradient-to-r from-accent-2 to-accent transition-all" style={{ width: `${(done / total) * 100}%` }} />
+        <div className="mt-auto pt-3">
+          <div className="flex items-center gap-2">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
+              <div className="h-full rounded-full bg-gradient-to-r from-accent-2 to-accent transition-all" style={{ width: `${(done / total) * 100}%` }} />
+            </div>
+            <span className="font-mono text-[10.5px] text-ink-3">
+              {num(done, lang)}/{num(total, lang)}
+            </span>
           </div>
-          <span className="font-mono text-[10.5px] text-ink-3">
-            {num(done, lang)}/{num(total, lang)}
-          </span>
+          {locked && lockTarget && (
+            <div className="mt-2 truncate text-[11px] text-ink-3">
+              {t({ en: 'Unlocks after', fa: 'بعد از' })} {tr(lockTarget.title, lang)} {lang === 'fa' ? 'باز می‌شود' : ''}
+            </div>
+          )}
+          <div className="mt-3">{cta}</div>
         </div>
-        {locked && lockTarget && (
-          <div className="mt-2 text-[11px] text-ink-3">
-            {t({ en: 'Unlocks after', fa: 'بعد از' })} {tr(lockTarget.title, lang)} {lang === 'fa' ? 'باز می‌شود' : ''}
-          </div>
-        )}
-        <div className="mt-3">{cta}</div>
       </div>
     </button>
   );

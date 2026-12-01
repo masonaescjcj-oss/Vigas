@@ -103,15 +103,15 @@ export function Rating({ value }: { value: number }) {
   );
 }
 
-export function Badge({ kind }: { kind: NonNullable<Product['badge']> }) {
+export function Badge({ kind, onArt = false }: { kind: NonNullable<Product['badge']>; onArt?: boolean }) {
   const { t } = useStore();
   const map = {
-    hot: { cls: 'bg-accent/15 text-accent', l: { en: 'Hot', fa: 'داغ' } },
-    new: { cls: 'bg-violet/15 text-violet', l: { en: 'New', fa: 'جدید' } },
-    best: { cls: 'bg-gold/15 text-gold', l: { en: '#1 Ranked', fa: 'رتبه ۱' } },
-    zero: { cls: 'bg-mint/15 text-mint', l: { en: '$0 markup', fa: 'بدون کارمزد' } },
+    hot: { cls: onArt ? 'bg-black/75 text-[#ff7a45] backdrop-blur-md' : 'bg-accent/15 text-accent', l: { en: 'Hot', fa: 'داغ' } },
+    new: { cls: onArt ? 'bg-black/75 text-[#b49dff] backdrop-blur-md' : 'bg-violet/15 text-violet', l: { en: 'New', fa: 'جدید' } },
+    best: { cls: onArt ? 'bg-black/75 text-[#f0c878] backdrop-blur-md' : 'bg-gold/15 text-gold', l: { en: '#1 Ranked', fa: 'رتبه ۱' } },
+    zero: { cls: onArt ? 'bg-black/75 text-[#5ce6a0] backdrop-blur-md' : 'bg-mint/15 text-mint', l: { en: '$0 markup', fa: 'بدون کارمزد' } },
   }[kind];
-  return <span className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${map.cls}`}>{t(map.l)}</span>;
+  return <span className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${map.cls}`}>{t(map.l)}</span>;
 }
 
 export function CopyButton({ text, className = '' }: { text: string; className?: string }) {
