@@ -3,6 +3,7 @@ import {
   fulfillPaidShopOrder,
   getDb,
   getPreviewShopCatalog,
+  getShopCatalog,
   getShopOrderById,
   getShopSettings,
   rejectShopOrder,
@@ -174,10 +175,30 @@ export async function POST(req: Request) {
 
   const [cmdRaw, argRaw] = text.split(/\s+/, 2);
   const cmd = (cmdRaw ?? '').split('@')[0]?.toLowerCase();
-  const refParam = argRaw?.startsWith('ref_') ? argRaw.slice(4) : argRaw || null;
 
-  const fallbackSettings = getPreviewShopCatalog().settings;
-  let settings = fallbackSettings;
+  // Parse `/start p_<slug>`, `/start p_<slug>_ref_<code_>`, or `/start ref_<code_>`
+  let productSlugParam: string | null = null;
+  let refParam: string | null = null;
+  if (argRaw) {
+    if (argRaw.startsWith('p_')) {
+      const rest = argRaw.slice(2);
+      const refIdx = rest.indexOf('_ref_');
+      if (refIdx > 0) {
+        productSlugParam = rest.slice(0, refIdx).trim().toLowerCase();
+        refParam = rest.slice(refIdx + 5).trim() || null;
+      } else {
+        productSlugParam = rest.trim().toLowerCase();
+      }
+    } else if (argRaw.startsWith('ref_')) {
+      refParam = argRaw.slice(4).trim() || null;
+    } else {
+      refParam = argRaw.trim() || null;
+    }
+  }
+
+  const fallbackCatalog = getPreviewShopCatalog();
+  let settings = fallbackCatalog.settings;
+  let catalogProducts = fallbackCatalog.products;
   let firstName = from.first_name ? String(from.first_name) : 'کاربر ویگاس';
   let isFa = !from.language_code || String(from.language_code).toLowerCase().startsWith('fa');
   let totalIrt = 0;
@@ -195,13 +216,48 @@ export async function POST(req: Request) {
       refCodeFromLink: refParam,
     });
     settings = await getShopSettings(db);
+    if (productSlugParam) {
+      const liveCatalog = await getShopCatalog(db).catch(() => null);
+      if (liveCatalog?.products.length) catalogProducts = liveCatalog.products;
+    }
     firstName = user.firstName || firstName;
     isFa = user.edition === 'fa';
     totalIrt = user.wallet.totalIrt;
     totalUsdMicros = user.wallet.totalUsdMicros;
     refCode = user.refCode || refCode;
   } catch {
-    // Gracefully proceed with Telegram sender profile & default shop settings
+    // Gracefully proceed with Telegram sender profile & default shop catalog
+  }
+
+  if (cmd === '/start' && productSlugParam) {
+    const prod = catalogProducts.find((x) => x.slug.toLowerCase() === productSlugParam);
+    if (prod) {
+      const minUsd = (prod.minUsdMicros / 1_000_000).toFixed(prod.minUsdMicros % 1_000_000 === 0 ? 0 : 2);
+      const minIrt = Math.round((prod.minUsdMicros / 1_000_000) * settings.usdToIrtRate);
+      const productMiniUrl = absoluteUrl(
+        `/tg-shop?product=${encodeURIComponent(prod.slug)}${refParam ? `&ref=${encodeURIComponent(refParam)}` : ''}`,
+      );
+      const productWebUrl = `https://shop.vigas.app/p/${encodeURIComponent(prod.slug)}`;
+      const caption = isFa
+        ? `✨ <b>${prod.titleFa}</b>\n${prod.subtitleFa}\n\n💰 شروع قیمت: <b>${minIrt.toLocaleString('fa-IR')} تومان</b> ($${minUsd})\n🛡 ${prod.warrantyFa || 'گارانتی کامل و تحویل آنی'}\n\n👇 برای مشاهده پلن‌ها و خرید فوری کلیک کنید:`
+        : `✨ <b>${prod.titleEn}</b>\n${prod.subtitleEn}\n\n💰 Starting from: <b>$${minUsd}</b>\n🛡 ${prod.warrantyEn || 'Full warranty · instant delivery'}\n\n👇 Tap below to view plans and buy instantly:`;
+
+      await tgBotApi('sendMessage', {
+        chat_id: chatId,
+        text: caption,
+        parse_mode: 'HTML',
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: isFa ? `🛍 مشاهده و خرید ${prod.titleFa}` : `🛍 Open ${prod.titleEn}`, web_app: { url: productMiniUrl } }],
+            [
+              { text: isFa ? '🏠 همه محصولات' : '🏠 All products', web_app: { url: absoluteUrl('/tg-shop') } },
+              { text: isFa ? '🌐 نسخه وب' : '🌐 Web page', url: productWebUrl },
+            ],
+          ],
+        },
+      });
+      return privateJson({ ok: true });
+    }
   }
 
   const miniAppUrl = absoluteUrl(`/tg-shop${refParam ? `?ref=${encodeURIComponent(refParam)}` : ''}`);

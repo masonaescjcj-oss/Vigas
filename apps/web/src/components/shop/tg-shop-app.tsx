@@ -13,6 +13,7 @@ import {
   Gift,
   Globe,
   Headphones,
+  Link2,
   ListChecks,
   Loader2,
   Moon,
@@ -21,6 +22,7 @@ import {
   Plus,
   Search,
   Send,
+  Share2,
   ShieldCheck,
   Sparkles,
   Store,
@@ -267,6 +269,31 @@ function resolveTabParam(raw: string | null): Tab | null {
   return null;
 }
 
+function parseProductSlugFromStartParam(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('p_')) {
+    const rest = trimmed.slice(2);
+    const refIdx = rest.indexOf('_ref_');
+    return (refIdx > 0 ? rest.slice(0, refIdx) : rest).trim().toLowerCase() || null;
+  }
+  return null;
+}
+
+function readDeepLinkProductSlug(): string | null {
+  if (typeof window === 'undefined') return null;
+  const sp = new URLSearchParams(window.location.search);
+  const direct = sp.get('product') || sp.get('p');
+  if (direct && direct.trim()) return direct.trim().toLowerCase();
+  const fromQueryStart = parseProductSlugFromStartParam(sp.get('tgWebAppStartParam') || sp.get('startapp'));
+  if (fromQueryStart) return fromQueryStart;
+  const tg = getTelegramWebApp();
+  const fromTg = parseProductSlugFromStartParam(tg?.initDataUnsafe?.start_param);
+  if (fromTg) return fromTg;
+  return null;
+}
+
 export default function MiniApp({
   initial = {},
   inTelegram = false,
@@ -285,13 +312,32 @@ export default function MiniApp({
   const [tab, setTab] = useState<Tab>(initial.tab ?? 'store');
   const [open, setOpen] = useState<Product | null>(initProduct);
 
+  const openProduct = (p: Product | null) => {
+    setOpen(p);
+    if (typeof window !== 'undefined' && !inTelegram) {
+      const url = new URL(window.location.href);
+      if (p) url.searchParams.set('product', p.id);
+      else url.searchParams.delete('product');
+      window.history.replaceState(null, '', url.pathname + url.search);
+    }
+  };
+
   useEffect(() => {
-    if (initial.tab) return;
-    const fromQuery = resolveTabParam(new URLSearchParams(window.location.search).get('tab'));
-    if (!fromQuery) return;
-    const id = window.setTimeout(() => setTab(fromQuery), 0);
+    const id = window.setTimeout(() => {
+      if (!initial.tab) {
+        const fromTab = resolveTabParam(new URLSearchParams(window.location.search).get('tab'));
+        if (fromTab) setTab(fromTab);
+      }
+      if (!initial.productId) {
+        const slug = readDeepLinkProductSlug();
+        if (slug) {
+          const found = products.find((x) => x.id.toLowerCase() === slug);
+          if (found) setOpen(found);
+        }
+      }
+    }, 0);
     return () => window.clearTimeout(id);
-  }, [initial.tab]);
+  }, [initial.tab, initial.productId, products]);
   const [sheet, setSheet] = useState<Sheet>(
     initial.sheet === 'order' && initProduct
       ? { kind: 'order', product: initProduct, planIdx: Math.min(1, initProduct.plans.length - 1), qty: 1 }
@@ -366,7 +412,7 @@ export default function MiniApp({
         className="no-scrollbar relative flex-1 overflow-y-auto"
         style={inTelegram ? { paddingTop: topPad } : undefined}
       >
-        {tab === 'store' && <StoreTab onOpen={setOpen} onTopUp={() => setTab('wallet')} onTasks={() => setTab('tasks')} />}
+        {tab === 'store' && <StoreTab onOpen={openProduct} onTopUp={() => setTab('wallet')} onTasks={() => setTab('tasks')} />}
         {tab === 'tasks' && <TasksTab onOpen={(task) => setSheet({ kind: 'task', task })} onQuest={(quest) => setSheet({ kind: 'quest', quest })} />}
         {tab === 'orders' && <OrdersTab />}
         {tab === 'wallet' && (
@@ -401,7 +447,7 @@ export default function MiniApp({
             type="button"
             onClick={() => {
               setTab(id);
-              setOpen(null);
+              openProduct(null);
             }}
             className={`flex flex-1 flex-col items-center gap-0.5 rounded-[20px] py-2 text-[10.5px] font-semibold transition ${
               tab === id ? 'bg-accent/12 text-accent' : 'text-ink-3'
@@ -416,11 +462,12 @@ export default function MiniApp({
       {open && (
         <ProductScreen
           p={open}
+          inTelegram={inTelegram}
           topPad={topPad}
           bottomPad={bottomPad}
-          onBack={() => setOpen(null)}
+          onBack={() => openProduct(null)}
           onTopUp={() => {
-            setOpen(null);
+            openProduct(null);
             setTab('wallet');
           }}
           onBuy={(planIdx, qty) => setSheet({ kind: 'order', product: open, planIdx, qty })}
@@ -791,6 +838,7 @@ function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q:
 
 function ProductScreen({
   p,
+  inTelegram = false,
   topPad = '0px',
   bottomPad = '0px',
   onBack,
@@ -798,34 +846,71 @@ function ProductScreen({
   onBuy,
 }: {
   p: Product;
+  inTelegram?: boolean;
   topPad?: string;
   bottomPad?: string;
   onBack: () => void;
   onTopUp: () => void;
   onBuy: (planIdx: number, qty: number) => void;
 }) {
-  const { lang, t, balance } = useStore();
+  const { lang, t, balance, settings } = useStore();
   const [pi, setPi] = useState(Math.min(1, p.plans.length - 1));
   const [qty, setQty] = useState(1);
+  const [copiedLink, setCopiedLink] = useState(false);
   const plan = p.plans[pi] ?? p.plans[0]!;
   const maxQty = Math.min(10, p.stock);
   const Back = lang === 'fa' ? ArrowRight : ArrowLeft;
+  const botUser = (settings.botUsername || 'vigasai').replace(/^@/, '');
+  const shareLink = `https://t.me/${botUser}?start=p_${p.id}`;
+  const shareDisplay = `t.me/${botUser}?start=p_${p.id}`;
+
+  const copyProductLink = () => {
+    navigator.clipboard?.writeText(shareLink).catch(() => {});
+    getTelegramWebApp()?.HapticFeedback?.impactOccurred?.('light');
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  };
+
+  const shareToTelegram = () => {
+    const shareText = lang === 'fa' ? `${tr(p.name, 'fa')} — تحویل آنی در ویگاس استور` : `${tr(p.name, 'en')} — Instant delivery on Vigas Store`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(shareLink)}&text=${encodeURIComponent(shareText)}`;
+    const tg = getTelegramWebApp();
+    if (tg?.openTelegramLink) tg.openTelegramLink(url);
+    else window.open(url, '_blank', 'noopener,noreferrer');
+  };
 
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-bg anim-fade">
       <div className="shrink-0 border-b border-line bg-bg/92 px-4 backdrop-blur-xl" style={{ paddingTop: topPad }}>
         <div className="flex h-13 items-center justify-between gap-2">
-          <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-accent">
-            <Back className="size-4" />
-            {t({ en: 'Back', fa: 'بازگشت' })}
-          </button>
-        <div className="min-w-0 truncate text-[13.5px] font-bold">{tr(p.name, lang)}</div>
-        <button type="button" onClick={onTopUp} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface py-1 pe-1 ps-2.5">
-          <Price usd={balance} className="text-[11.5px] font-bold tabular-nums" />
-          <span className="grid size-6 place-items-center rounded-full bg-accent text-white">
-            <Plus className="size-3" strokeWidth={2.6} />
-          </span>
-        </button>
+          {!inTelegram ? (
+            <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-accent">
+              <Back className="size-4" />
+              {t({ en: 'Back', fa: 'بازگشت' })}
+            </button>
+          ) : (
+            <div className="min-w-0 truncate text-[15px] font-bold text-ink">{tr(p.name, lang)}</div>
+          )}
+          {!inTelegram && <div className="min-w-0 truncate text-[13.5px] font-bold">{tr(p.name, lang)}</div>}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={copyProductLink}
+              aria-label={t({ en: 'Copy product link', fa: 'کپی لینک محصول' })}
+              className={`flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11.5px] font-semibold transition ${
+                copiedLink ? 'border-mint/40 bg-mint/12 text-mint' : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
+              }`}
+            >
+              {copiedLink ? <Check className="size-3.5" strokeWidth={2.6} /> : <Link2 className="size-3.5" />}
+              <span>{copiedLink ? t({ en: 'Copied', fa: 'کپی شد' }) : t({ en: 'Link', fa: 'لینک' })}</span>
+            </button>
+            <button type="button" onClick={onTopUp} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface py-1 pe-1 ps-2.5">
+              <Price usd={balance} className="text-[11.5px] font-bold tabular-nums" />
+              <span className="grid size-6 place-items-center rounded-full bg-accent text-white">
+                <Plus className="size-3" strokeWidth={2.6} />
+              </span>
+            </button>
+          </div>
         </div>
       </div>
       <div className="no-scrollbar flex-1 overflow-y-auto pb-32">
@@ -900,6 +985,30 @@ function ProductScreen({
                 {f}
               </div>
             ))}
+          </div>
+        </div>
+
+        {/* Unique Copyable Product Link Box */}
+        <div className="mx-4 mt-4 rounded-2xl border border-line bg-surface p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
+              <Link2 className="size-3.5 text-accent" />
+              {t({ en: 'Direct product link', fa: 'لینک اختصاصی این محصول' })}
+            </span>
+            <button
+              type="button"
+              onClick={shareToTelegram}
+              className="inline-flex items-center gap-1 rounded-full bg-accent/12 px-2.5 py-1 text-[11px] font-bold text-accent"
+            >
+              <Share2 className="size-3" />
+              {t({ en: 'Share', fa: 'اشتراک‌گذاری' })}
+            </button>
+          </div>
+          <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-line bg-bg p-2">
+            <span dir="ltr" className="min-w-0 flex-1 truncate px-1.5 font-mono text-[11.5px] text-ink-2">
+              {shareDisplay}
+            </span>
+            <CopyButton text={shareLink} />
           </div>
         </div>
 

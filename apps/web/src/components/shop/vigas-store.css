@@ -1365,6 +1365,12 @@
     border-color: color-mix(in oklab, var(--vg-mint) 30%, transparent);
   }
 }
+.vg-store .border-mint\/40 {
+  border-color: var(--vg-mint);
+  @supports (color: color-mix(in lab, red, red)) {
+    border-color: color-mix(in oklab, var(--vg-mint) 40%, transparent);
+  }
+}
 .vg-store .border-violet\/20 {
   border-color: var(--vg-violet);
   @supports (color: color-mix(in lab, red, red)) {

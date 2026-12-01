@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,6 +12,7 @@ import {
   CreditCard,
   Gift,
   Headphones,
+  Link2,
   ListChecks,
   Moon,
   Package,
@@ -34,7 +35,7 @@ import './vigas-store.css';
 import { CATS, CRYPTO, QUESTS, TASKS, money, num, tr, type Cat, type Product, type Quest, type Task } from './shop-data';
 import { StoreProvider, useStore } from './shop-store';
 import Checkout from './shop-checkout';
-import { Badge, Logo, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
+import { Badge, CopyButton, Logo, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
 import { CouponList, DailyCheckin, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
 import { OrderRow, ProfileTab, TOPUP_PRESETS, TxnList } from './tg-shop-app';
 
@@ -61,8 +62,38 @@ function WebStore({ initialProductSlug }: { initialProductSlug?: string }) {
   const [route, setRoute] = useState<Route>(() =>
     initialProd ? { at: 'app', page: 'store', product: initialProd } : { at: 'landing' },
   );
+
+  const syncUrl = (product?: Product) => {
+    if (typeof window === 'undefined') return;
+    const isShopSubdomain = window.location.hostname === 'shop.vigas.app';
+    const nextPath = product
+      ? isShopSubdomain
+        ? `/p/${encodeURIComponent(product.id)}`
+        : `/shop/p/${encodeURIComponent(product.id)}`
+      : isShopSubdomain
+        ? '/'
+        : '/shop';
+    if (window.location.pathname !== nextPath) {
+      window.history.replaceState(null, '', nextPath);
+    }
+  };
+
+  useEffect(() => {
+    if (initialProductSlug) return;
+    const sp = new URLSearchParams(window.location.search);
+    const slug = (sp.get('product') || sp.get('p') || '').trim().toLowerCase();
+    if (!slug) return;
+    const found = products.find((x) => x.id.toLowerCase() === slug);
+    if (!found) return;
+    const id = window.setTimeout(() => {
+      setRoute({ at: 'app', page: 'store', product: found });
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [initialProductSlug, products]);
+
   const go = (page: Page, product?: Product) => {
     setRoute({ at: 'app', page, product });
+    syncUrl(product);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   return (
@@ -78,6 +109,7 @@ function WebStore({ initialProductSlug }: { initialProductSlug?: string }) {
             go={go}
             home={() => {
               setRoute({ at: 'landing' });
+              syncUrl(undefined);
               if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           />
@@ -1119,12 +1151,22 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
 }
 
 function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) => void }) {
-  const { lang, rate, t, products } = useStore();
+  const { lang, rate, t, products, settings } = useStore();
   const [pi, setPi] = useState(Math.min(1, p.plans.length - 1));
   const [qty, setQty] = useState(1);
   const [checkout, setCheckout] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const plan = p.plans[pi] ?? p.plans[0]!;
   const related = products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
+  const webShareUrl = `https://shop.vigas.app/p/${p.id}`;
+  const botUser = (settings.botUsername || 'vigasai').replace(/^@/, '');
+  const tgShareUrl = `https://t.me/${botUser}?start=p_${p.id}`;
+
+  const copyWebLink = () => {
+    navigator.clipboard?.writeText(webShareUrl).catch(() => {});
+    setCopiedLink(true);
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  };
 
   const mobileCheckoutBox = (
     <div className="mt-6 lg:hidden">
@@ -1219,6 +1261,18 @@ function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) 
                 <Badge kind={p.badge} />
               </span>
             )}
+            <button
+              type="button"
+              onClick={copyWebLink}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition ${
+                copiedLink
+                  ? 'border-mint/40 bg-mint/12 text-mint'
+                  : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
+              }`}
+            >
+              {copiedLink ? <Check className="size-3.5" strokeWidth={2.6} /> : <Link2 className="size-3.5 text-accent" />}
+              {copiedLink ? t({ en: 'Link copied', fa: 'لینک کپی شد' }) : t({ en: 'Copy link', fa: 'کپی لینک محصول' })}
+            </button>
           </div>
 
           {mobileCheckoutBox}
@@ -1233,6 +1287,26 @@ function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) 
                 {f}
               </div>
             ))}
+          </div>
+          <div className="mt-4 rounded-2xl border border-line bg-surface p-4">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink">
+              <Link2 className="size-4 text-accent" />
+              {t({ en: 'Direct product links', fa: 'لینک اختصاصی این محصول' })}
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="flex items-center gap-2 rounded-xl border border-line bg-bg p-2">
+                <span dir="ltr" className="min-w-0 flex-1 truncate px-1.5 font-mono text-[11.5px] text-ink-2">
+                  shop.vigas.app/p/{p.id}
+                </span>
+                <CopyButton text={webShareUrl} />
+              </div>
+              <div className="flex items-center gap-2 rounded-xl border border-line bg-bg p-2">
+                <span dir="ltr" className="min-w-0 flex-1 truncate px-1.5 font-mono text-[11.5px] text-ink-2">
+                  t.me/{botUser}?start=p_{p.id}
+                </span>
+                <CopyButton text={tgShareUrl} />
+              </div>
+            </div>
           </div>
           <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {[

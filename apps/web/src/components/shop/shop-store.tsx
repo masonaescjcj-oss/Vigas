@@ -32,11 +32,15 @@ export type QuestStatus = 'closed' | 'open' | 'claiming' | 'claimed';
 
 export interface TelegramWebAppLike {
   initData?: string;
+  initDataUnsafe?: {
+    start_param?: string;
+  };
   platform?: string;
   version?: string;
   isExpanded?: boolean;
   isFullscreen?: boolean;
   isVersionAtLeast?: (version: string) => boolean;
+  openTelegramLink?: (url: string) => void;
   ready?: () => void;
   expand?: () => void;
   close?: () => void;
