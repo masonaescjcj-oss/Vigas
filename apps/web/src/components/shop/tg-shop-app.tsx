@@ -1,7 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -16,8 +15,8 @@ import {
   Headphones,
   ListChecks,
   Loader2,
+  Moon,
   MoonStar,
-  MoreVertical,
   Package,
   Plus,
   Search,
@@ -25,6 +24,7 @@ import {
   ShieldCheck,
   Sparkles,
   Store,
+  Sun,
   Ticket,
   User,
   Users,
@@ -35,7 +35,7 @@ import {
 import './vigas-store.css';
 import { CATS, PRODUCTS, QUESTS, TASKS, money, num, tr, type Cat, type Order, type Product, type Quest, type Task } from './shop-data';
 import { CouponList, DailyCheckin, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
-import { StoreProvider, getTelegramWebApp, useStore } from './shop-store';
+import { StoreProvider, getTelegramWebApp, isInsideTelegramWebView, useStore } from './shop-store';
 import Checkout, { type Step } from './shop-checkout';
 import { Badge, CopyButton, Logo, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
 
@@ -69,11 +69,40 @@ export function TgShopApp() {
 
 function MiniAppShell() {
   const { lang, theme, gateRequired, gatePassed } = useStore();
+  const [inTelegram, setInTelegram] = useState(false);
+
+  useEffect(() => {
+    const syncTg = () => {
+      const tg = getTelegramWebApp();
+      const inside = isInsideTelegramWebView();
+      setInTelegram(inside);
+      if (!tg) return;
+      const bgHex = theme === 'dark' ? '#0a0908' : '#f8f6f2';
+      try {
+        tg.ready?.();
+        tg.expand?.();
+        tg.disableVerticalSwipes?.();
+        tg.setHeaderColor?.(bgHex);
+        tg.setBackgroundColor?.(bgHex);
+        tg.setBottomBarColor?.(bgHex);
+      } catch {
+        // ignore older Telegram client versions
+      }
+    };
+    syncTg();
+    const timer = window.setTimeout(syncTg, 180);
+    return () => window.clearTimeout(timer);
+  }, [theme]);
+
   return (
     <div className="vg-store" data-theme={theme} dir={lang === 'fa' ? 'rtl' : 'ltr'} lang={lang}>
-      <div className="flex min-h-[100dvh] w-full justify-center bg-[#070605]">
-        <div className="relative h-[100dvh] w-full max-w-[440px] overflow-hidden bg-bg text-ink sm:border-x sm:border-line">
-          {gateRequired && !gatePassed ? <JoinGate /> : <MiniApp />}
+      <div className={`flex min-h-[100dvh] w-full justify-center ${inTelegram ? 'bg-bg' : 'bg-[#070605]'}`}>
+        <div
+          className={`relative h-[100dvh] w-full overflow-hidden bg-bg text-ink ${
+            inTelegram ? '' : 'max-w-[440px] sm:border-x sm:border-line'
+          }`}
+        >
+          {gateRequired && !gatePassed ? <JoinGate /> : <MiniApp inTelegram={inTelegram} />}
         </div>
       </div>
     </div>
@@ -175,10 +204,28 @@ function JoinGate() {
   );
 }
 
-export default function MiniApp({ initial = {} }: { initial?: MiniInitial }) {
-  const { lang, t, products } = useStore();
+function resolveTabParam(raw: string | null): Tab | null {
+  if (!raw) return null;
+  const v = raw.toLowerCase();
+  if (v === 'store') return 'store';
+  if (v === 'tasks') return 'tasks';
+  if (v === 'orders') return 'orders';
+  if (v === 'wallet' || v === 'balance') return 'wallet';
+  if (v === 'profile' || v === 'support') return 'profile';
+  return null;
+}
+
+export default function MiniApp({ initial = {}, inTelegram = false }: { initial?: MiniInitial; inTelegram?: boolean }) {
+  const { lang, setLang, theme, setTheme, t, products } = useStore();
   const initProduct = initial.productId ? products.find((p) => p.id === initial.productId) ?? null : null;
-  const [tab, setTab] = useState<Tab>(initial.tab ?? 'store');
+  const [tab, setTab] = useState<Tab>(() => {
+    if (initial.tab) return initial.tab;
+    if (typeof window !== 'undefined') {
+      const fromQuery = resolveTabParam(new URLSearchParams(window.location.search).get('tab'));
+      if (fromQuery) return fromQuery;
+    }
+    return 'store';
+  });
   const [open, setOpen] = useState<Product | null>(initProduct);
   const [sheet, setSheet] = useState<Sheet>(
     initial.sheet === 'order' && initProduct
@@ -191,39 +238,63 @@ export default function MiniApp({ initial = {} }: { initial?: MiniInitial }) {
             ? { kind: 'quest', quest: QUESTS.find((x) => x.id === initial.questId)!, force: initial.force, sub: initial.sub }
             : null,
   );
-  const fa = lang === 'fa';
-  const Back = fa ? ArrowRight : ArrowLeft;
 
-  const router = useRouter();
-  const handleCloseChrome = () => {
+  // Wire native Telegram BackButton cleanly when inside Telegram WebView
+  useEffect(() => {
     const tg = getTelegramWebApp();
-    if (tg?.close) tg.close();
-    else router.push('/shop');
-  };
+    const bb = tg?.BackButton;
+    if (!inTelegram || !bb) return;
+
+    const needsBack = Boolean(sheet || open || tab !== 'store');
+    const onBack = () => {
+      if (sheet) setSheet(null);
+      else if (open) setOpen(null);
+      else if (tab !== 'store') setTab('store');
+    };
+
+    if (needsBack) {
+      bb.show?.();
+      bb.onClick?.(onBack);
+    } else {
+      bb.hide?.();
+    }
+
+    return () => {
+      bb.offClick?.(onBack);
+    };
+  }, [inTelegram, sheet, open, tab]);
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-bg text-ink">
-      {/* Telegram mini-app chrome */}
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-bg px-3">
-        {open ? (
-          <button type="button" onClick={() => setOpen(null)} className="flex items-center gap-1 text-[14px] font-medium text-accent">
-            <Back className="size-5" />
-            {t({ en: 'Back', fa: 'بازگشت' })}
-          </button>
-        ) : (
-          <button type="button" onClick={handleCloseChrome} className="flex items-center gap-1 text-[14px] font-medium text-accent">
-            <X className="size-5" />
-            {t({ en: 'Close', fa: 'بستن' })}
-          </button>
-        )}
-        <div className="text-center leading-tight">
-          <div className="text-[14px] font-semibold">Vigas Store</div>
-          <div className="text-[10.5px] text-ink-3">{t({ en: 'mini app', fa: 'مینی اپ' })}</div>
-        </div>
-        <button type="button" onClick={() => setTab('profile')} className="grid size-8 place-items-center text-ink-2" aria-label="Settings">
-          <MoreVertical className="size-5" />
-        </button>
-      </div>
+    <div
+      className="relative flex h-full flex-col overflow-hidden bg-bg text-ink"
+      style={
+        inTelegram
+          ? { paddingTop: 'calc(var(--tg-content-safe-area-inset-top, 0px) + var(--tg-safe-area-inset-top, 0px))' }
+          : undefined
+      }
+    >
+      {/* Clean Vigas App Header for browser preview (hidden inside real Telegram so native Telegram chrome is never duplicated) */}
+      {!inTelegram && (
+        <header className="flex h-13 shrink-0 items-center justify-between border-b border-line bg-bg/90 px-4 backdrop-blur-xl">
+          <div className="flex items-center gap-2">
+            <Logo />
+            <span className="rounded-md bg-accent/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent">
+              {t({ en: 'MINI APP', fa: 'مینی‌اپ' })}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+              aria-label="Toggle theme"
+              className="grid size-8 place-items-center rounded-full border border-line bg-surface text-ink-2 hover:text-ink"
+            >
+              {theme === 'dark' ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
+            </button>
+            <Segmented size="sm" value={lang} onChange={setLang} options={[{ v: 'en', label: 'EN' }, { v: 'fa', label: 'فا' }]} />
+          </div>
+        </header>
+      )}
 
       <div className="no-scrollbar relative flex-1 overflow-y-auto">
         {tab === 'store' && <StoreTab onOpen={setOpen} onTopUp={() => setTab('wallet')} onTasks={() => setTab('tasks')} />}
@@ -243,7 +314,10 @@ export default function MiniApp({ initial = {} }: { initial?: MiniInitial }) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-bg via-bg/90 to-transparent" />
       {/* Floating tab bar */}
-      <nav className="absolute inset-x-3 bottom-3 z-20 flex rounded-[26px] border border-line-strong bg-surface/85 p-1.5 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl">
+      <nav
+        className="absolute inset-x-3 z-20 flex rounded-[26px] border border-line-strong bg-surface/85 p-1.5 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+        style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
+      >
         {(
           [
             ['store', Store, { en: 'Store', fa: 'فروشگاه' }],
@@ -270,7 +344,17 @@ export default function MiniApp({ initial = {} }: { initial?: MiniInitial }) {
         ))}
       </nav>
 
-      {open && <ProductScreen p={open} onBuy={(planIdx, qty) => setSheet({ kind: 'order', product: open, planIdx, qty })} />}
+      {open && (
+        <ProductScreen
+          p={open}
+          onBack={() => setOpen(null)}
+          onTopUp={() => {
+            setOpen(null);
+            setTab('wallet');
+          }}
+          onBuy={(planIdx, qty) => setSheet({ kind: 'order', product: open, planIdx, qty })}
+        />
+      )}
 
       {sheet && (
         <div className="absolute inset-0 z-40 flex flex-col justify-end">
@@ -611,9 +695,9 @@ function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q:
         </div>
         <span className="font-mono text-[11px] text-ink-3">{num(QUESTS.length, lang)}</span>
       </div>
-      <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+      <div className="no-scrollbar -mx-4 flex snap-x items-stretch gap-3 overflow-x-auto px-4 pb-1">
         {QUESTS.map((q) => (
-          <QuestCard key={q.id} q={q} onOpen={() => onQuest(q)} className="w-[240px] shrink-0 snap-start" />
+          <QuestCard key={q.id} q={q} onOpen={() => onQuest(q)} className="w-[248px] shrink-0 snap-start" />
         ))}
       </div>
       <div className="mt-4">
@@ -634,15 +718,39 @@ function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q:
 
 /* ───────────────────────── Product ───────────────────────── */
 
-function ProductScreen({ p, onBuy }: { p: Product; onBuy: (planIdx: number, qty: number) => void }) {
-  const { lang, t } = useStore();
+function ProductScreen({
+  p,
+  onBack,
+  onTopUp,
+  onBuy,
+}: {
+  p: Product;
+  onBack: () => void;
+  onTopUp: () => void;
+  onBuy: (planIdx: number, qty: number) => void;
+}) {
+  const { lang, t, balance } = useStore();
   const [pi, setPi] = useState(Math.min(1, p.plans.length - 1));
   const [qty, setQty] = useState(1);
   const plan = p.plans[pi] ?? p.plans[0]!;
   const maxQty = Math.min(10, p.stock);
+  const Back = lang === 'fa' ? ArrowRight : ArrowLeft;
 
   return (
-    <div className="absolute inset-x-0 bottom-0 top-12 z-30 flex flex-col bg-bg anim-fade">
+    <div className="absolute inset-0 z-30 flex flex-col bg-bg anim-fade">
+      <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-line bg-bg/90 px-4 backdrop-blur-xl">
+        <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-accent">
+          <Back className="size-4" />
+          {t({ en: 'Back', fa: 'بازگشت' })}
+        </button>
+        <div className="min-w-0 truncate text-[13.5px] font-bold">{tr(p.name, lang)}</div>
+        <button type="button" onClick={onTopUp} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface py-1 pe-1 ps-2.5">
+          <Price usd={balance} className="text-[11.5px] font-bold tabular-nums" />
+          <span className="grid size-6 place-items-center rounded-full bg-accent text-white">
+            <Plus className="size-3" strokeWidth={2.6} />
+          </span>
+        </button>
+      </div>
       <div className="no-scrollbar flex-1 overflow-y-auto pb-32">
         <div className="relative px-4 pt-4">
           <div className="absolute inset-x-6 top-10 h-40 opacity-60 blur-3xl" style={{ background: p.art.dark ? 'var(--vg-glow)' : p.art.dot ?? 'var(--vg-glow)' }} />

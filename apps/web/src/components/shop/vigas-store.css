@@ -391,9 +391,6 @@
 .vg-store .top-10 {
   top: calc(var(--spacing) * 10);
 }
-.vg-store .top-12 {
-  top: calc(var(--spacing) * 12);
-}
 .vg-store .top-16 {
   top: calc(var(--spacing) * 16);
 }
@@ -832,6 +829,9 @@
 .vg-store .h-12 {
   height: calc(var(--spacing) * 12);
 }
+.vg-store .h-13 {
+  height: calc(var(--spacing) * 13);
+}
 .vg-store .h-16 {
   height: calc(var(--spacing) * 16);
 }
@@ -945,9 +945,6 @@
 }
 .vg-store .w-\[150px\] {
   width: 150px;
-}
-.vg-store .w-\[240px\] {
-  width: 240px;
 }
 .vg-store .w-\[248px\] {
   width: 248px;

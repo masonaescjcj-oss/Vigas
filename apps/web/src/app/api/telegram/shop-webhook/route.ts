@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import {
   fulfillPaidShopOrder,
   getDb,
+  getPreviewShopCatalog,
   getShopOrderById,
   getShopSettings,
   rejectShopOrder,
@@ -67,15 +68,19 @@ export async function POST(req: Request) {
     return apiError(400, 'invalid_json', 'Malformed Telegram update.');
   }
 
-  const db = getDb();
-
   // 1. Telegram Stars Pre-Checkout Query (must answer within 10s)
   if (update.pre_checkout_query) {
     const pq = update.pre_checkout_query;
     const payload = String(pq.invoice_payload ?? '');
     const orderId = payload.startsWith('shop_stars:') ? payload.slice('shop_stars:'.length) : '';
-    const order = orderId ? await getShopOrderById(db, orderId) : null;
-    if (!order || order.status === 'rejected' || order.status === 'refunded') {
+    let order = null;
+    try {
+      const db = getDb();
+      order = orderId ? await getShopOrderById(db, orderId) : null;
+    } catch {
+      order = null;
+    }
+    if (order && (order.status === 'rejected' || order.status === 'refunded')) {
       await tgBotApi('answerPreCheckoutQuery', {
         pre_checkout_query_id: pq.id,
         ok: false,
@@ -100,23 +105,31 @@ export async function POST(req: Request) {
     if (adminChat && fromChatId === adminChat && (data.startsWith('shop_approve:') || data.startsWith('shop_reject:'))) {
       const isApprove = data.startsWith('shop_approve:');
       const orderId = data.split(':')[1] ?? '';
-      if (isApprove) {
-        const fulfilled = await fulfillPaidShopOrder(db, orderId, { paymentRef: `tg_admin:${cq.from?.id ?? 'admin'}` });
-        if (fulfilled) {
-          await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
+      try {
+        const db = getDb();
+        if (isApprove) {
+          const fulfilled = await fulfillPaidShopOrder(db, orderId, { paymentRef: `tg_admin:${cq.from?.id ?? 'admin'}` });
+          if (fulfilled) {
+            await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
+          }
+          await tgBotApi('answerCallbackQuery', {
+            callback_query_id: cq.id,
+            text: `✅ سفارش ${orderId} تایید شد (${fulfilled?.status ?? 'paid'})`,
+          });
+        } else {
+          const rejected = await rejectShopOrder(db, orderId, 'رد شده توسط ادمین در تلگرام');
+          if (rejected) {
+            await notifyCustomerOrderUpdate(rejected).catch(() => undefined);
+          }
+          await tgBotApi('answerCallbackQuery', {
+            callback_query_id: cq.id,
+            text: `❌ سفارش ${orderId} رد و وجه کیف‌پول بازگردانده شد.`,
+          });
         }
+      } catch {
         await tgBotApi('answerCallbackQuery', {
           callback_query_id: cq.id,
-          text: `✅ سفارش ${orderId} تایید شد (${fulfilled?.status ?? 'paid'})`,
-        });
-      } else {
-        const rejected = await rejectShopOrder(db, orderId, 'رد شده توسط ادمین در تلگرام');
-        if (rejected) {
-          await notifyCustomerOrderUpdate(rejected).catch(() => undefined);
-        }
-        await tgBotApi('answerCallbackQuery', {
-          callback_query_id: cq.id,
-          text: `❌ سفارش ${orderId} رد و وجه کیف‌پول بازگردانده شد.`,
+          text: '⚠️ خطا در اتصال به دیتابیس. لطفاً دوباره تلاش کنید.',
         });
       }
       return privateJson({ ok: true });
@@ -137,16 +150,21 @@ export async function POST(req: Request) {
     if (payload.startsWith('shop_stars:')) {
       const orderId = payload.slice('shop_stars:'.length);
       const chargeId = String(sp.telegram_payment_charge_id ?? `stars_${orderId}`);
-      const fulfilled = await fulfillPaidShopOrder(db, orderId, { paymentRef: chargeId });
-      if (fulfilled) {
-        await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
-        await notifyAdminShopOrder(fulfilled, 'paid').catch(() => undefined);
+      try {
+        const db = getDb();
+        const fulfilled = await fulfillPaidShopOrder(db, orderId, { paymentRef: chargeId });
+        if (fulfilled) {
+          await notifyCustomerOrderUpdate(fulfilled).catch(() => undefined);
+          await notifyAdminShopOrder(fulfilled, 'paid').catch(() => undefined);
+        }
+      } catch {
+        // ignore transient DB error
       }
     }
     return privateJson({ ok: true });
   }
 
-  // 3B. Commands (`/start ref_XXX`, `/shop`, `/wallet`, `/tasks`, `/support`)
+  // 3B. Commands (`/start ref_XXX`, `/shop`, `/wallet`, `/tasks`, `/orders`, `/support`)
   const text = String(msg.text ?? '').trim();
   const chatId = msg.chat?.id;
   const from = msg.from;
@@ -158,31 +176,49 @@ export async function POST(req: Request) {
   const cmd = (cmdRaw ?? '').split('@')[0]?.toLowerCase();
   const refParam = argRaw?.startsWith('ref_') ? argRaw.slice(4) : argRaw || null;
 
-  const user = await upsertShopUser(db, {
-    tgId: String(from.id),
-    tgUsername: from.username ? String(from.username) : null,
-    firstName: from.first_name ? String(from.first_name) : 'کاربر',
-    lastName: from.last_name ? String(from.last_name) : null,
-    languageCode: from.language_code ? String(from.language_code) : 'fa',
-    refCodeFromLink: refParam,
-  });
-  const settings = await getShopSettings(db);
-  const isFa = user.edition === 'fa';
+  const fallbackSettings = getPreviewShopCatalog().settings;
+  let settings = fallbackSettings;
+  let firstName = from.first_name ? String(from.first_name) : 'کاربر ویگاس';
+  let isFa = !from.language_code || String(from.language_code).toLowerCase().startsWith('fa');
+  let totalIrt = 0;
+  let totalUsdMicros = 0;
+  let refCode = `TG${String(from.id).slice(-6)}`;
+
+  try {
+    const db = getDb();
+    const user = await upsertShopUser(db, {
+      tgId: String(from.id),
+      tgUsername: from.username ? String(from.username) : null,
+      firstName,
+      lastName: from.last_name ? String(from.last_name) : null,
+      languageCode: from.language_code ? String(from.language_code) : 'fa',
+      refCodeFromLink: refParam,
+    });
+    settings = await getShopSettings(db);
+    firstName = user.firstName || firstName;
+    isFa = user.edition === 'fa';
+    totalIrt = user.wallet.totalIrt;
+    totalUsdMicros = user.wallet.totalUsdMicros;
+    refCode = user.refCode || refCode;
+  } catch {
+    // Gracefully proceed with Telegram sender profile & default shop settings
+  }
+
   const miniAppUrl = absoluteUrl(`/tg-shop${refParam ? `?ref=${encodeURIComponent(refParam)}` : ''}`);
 
   if (cmd === '/start' || cmd === '/shop') {
     const welcome = isFa
-      ? `🔥 به <b>${settings.shopNameFa}</b> خوش آمدید!\n\n✨ خرید فوری اشتراک‌های اورجینال هوش مصنوعی (ChatGPT Plus، Claude Pro، Gemini، Cursor)، شارژ آنی API ویگاس، تلگرام پریمیوم، استارز و گیفت‌کارت.\n\n🎁 با انجام تسک‌ها و دعوت دوستان، <b>موجودی رایگان کیف‌پول</b> دریافت کنید!\n\n👇 برای ورود به فروشگاه دکمه زیر را بزنید:`
-      : `🔥 Welcome to <b>${settings.shopNameEn}</b>!\n\n✨ Instant AI subscriptions (ChatGPT Plus, Claude Pro, Gemini, Cursor), Vigas API Credits, Telegram Premium, Stars & Gift Cards.\n\n🎁 Complete tasks & invite friends to earn <b>free store balance</b>!\n\n👇 Tap below to launch the Mini App:`;
+      ? `🔥 سلام <b>${firstName}</b>! به <b>${settings.shopNameFa}</b> خوش آمدید.\n\n✨ خرید فوری اشتراک‌های اورجینال هوش مصنوعی (ChatGPT Plus، Claude Pro، Gemini، Cursor)، شارژ آنی API ویگاس، تلگرام پریمیوم، استارز و گیفت‌کارت.\n\n🎁 با انجام تسک‌ها و باکس‌های جایزه، <b>موجودی رایگان کیف‌پول</b> و اشتراک هدیه بگیرید!\n\n👇 برای ورود به فروشگاه دکمه زیر را بزنید:`
+      : `🔥 Welcome <b>${firstName}</b> to <b>${settings.shopNameEn}</b>!\n\n✨ Instant AI subscriptions (ChatGPT Plus, Claude Pro, Gemini, Cursor), Vigas API Credits, Telegram Premium, Stars & Gift Cards.\n\n🎁 Complete tasks & reward boxes to earn <b>free store balance</b>!\n\n👇 Tap below to launch the Mini App:`;
 
     const rows: Array<Array<Record<string, unknown>>> = [
       [{ text: isFa ? '🛍 ورود به فروشگاه ویگاس' : '🛍 Open Vigas Store', web_app: { url: miniAppUrl } }],
+      [
+        { text: isFa ? '🎁 تسک‌ها و باکس جایزه' : '🎁 Tasks & Boxes', web_app: { url: absoluteUrl('/tg-shop?tab=tasks') } },
+        { text: isFa ? '💳 کیف پول' : '💳 Wallet', web_app: { url: absoluteUrl('/tg-shop?tab=wallet') } },
+      ],
+      [{ text: isFa ? '🌐 نسخه وب (shop.vigas.app)' : '🌐 Web Store (shop.vigas.app)', url: 'https://shop.vigas.app' }],
     ];
-    const socialRow: Array<Record<string, unknown>> = [];
-    if (settings.channelUrl) socialRow.push({ text: isFa ? '📢 کانال رسمی' : '📢 Channel', url: settings.channelUrl });
-    if (settings.groupUrl) socialRow.push({ text: isFa ? '💬 گروه کامیونیتی' : '💬 Group', url: settings.groupUrl });
-    if (socialRow.length > 0) rows.push(socialRow);
-    rows.push([{ text: isFa ? '🌐 نسخه وبسایت (shop.vigas.app)' : '🌐 Web Store', url: absoluteUrl('/shop') }]);
 
     await tgBotApi('sendMessage', {
       chat_id: chatId,
@@ -195,15 +231,15 @@ export async function POST(req: Request) {
 
   if (cmd === '/wallet' || cmd === '/tasks' || cmd === '/orders' || cmd === '/support') {
     const tabMap: Record<string, string> = {
-      '/wallet': 'balance',
+      '/wallet': 'wallet',
       '/tasks': 'tasks',
       '/orders': 'orders',
       '/support': 'profile',
     };
     const tab = tabMap[cmd] || 'store';
     const reply = isFa
-      ? `👤 کاربر: <b>${user.firstName}</b>\n💰 موجودی تومانی: <b>${user.wallet.totalIrt.toLocaleString('fa-IR')} تومان</b>\n💵 موجودی دلاری: <b>$${(user.wallet.totalUsdMicros / 1_000_000).toFixed(2)}</b>\n🔗 کد دعوت شما: <code>${user.refCode}</code>`
-      : `👤 Member: <b>${user.firstName}</b>\n💵 USD Balance: <b>$${(user.wallet.totalUsdMicros / 1_000_000).toFixed(2)}</b>\n💰 IRT Balance: <b>${user.wallet.totalIrt.toLocaleString('en-US')} IRT</b>\n🔗 Referral Code: <code>${user.refCode}</code>`;
+      ? `👤 کاربر: <b>${firstName}</b>\n💰 موجودی تومانی: <b>${totalIrt.toLocaleString('fa-IR')} تومان</b>\n💵 موجودی دلاری: <b>$${(totalUsdMicros / 1_000_000).toFixed(2)}</b>\n🔗 کد دعوت شما: <code>${refCode}</code>`
+      : `👤 Member: <b>${firstName}</b>\n💵 USD Balance: <b>$${(totalUsdMicros / 1_000_000).toFixed(2)}</b>\n💰 IRT Balance: <b>${totalIrt.toLocaleString('en-US')} IRT</b>\n🔗 Referral Code: <code>${refCode}</code>`;
 
     await tgBotApi('sendMessage', {
       chat_id: chatId,

@@ -32,9 +32,25 @@ export type QuestStatus = 'closed' | 'open' | 'claiming' | 'claimed';
 
 export interface TelegramWebAppLike {
   initData?: string;
+  platform?: string;
+  version?: string;
+  isExpanded?: boolean;
   ready?: () => void;
   expand?: () => void;
   close?: () => void;
+  disableVerticalSwipes?: () => void;
+  setHeaderColor?: (color: string) => void;
+  setBackgroundColor?: (color: string) => void;
+  setBottomBarColor?: (color: string) => void;
+  safeAreaInset?: { top?: number; bottom?: number; left?: number; right?: number };
+  contentSafeAreaInset?: { top?: number; bottom?: number; left?: number; right?: number };
+  BackButton?: {
+    isVisible?: boolean;
+    show?: () => void;
+    hide?: () => void;
+    onClick?: (cb: () => void) => void;
+    offClick?: (cb: () => void) => void;
+  };
   openInvoice?: (url: string, cb?: (status: string) => void) => void;
   HapticFeedback?: {
     impactOccurred?: (style: 'light' | 'medium' | 'heavy') => void;
@@ -46,6 +62,12 @@ export function getTelegramWebApp(): TelegramWebAppLike | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { Telegram?: { WebApp?: TelegramWebAppLike } };
   return w.Telegram?.WebApp ?? null;
+}
+
+export function isInsideTelegramWebView(): boolean {
+  const tg = getTelegramWebApp();
+  if (!tg) return false;
+  return Boolean((tg.initData && tg.initData.length > 0) || (tg.platform && tg.platform !== 'unknown'));
 }
 
 export interface PaymentCapabilities {
@@ -162,7 +184,7 @@ export function StoreProvider({
   const [gateError, setGateError] = useState<string | null>(null);
   const [verifyingGate, setVerifyingGate] = useState(false);
   const [capabilities, setCapabilities] = useState<PaymentCapabilities>(DEFAULT_CAPABILITIES);
-  const [referralBotLink, setReferralBotLink] = useState('https://t.me/VigasShopBot?start=ref_vigas');
+  const [referralBotLink, setReferralBotLink] = useState('https://t.me/vigasai?start=ref_vigas');
   const [referralWebLink, setReferralWebLink] = useState('https://shop.vigas.app?ref=vigas');
 
   const [balance, setBalance] = useState(18.4);

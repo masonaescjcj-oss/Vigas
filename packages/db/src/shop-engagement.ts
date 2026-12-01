@@ -203,7 +203,7 @@ export const SHOP_FIGMA_TASKS: ShopFigmaTaskDef[] = [
     kind: 'invite',
     title: bi('Invite 3 friends', 'دعوت از ۳ دوست'),
     desc: bi('They join through your link and make a first purchase.', 'با لینک شما وارد شوند و اولین خریدشان را انجام دهند.'),
-    handle: 't.me/VigasShopBot',
+    handle: 't.me/vigasai',
     rewardUsd: 9,
     prize: { type: 'product', productId: 'chatgpt', label: bi('ChatGPT Plus · 1 month', 'ChatGPT Plus یک ماهه') },
     color: '#dcae5c',

@@ -273,7 +273,7 @@ export async function ensureShopTables(db: Db): Promise<void> {
         "id" text PRIMARY KEY NOT NULL DEFAULT 'default',
         "shop_name_fa" text NOT NULL DEFAULT 'ویگاس استور',
         "shop_name_en" text NOT NULL DEFAULT 'Vigas Store',
-        "bot_username" text NOT NULL DEFAULT 'VigasShopBot',
+        "bot_username" text NOT NULL DEFAULT 'vigasai',
         "channel_username" text NOT NULL DEFAULT 'VigasChannel',
         "channel_url" text NOT NULL DEFAULT 'https://t.me/VigasChannel',
         "group_username" text NOT NULL DEFAULT 'VigasGroup',

@@ -19,31 +19,34 @@ import {
   getShopPaymentCapabilities,
   reconcileShopAvexPayOrder,
   resolveOrCreateShopUser,
+  verifyTelegramWebAppInitData,
   verifyUserJoinGate,
 } from '@/lib/shop-server';
 
-async function buildFallbackBootstrap(preferredEdition: ShopEdition | null, dbUnavailable = false) {
+async function buildFallbackBootstrap(preferredEdition: ShopEdition | null, dbUnavailable = false, initDataRaw?: string | null) {
   const preview = getPreviewShopCatalog();
-  const ed: ShopEdition = preferredEdition ?? 'fa';
+  const tg = initDataRaw ? verifyTelegramWebAppInitData(initDataRaw) : null;
+  const ed: ShopEdition = preferredEdition ?? (tg && !tg.languageCode.toLowerCase().startsWith('fa') ? 'en' : 'fa');
+  const refCode = tg ? `TG${tg.tgId.slice(-6)}` : 'VGPREVIEW';
   return NextResponse.json(
     {
       previewMode: true,
       dbUnavailable,
-      fromTelegram: false,
+      fromTelegram: Boolean(tg),
       sessionToken: 'preview',
       gateRequired: false,
       gatePassed: true,
       user: {
-        id: 'preview_user',
-        tgId: null,
-        tgUsername: null,
-        firstName: ed === 'fa' ? 'کاربر ویگاس' : 'Vigas Member',
-        lastName: null,
-        photoUrl: null,
+        id: tg ? `tg_${tg.tgId}` : 'preview_user',
+        tgId: tg?.tgId ?? null,
+        tgUsername: tg?.username ?? null,
+        firstName: tg?.firstName || (ed === 'fa' ? 'کاربر ویگاس' : 'Vigas Member'),
+        lastName: tg?.lastName ?? null,
+        photoUrl: tg?.photoUrl ?? null,
         edition: ed,
         email: null,
         vigasUserId: null,
-        refCode: 'VGPREVIEW',
+        refCode,
         referredBy: null,
         referralCount: 1,
         channelJoined: true,
@@ -69,8 +72,8 @@ async function buildFallbackBootstrap(preferredEdition: ShopEdition | null, dbUn
       orders: [],
       walletTx: [],
       paymentCapabilities: await getShopPaymentCapabilities(null),
-      referralBotLink: `https://t.me/${preview.settings.botUsername}?start=ref_VGPREVIEW`,
-      referralWebLink: absoluteUrl('/shop?ref=VGPREVIEW'),
+      referralBotLink: `https://t.me/${preview.settings.botUsername}?start=ref_${refCode}`,
+      referralWebLink: absoluteUrl(`/shop?ref=${refCode}`),
     },
     { headers: { 'Cache-Control': 'private, no-store' } },
   );
@@ -88,7 +91,7 @@ async function handleBootstrap(req: Request, body: { initData?: string; refCode?
   const reconcileOrder = body.reconcileOrder ?? url.searchParams.get('order') ?? null;
 
   if (PREVIEW_MODE) {
-    return buildFallbackBootstrap(preferredEdition, false);
+    return buildFallbackBootstrap(preferredEdition, false, body.initData);
   }
 
   try {
@@ -153,7 +156,7 @@ async function handleBootstrap(req: Request, body: { initData?: string; refCode?
     return res;
   } catch (err) {
     console.error('[shop/bootstrap] DB unavailable, falling back to built-in catalog:', err instanceof Error ? err.message : err);
-    return buildFallbackBootstrap(preferredEdition, true);
+    return buildFallbackBootstrap(preferredEdition, true, body.initData);
   }
 }
 
