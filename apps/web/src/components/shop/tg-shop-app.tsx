@@ -218,15 +218,16 @@ function resolveTabParam(raw: string | null): Tab | null {
 export default function MiniApp({ initial = {}, inTelegram = false }: { initial?: MiniInitial; inTelegram?: boolean }) {
   const { lang, setLang, theme, setTheme, t, products } = useStore();
   const initProduct = initial.productId ? products.find((p) => p.id === initial.productId) ?? null : null;
-  const [tab, setTab] = useState<Tab>(() => {
-    if (initial.tab) return initial.tab;
-    if (typeof window !== 'undefined') {
-      const fromQuery = resolveTabParam(new URLSearchParams(window.location.search).get('tab'));
-      if (fromQuery) return fromQuery;
-    }
-    return 'store';
-  });
+  const [tab, setTab] = useState<Tab>(initial.tab ?? 'store');
   const [open, setOpen] = useState<Product | null>(initProduct);
+
+  useEffect(() => {
+    if (initial.tab) return;
+    const fromQuery = resolveTabParam(new URLSearchParams(window.location.search).get('tab'));
+    if (!fromQuery) return;
+    const id = window.setTimeout(() => setTab(fromQuery), 0);
+    return () => window.clearTimeout(id);
+  }, [initial.tab]);
   const [sheet, setSheet] = useState<Sheet>(
     initial.sheet === 'order' && initProduct
       ? { kind: 'order', product: initProduct, planIdx: Math.min(1, initProduct.plans.length - 1), qty: 1 }
