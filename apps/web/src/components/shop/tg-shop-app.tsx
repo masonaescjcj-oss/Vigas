@@ -69,14 +69,22 @@ export function TgShopApp() {
 
 function MiniAppShell() {
   const { lang, theme, gateRequired, gatePassed } = useStore();
-  const [inTelegram, setInTelegram] = useState(false);
+  const [tgState, setTgState] = useState<{
+    inTelegram: boolean;
+    isFullscreen: boolean;
+    topInset: number;
+    bottomInset: number;
+  }>({ inTelegram: false, isFullscreen: false, topInset: 0, bottomInset: 0 });
 
   useEffect(() => {
+    let requestedFullscreen = false;
     const syncTg = () => {
       const tg = getTelegramWebApp();
       const inside = isInsideTelegramWebView();
-      setInTelegram(inside);
-      if (!tg) return;
+      if (!tg) {
+        setTgState((prev) => (prev.inTelegram ? { inTelegram: false, isFullscreen: false, topInset: 0, bottomInset: 0 } : prev));
+        return;
+      }
       const bgHex = theme === 'dark' ? '#0a0908' : '#f8f6f2';
       try {
         tg.ready?.();
@@ -85,14 +93,54 @@ function MiniAppShell() {
         tg.setHeaderColor?.(bgHex);
         tg.setBackgroundColor?.(bgHex);
         tg.setBottomBarColor?.(bgHex);
+        if (inside && !requestedFullscreen && typeof tg.requestFullscreen === 'function' && !tg.isFullscreen) {
+          requestedFullscreen = true;
+          tg.requestFullscreen();
+        }
+        if (inside && typeof tg.lockOrientation === 'function') {
+          tg.lockOrientation();
+        }
       } catch {
-        // ignore older Telegram client versions
+        // ignore unsupported methods on older Telegram clients
       }
+      const safeTop = (tg.safeAreaInset?.top ?? 0) + (tg.contentSafeAreaInset?.top ?? 0);
+      const safeBottom = (tg.safeAreaInset?.bottom ?? 0) + (tg.contentSafeAreaInset?.bottom ?? 0);
+      const isFs = Boolean(tg.isFullscreen);
+      setTgState({
+        inTelegram: inside,
+        isFullscreen: isFs,
+        topInset: safeTop,
+        bottomInset: safeBottom,
+      });
     };
-    syncTg();
-    const timer = window.setTimeout(syncTg, 180);
-    return () => window.clearTimeout(timer);
+
+    const t0 = window.setTimeout(syncTg, 0);
+    const t1 = window.setTimeout(syncTg, 200);
+    const t2 = window.setTimeout(syncTg, 600);
+    const tg = getTelegramWebApp();
+    const events = ['fullscreenChanged', 'fullscreenFailed', 'safeAreaChanged', 'contentSafeAreaChanged', 'viewportChanged'];
+    events.forEach((ev) => tg?.onEvent?.(ev, syncTg));
+    return () => {
+      window.clearTimeout(t0);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      events.forEach((ev) => tg?.offEvent?.(ev, syncTg));
+    };
   }, [theme]);
+
+  const { inTelegram, isFullscreen, topInset, bottomInset } = tgState;
+  const topPad = inTelegram
+    ? topInset > 0
+      ? `${topInset}px`
+      : isFullscreen
+        ? 'max(calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px)), 84px)'
+        : 'calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px))'
+    : '0px';
+  const bottomPad = inTelegram
+    ? bottomInset > 0
+      ? `${bottomInset}px`
+      : 'max(var(--tg-safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))'
+    : 'env(safe-area-inset-bottom, 0px)';
 
   return (
     <div className="vg-store" data-theme={theme} dir={lang === 'fa' ? 'rtl' : 'ltr'} lang={lang}>
@@ -102,17 +150,21 @@ function MiniAppShell() {
             inTelegram ? '' : 'max-w-[440px] sm:border-x sm:border-line'
           }`}
         >
-          {gateRequired && !gatePassed ? <JoinGate /> : <MiniApp inTelegram={inTelegram} />}
+          {gateRequired && !gatePassed ? (
+            <JoinGate topPad={topPad} />
+          ) : (
+            <MiniApp inTelegram={inTelegram} isFullscreen={isFullscreen} topPad={topPad} bottomPad={bottomPad} />
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function JoinGate() {
+function JoinGate({ topPad = '0px' }: { topPad?: string }) {
   const { lang, t, settings, user, gateError, verifyingGate, verifyGate } = useStore();
   return (
-    <div className="relative flex h-full flex-col items-center justify-center overflow-y-auto px-5 py-8">
+    <div className="relative flex h-full flex-col items-center justify-center overflow-y-auto px-5 pb-8" style={{ paddingTop: `calc(${topPad} + 2rem)` }}>
       <div className="grid-bg pointer-events-none absolute inset-0 opacity-50" />
       <div className="glow-orb pointer-events-none absolute -top-20 left-1/2 size-80 -translate-x-1/2 opacity-75" />
       <div className="relative z-10 w-full rounded-[26px] border border-line-strong bg-surface/95 p-6 shadow-2xl backdrop-blur anim-fade">
@@ -215,7 +267,19 @@ function resolveTabParam(raw: string | null): Tab | null {
   return null;
 }
 
-export default function MiniApp({ initial = {}, inTelegram = false }: { initial?: MiniInitial; inTelegram?: boolean }) {
+export default function MiniApp({
+  initial = {},
+  inTelegram = false,
+  isFullscreen = false,
+  topPad = '0px',
+  bottomPad = '0px',
+}: {
+  initial?: MiniInitial;
+  inTelegram?: boolean;
+  isFullscreen?: boolean;
+  topPad?: string;
+  bottomPad?: string;
+}) {
   const { lang, setLang, theme, setTheme, t, products } = useStore();
   const initProduct = initial.productId ? products.find((p) => p.id === initial.productId) ?? null : null;
   const [tab, setTab] = useState<Tab>(initial.tab ?? 'store');
@@ -266,15 +330,16 @@ export default function MiniApp({ initial = {}, inTelegram = false }: { initial?
   }, [inTelegram, sheet, open, tab]);
 
   return (
-    <div
-      className="relative flex h-full flex-col overflow-hidden bg-bg text-ink"
-      style={
-        inTelegram
-          ? { paddingTop: 'calc(var(--tg-content-safe-area-inset-top, 0px) + var(--tg-safe-area-inset-top, 0px))' }
-          : undefined
-      }
-    >
-      {/* Clean Vigas App Header for browser preview (hidden inside real Telegram so native Telegram chrome is never duplicated) */}
+    <div className="relative flex h-full flex-col overflow-hidden bg-bg text-ink">
+      {/* Fullscreen ambient top backdrop fading smoothly under Telegram's floating Close/Menu capsules */}
+      {inTelegram && (
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-bg via-bg/92 to-transparent"
+          style={{ height: isFullscreen ? `calc(${topPad} + 14px)` : topPad }}
+        />
+      )}
+
+      {/* Clean Vigas App Header for browser preview (hidden inside real Telegram so native fullscreen capsules shine cleanly) */}
       {!inTelegram && (
         <header className="flex h-13 shrink-0 items-center justify-between border-b border-line bg-bg/90 px-4 backdrop-blur-xl">
           <div className="flex items-center gap-2">
@@ -297,7 +362,10 @@ export default function MiniApp({ initial = {}, inTelegram = false }: { initial?
         </header>
       )}
 
-      <div className="no-scrollbar relative flex-1 overflow-y-auto">
+      <div
+        className="no-scrollbar relative flex-1 overflow-y-auto"
+        style={inTelegram ? { paddingTop: topPad } : undefined}
+      >
         {tab === 'store' && <StoreTab onOpen={setOpen} onTopUp={() => setTab('wallet')} onTasks={() => setTab('tasks')} />}
         {tab === 'tasks' && <TasksTab onOpen={(task) => setSheet({ kind: 'task', task })} onQuest={(quest) => setSheet({ kind: 'quest', quest })} />}
         {tab === 'orders' && <OrdersTab />}
@@ -317,7 +385,7 @@ export default function MiniApp({ initial = {}, inTelegram = false }: { initial?
       {/* Floating tab bar */}
       <nav
         className="absolute inset-x-3 z-20 flex rounded-[26px] border border-line-strong bg-surface/85 p-1.5 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl"
-        style={{ bottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
+        style={{ bottom: `max(0.75rem, ${bottomPad})` }}
       >
         {(
           [
@@ -348,6 +416,8 @@ export default function MiniApp({ initial = {}, inTelegram = false }: { initial?
       {open && (
         <ProductScreen
           p={open}
+          topPad={topPad}
+          bottomPad={bottomPad}
           onBack={() => setOpen(null)}
           onTopUp={() => {
             setOpen(null);
@@ -721,11 +791,15 @@ function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q:
 
 function ProductScreen({
   p,
+  topPad = '0px',
+  bottomPad = '0px',
   onBack,
   onTopUp,
   onBuy,
 }: {
   p: Product;
+  topPad?: string;
+  bottomPad?: string;
   onBack: () => void;
   onTopUp: () => void;
   onBuy: (planIdx: number, qty: number) => void;
@@ -739,11 +813,12 @@ function ProductScreen({
 
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-bg anim-fade">
-      <div className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-line bg-bg/90 px-4 backdrop-blur-xl">
-        <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-accent">
-          <Back className="size-4" />
-          {t({ en: 'Back', fa: 'بازگشت' })}
-        </button>
+      <div className="shrink-0 border-b border-line bg-bg/92 px-4 backdrop-blur-xl" style={{ paddingTop: topPad }}>
+        <div className="flex h-13 items-center justify-between gap-2">
+          <button type="button" onClick={onBack} className="flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-accent">
+            <Back className="size-4" />
+            {t({ en: 'Back', fa: 'بازگشت' })}
+          </button>
         <div className="min-w-0 truncate text-[13.5px] font-bold">{tr(p.name, lang)}</div>
         <button type="button" onClick={onTopUp} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface py-1 pe-1 ps-2.5">
           <Price usd={balance} className="text-[11.5px] font-bold tabular-nums" />
@@ -751,6 +826,7 @@ function ProductScreen({
             <Plus className="size-3" strokeWidth={2.6} />
           </span>
         </button>
+        </div>
       </div>
       <div className="no-scrollbar flex-1 overflow-y-auto pb-32">
         <div className="relative px-4 pt-4">
@@ -844,7 +920,10 @@ function ProductScreen({
         </div>
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 border-t border-line bg-bg/90 px-4 pb-5 pt-3 backdrop-blur-xl">
+      <div
+        className="absolute inset-x-0 bottom-0 border-t border-line bg-bg/90 px-4 pt-3 backdrop-blur-xl"
+        style={{ paddingBottom: `max(1.25rem, ${bottomPad})` }}
+      >
         <button type="button" onClick={() => onBuy(pi, qty)} className="btn-accent flex h-[52px] w-full items-center justify-center gap-2 rounded-full text-[15px] font-bold">
           {t({ en: 'Buy for', fa: 'خرید با' })} <Price usd={plan.usd * qty} />
         </button>

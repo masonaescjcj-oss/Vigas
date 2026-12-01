@@ -35,13 +35,20 @@ export interface TelegramWebAppLike {
   platform?: string;
   version?: string;
   isExpanded?: boolean;
+  isFullscreen?: boolean;
+  isVersionAtLeast?: (version: string) => boolean;
   ready?: () => void;
   expand?: () => void;
   close?: () => void;
+  requestFullscreen?: () => void;
+  exitFullscreen?: () => void;
+  lockOrientation?: () => void;
   disableVerticalSwipes?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   setBottomBarColor?: (color: string) => void;
+  onEvent?: (eventType: string, cb: () => void) => void;
+  offEvent?: (eventType: string, cb: () => void) => void;
   safeAreaInset?: { top?: number; bottom?: number; left?: number; right?: number };
   contentSafeAreaInset?: { top?: number; bottom?: number; left?: number; right?: number };
   BackButton?: {

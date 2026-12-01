@@ -1491,6 +1491,12 @@
     background-color: color-mix(in oklab, var(--vg-bg) 90%, transparent);
   }
 }
+.vg-store .bg-bg\/92 {
+  background-color: var(--vg-bg);
+  @supports (color: color-mix(in lab, red, red)) {
+    background-color: color-mix(in oklab, var(--vg-bg) 92%, transparent);
+  }
+}
 .vg-store .bg-black\/10 {
   background-color: color-mix(in srgb, #000 10%, transparent);
   @supports (color: color-mix(in lab, red, red)) {
@@ -1762,6 +1768,14 @@
   --tw-gradient-via: var(--vg-bg);
   @supports (color: color-mix(in lab, red, red)) {
     --tw-gradient-via: color-mix(in oklab, var(--vg-bg) 90%, transparent);
+  }
+  --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-via-stops);
+}
+.vg-store .via-bg\/92 {
+  --tw-gradient-via: var(--vg-bg);
+  @supports (color: color-mix(in lab, red, red)) {
+    --tw-gradient-via: color-mix(in oklab, var(--vg-bg) 92%, transparent);
   }
   --tw-gradient-via-stops: var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-via) var(--tw-gradient-via-position), var(--tw-gradient-to) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-via-stops);
