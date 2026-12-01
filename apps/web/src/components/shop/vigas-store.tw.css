@@ -1,0 +1,28 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+@source "./shop-ui.tsx";
+@source "./shop-tasks.tsx";
+@source "./shop-checkout.tsx";
+@source "./tg-shop-app.tsx";
+@source "./web-shop-client.tsx";
+
+@theme inline {
+  --color-bg: var(--vg-bg);
+  --color-surface: var(--vg-surface);
+  --color-raised: var(--vg-raised);
+  --color-line: var(--vg-line);
+  --color-line-strong: var(--vg-line-strong);
+  --color-ink: var(--vg-ink);
+  --color-ink-2: var(--vg-ink-2);
+  --color-ink-3: var(--vg-ink-3);
+  --color-accent: var(--vg-accent);
+  --color-accent-2: var(--vg-accent-2);
+  --color-gold: var(--vg-gold);
+  --color-mint: var(--vg-mint);
+  --color-violet: var(--vg-violet);
+  --color-danger: var(--vg-danger);
+  --font-sans: var(--vg-store-sans);
+  --font-serif: var(--vg-store-serif);
+  --font-mono: var(--vg-store-mono);
+}

@@ -1,20 +1,18 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Check,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
   CreditCard,
-  Gift,
   Headphones,
   ListChecks,
   Moon,
   Package,
   Plus,
-  QrCode,
   Search,
   Send,
   ShieldCheck,
@@ -25,34 +23,17 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import type { ShopCatalogData, ShopFigmaTaskDef, ShopQuestDef } from '@vigas/db';
+import type { ShopCatalogData } from '@vigas/db';
 import './vigas-store.css';
-import { Checkout, OrderRow, RedeemGiftModal, TxnList } from './shop-checkout';
-import {
-  formatMoney,
-  formatNum,
-  ShopStoreProvider,
-  STORE_CATS,
-  TOPUP_PRESETS,
-  tr,
-  useShopStore,
-  type StoreCat,
-  type StoreProduct,
-} from './shop-store';
-import {
-  CouponList,
-  DailyCheckin,
-  filterShopTasks,
-  QuestCard,
-  QuestDetail,
-  TaskCard,
-  TaskDetail,
-  TaskFilters,
-  TasksSummary,
-} from './shop-tasks';
-import { Badge, CopyButton, Logo, Price, ProductArt, Rating, Segmented, Stepper } from './shop-ui';
+import { CATS, CRYPTO, QUESTS, TASKS, money, num, tr, type Cat, type Product, type Quest, type Task } from './shop-data';
+import { StoreProvider, useStore } from './shop-store';
+import Checkout from './shop-checkout';
+import { Badge, Logo, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
+import { CouponList, DailyCheckin, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
+import { OrderRow, ProfileTab, TOPUP_PRESETS, TxnList } from './tg-shop-app';
 
-type AppTab = 'store' | 'tasks' | 'orders' | 'wallet' | 'profile';
+type Page = 'store' | 'tasks' | 'orders' | 'wallet' | 'profile';
+type Route = { at: 'landing' } | { at: 'app'; page: Page; product?: Product };
 
 export function WebShopClient({
   initialCatalog,
@@ -62,737 +43,439 @@ export function WebShopClient({
   initialProductSlug?: string;
 }) {
   return (
-    <ShopStoreProvider initialCatalog={initialCatalog} initialLang="fa">
-      <WebStoreInner initialProductSlug={initialProductSlug} />
-    </ShopStoreProvider>
+    <StoreProvider initialCatalog={initialCatalog}>
+      <WebStore initialProductSlug={initialProductSlug} />
+    </StoreProvider>
   );
 }
 
-function WebStoreInner({ initialProductSlug }: { initialProductSlug?: string }) {
-  const { lang, theme, byId } = useShopStore();
-  const initialProduct = initialProductSlug ? byId(initialProductSlug) ?? null : null;
-  const [surface, setSurface] = useState<'landing' | 'app'>(initialProduct ? 'app' : 'landing');
-  const [tab, setTab] = useState<AppTab>('store');
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(initialProduct?.id ?? null);
-  const [activeTask, setActiveTask] = useState<ShopFigmaTaskDef | null>(null);
-  const [activeQuest, setActiveQuest] = useState<ShopQuestDef | null>(null);
-  const [showRedeem, setShowRedeem] = useState(false);
-
-  const selectedProduct = selectedProductId ? byId(selectedProductId) ?? null : null;
-
-  const enterApp = (nextTab: AppTab = 'store', p?: StoreProduct | null) => {
-    setTab(nextTab);
-    setSelectedProductId(p ? p.id : null);
-    setSurface('app');
+function WebStore({ initialProductSlug }: { initialProductSlug?: string }) {
+  const { lang, theme, products } = useStore();
+  const initialProd = initialProductSlug ? products.find((p) => p.id === initialProductSlug) : undefined;
+  const [route, setRoute] = useState<Route>(() =>
+    initialProd ? { at: 'app', page: 'store', product: initialProd } : { at: 'landing' },
+  );
+  const go = (page: Page, product?: Product) => {
+    setRoute({ at: 'app', page, product });
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
   return (
-    <div className="vgs" dir={lang === 'fa' ? 'rtl' : 'ltr'} data-vgs-theme={theme}>
-      {surface === 'landing' ? (
-        <LandingView
-          onEnterApp={enterApp}
-          onOpenTask={(tk) => setActiveTask(tk)}
-          onOpenQuest={(q) => setActiveQuest(q)}
-        />
-      ) : (
-        <WebAppView
-          tab={tab}
-          selectedProduct={selectedProduct}
-          onGo={(nextTab, p) => {
-            setTab(nextTab);
-            setSelectedProductId(p ? p.id : null);
-            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onBackToLanding={() => setSurface('landing')}
-          onOpenTask={(tk) => setActiveTask(tk)}
-          onOpenQuest={(q) => setActiveQuest(q)}
-          onOpenRedeem={() => setShowRedeem(true)}
-        />
-      )}
-
-      {activeTask && <TaskDetail task={activeTask} onClose={() => setActiveTask(null)} />}
-      {activeQuest && (
-        <QuestDetail
-          quest={activeQuest}
-          onClose={() => setActiveQuest(null)}
-          onSelectSubTask={(tk) => setActiveTask(tk)}
-        />
-      )}
-      {showRedeem && <RedeemGiftModal onClose={() => setShowRedeem(false)} />}
+    <div className="vg-store" data-theme={theme} dir={lang === 'fa' ? 'rtl' : 'ltr'} lang={lang}>
+      <div className="relative min-h-screen w-full bg-bg text-ink">
+        {route.at === 'landing' ? (
+          <Landing go={go} />
+        ) : (
+          <WebApp
+            key={route.page + (route.product?.id ?? '')}
+            page={route.page}
+            product={route.product}
+            go={go}
+            home={() => {
+              setRoute({ at: 'landing' });
+              if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }
 
-/* ─────────────────────────── EDITORIAL LANDING ─────────────────────────── */
+/* ═════════════════════════ LANDING ═════════════════════════ */
 
-function LandingView({
-  onEnterApp,
-  onOpenTask,
-  onOpenQuest,
-}: {
-  onEnterApp: (tab?: AppTab, p?: StoreProduct | null) => void;
-  onOpenTask: (t: ShopFigmaTaskDef) => void;
-  onOpenQuest: (q: ShopQuestDef) => void;
-}) {
-  const { lang, setLang, theme, setTheme, products, tasks, quests, rate } = useShopStore();
+function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
+  const { lang, setLang, theme, setTheme, t, products, rate, settings } = useStore();
   const fa = lang === 'fa';
-  const Arrow = fa ? ArrowLeft : ArrowRight;
+  const nav: { label: string; href?: string; isStore?: boolean }[] = fa
+    ? [
+        { label: 'مدل‌ها', href: 'https://vigas.app/models' },
+        { label: 'بنچمارک', href: 'https://vigas.app/leaderboard' },
+        { label: 'ابزارها', href: 'https://vigas.app/tools' },
+        { label: 'اخبار', href: 'https://vigas.app/news' },
+        { label: 'فروشگاه', isStore: true },
+        { label: 'چت', href: 'https://vigas.app/chat' },
+      ]
+    : [
+        { label: 'Models', href: 'https://vigas.app/models' },
+        { label: 'Benchmarks', href: 'https://vigas.app/leaderboard' },
+        { label: 'Tools', href: 'https://vigas.app/tools' },
+        { label: 'News', href: 'https://vigas.app/news' },
+        { label: 'Store', isStore: true },
+        { label: 'Chat', href: 'https://vigas.app/chat' },
+      ];
+  const ticker = [
+    ['LIVE', fa ? 'ChatGPT Plus یک ماهه · ۵۵٪ ارزان‌تر از قیمت رسمی' : 'ChatGPT Plus 1 month · 55% below retail'],
+    ['API', fa ? 'اعتبار API ویگاس · بدون کارمزد روی ۵ دلار اول' : 'Vigas API credit · $0 fee on first $5'],
+    ['TASK', fa ? 'تسک جدید: نصب کیپو والت · پاداش ۱۴۵ هزار تومان' : 'New task: Kipo Wallet sign-up · $1.50 reward'],
+    ['GIFT', fa ? 'گیفت کارت اپل ۱۰۰ دلاری دوباره موجود شد' : 'Apple $100 gift cards back in stock'],
+    ['PAY', fa ? 'پرداخت با TON و تتر BEP20 فعال شد' : 'TON and USDT BEP20 payments now live'],
+  ];
+  const enter = t({ en: 'Enter the store', fa: 'ورود به فروشگاه' });
 
-  const liveDeals = useMemo(() => {
-    const ids = ['chatgpt', 'claude', 'gemini', 'cursor', 'vigas-api'];
-    const picked = ids.map((id) => products.find((p) => p.id === id)).filter((x): x is StoreProduct => Boolean(x));
-    return picked.length >= 4 ? picked : products.slice(0, 5);
-  }, [products]);
-
-  const bestSellers = useMemo(() => products.slice(0, 8), [products]);
-  const tickerItems = useMemo(() => [...products.slice(0, 10), ...products.slice(0, 10)], [products]);
+  const stepProducts = ['claude', 'chatgpt', 'vigas-api']
+    .map((id) => products.find((x) => x.id === id))
+    .filter((x): x is Product => Boolean(x));
 
   return (
-    <div>
-      {/* Sticky Header */}
-      <header className="vgs-header">
-        <div className="vgs-header-inner">
-          <a href="https://vigas.app" style={{ display: 'inline-flex', alignItems: 'center' }}>
-            <Logo sub={fa ? 'استور' : 'Store'} />
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-4 px-4 sm:px-6 lg:gap-8 lg:px-8">
+          <a href="https://vigas.app" className="shrink-0">
+            <Logo />
           </a>
-
-          <nav className="vgs-nav" style={{ marginInlineStart: 12 }}>
-            <a href="https://vigas.app/models">{fa ? 'مدل‌ها' : 'Models'}</a>
-            <a href="https://vigas.app/leaderboard">{fa ? 'رتبه‌بندی' : 'Leaderboard'}</a>
-            <a href="https://vigas.app/tools">{fa ? 'ابزارها' : 'Tools'}</a>
-            <a href="https://vigas.app/news">{fa ? 'اخبار' : 'News'}</a>
-            <a href="https://vigas.app/api">API</a>
-            <a
-              href="#store-catalog"
-              onClick={(e) => {
-                e.preventDefault();
-                onEnterApp('store');
-              }}
-              className="is-active"
-            >
-              {fa ? 'فروشگاه' : 'Store'}
-            </a>
+          <nav className="hidden items-center gap-6 text-[13.5px] font-medium text-ink-2 lg:flex">
+            {nav.map((n) =>
+              n.isStore ? (
+                <button
+                  key={n.label}
+                  type="button"
+                  onClick={() => go('store')}
+                  className="relative text-ink after:absolute after:inset-x-0 after:-bottom-[22px] after:h-0.5 after:rounded-full after:bg-accent"
+                >
+                  {n.label}
+                </button>
+              ) : (
+                <a key={n.label} href={n.href} className="hover:text-ink">
+                  {n.label}
+                </a>
+              ),
+            )}
           </nav>
-
-          <div style={{ marginInlineStart: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="ms-auto flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               aria-label="Toggle theme"
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                border: '1px solid var(--vg-line-strong)',
-                background: 'var(--vg-surface)',
-                display: 'grid',
-                placeItems: 'center',
-              }}
+              className="grid size-9 place-items-center rounded-full border border-line text-ink-2 hover:text-ink"
             >
-              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
-
-            <Segmented
-              value={lang}
-              onChange={setLang}
-              options={[
-                { v: 'fa', label: 'فا' },
-                { v: 'en', label: 'EN' },
-              ]}
-            />
-
-            <a
-              href="/tg-shop"
-              className="vgs-btn-ghost vgs-hide-sm"
-              style={{
-                height: 36,
-                borderRadius: 999,
-                padding: '0 14px',
-                fontSize: 12.5,
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              <Send size={13} color="#2aabee" />
-              {fa ? 'مینی‌اپ تلگرام' : 'TG Mini App'}
+            <Segmented size="sm" value={lang} onChange={setLang} options={[{ v: 'en', label: 'EN' }, { v: 'fa', label: 'فا' }]} />
+            <a href="https://vigas.app/signin" className="hidden px-2 text-[13px] font-semibold text-ink-2 hover:text-ink sm:inline-block">
+              {t({ en: 'Sign in', fa: 'ورود' })}
             </a>
-
-            <button
-              type="button"
-              onClick={() => onEnterApp('store')}
-              className="vgs-btn-accent"
-              style={{
-                height: 36,
-                borderRadius: 999,
-                padding: '0 16px',
-                fontSize: 12.5,
-                fontWeight: 800,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-              }}
-            >
-              {fa ? 'ورود به فروشگاه' : 'Open Store'}
-              <Arrow size={14} />
+            <button type="button" onClick={() => go('store')} className="btn-accent h-9 rounded-full px-3.5 text-[12.5px] font-bold sm:px-4 sm:text-[13px]">
+              {enter}
             </button>
+          </div>
+        </div>
+        <div className="flex h-8 items-center overflow-hidden border-t border-line text-[11.5px]">
+          <span className="z-10 flex h-full shrink-0 items-center gap-1.5 bg-accent px-3 font-mono text-[10.5px] font-bold tracking-[0.14em] text-white">
+            <span className="size-1.5 animate-pulse rounded-full bg-white" /> LIVE
+          </span>
+          <div className="flex-1 overflow-hidden" dir="ltr">
+            <div className="anim-marquee flex w-max gap-10 ps-6">
+              {[...ticker, ...ticker].map(([k, v], i) => (
+                <span key={i} className="flex items-center gap-2 whitespace-nowrap text-ink-2" dir={fa ? 'rtl' : 'ltr'}>
+                  <span className={`font-mono text-[10px] font-bold tracking-[0.12em] ${k === 'API' || k === 'TASK' ? 'text-mint' : k === 'GIFT' ? 'text-gold' : 'text-accent'}`}>{k}</span>
+                  {v}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       </header>
 
-      {/* LIVE Marquee Ticker */}
-      <div
-        style={{
-          borderBottom: '1px solid var(--vg-line)',
-          background: 'var(--vg-surface)',
-          height: 38,
-          display: 'flex',
-          alignItems: 'center',
-          overflow: 'hidden',
-          position: 'relative',
-        }}
-      >
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 2,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '0 14px',
-            height: '100%',
-            background: 'var(--vg-surface)',
-            borderInlineEnd: '1px solid var(--vg-line)',
-            fontSize: 11,
-            fontWeight: 800,
-            color: 'var(--vg-mint)',
-            flexShrink: 0,
-          }}
-        >
-          <span className="vgs-pulse" style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--vg-mint)' }} />
-          LIVE
-        </div>
-        <div style={{ overflow: 'hidden', flex: 1 }}>
-          <div className="vgs-anim-marquee" dir="ltr">
-            {tickerItems.map((p, idx) => {
-              const pl = p.plans[0];
-              const pct = pl?.was && pl.was > pl.usd ? Math.round(((pl.was - pl.usd) / pl.was) * 100) : 0;
-              return (
-                <button
-                  key={`${p.id}-${idx}`}
-                  type="button"
-                  onClick={() => onEnterApp('store', p)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '0 18px',
-                    fontSize: 12,
-                    color: 'var(--vg-ink-2)',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <strong style={{ color: 'var(--vg-ink)', fontWeight: 700 }}>{tr(p.name, lang)}</strong>
-                  <span className="vgs-mono" style={{ color: 'var(--vg-ink-2)' }}>
-                    {pl ? formatMoney(pl.usd, lang, { short: true, rate }) : ''}
-                  </span>
-                  {pct > 0 && (
-                    <span className="vgs-mono" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--vg-mint)' }}>
-                      -{pct}%
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Split Hero */}
-      <section style={{ position: 'relative', overflow: 'hidden' }}>
-        <div className="vgs-grid-bg" style={{ position: 'absolute', inset: 0 }} />
-        <div
-          className="vgs-glow-orb"
-          style={{ position: 'absolute', top: -120, insetInlineStart: '18%', width: 520, height: 520, opacity: 0.4 }}
-        />
-
-        <div className="vgs-container" style={{ position: 'relative', zIndex: 1 }}>
-          <div className="vgs-hero-grid">
-            <div>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  borderRadius: 999,
-                  border: '1px solid var(--vg-line-strong)',
-                  background: 'var(--vg-surface)',
-                  padding: '5px 13px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: 'var(--vg-ink-2)',
-                }}
-              >
-                <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--vg-accent)' }} />
-                {fa ? 'فروشگاه رسمی ویگاس · تحویل آنی' : 'Official Vigas Store · Instant delivery'}
-              </div>
-
-              <h1
-                className="vgs-display"
-                style={{
-                  marginTop: 22,
-                  fontSize: fa ? 'clamp(36px, 5vw, 58px)' : 'clamp(48px, 6.2vw, 76px)',
-                }}
-              >
-                {fa ? (
-                  <>
-                    هر ابزار هوش مصنوعی.
-                    <br />
-                    <em>یک کیف پول،</em> تحویل آنی.
-                  </>
-                ) : (
-                  <>
-                    Every AI tool.
-                    <br />
-                    <em>One wallet,</em> instant delivery.
-                  </>
-                )}
-              </h1>
-
-              <p style={{ marginTop: 20, maxWidth: 520, fontSize: 15.5, lineHeight: 1.75, color: 'var(--vg-ink-2)' }}>
-                {fa
-                  ? 'اشتراک رسمی ChatGPT Plus، Claude Pro، Gemini، Cursor، کلید API ویگاس و گیفت‌کارت‌ها — پرداخت با کارت به کارت، کیف پول یا رمزارز و تحویل در چند ثانیه.'
-                  : 'Official ChatGPT Plus, Claude Pro, Gemini, Cursor, Vigas API credits and gift cards — pay by wallet or crypto and receive your code in seconds.'}
-              </p>
-
-              <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-                <button
-                  type="button"
-                  onClick={() => onEnterApp('store')}
-                  className="vgs-btn-accent"
-                  style={{
-                    height: 50,
-                    borderRadius: 999,
-                    padding: '0 26px',
-                    fontSize: 14.5,
-                    fontWeight: 800,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  {fa ? 'ورود به فروشگاه' : 'Browse catalog'}
-                  <Arrow size={16} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onEnterApp('tasks')}
-                  className="vgs-btn-ghost"
-                  style={{
-                    height: 50,
-                    borderRadius: 999,
-                    padding: '0 22px',
-                    fontSize: 14.5,
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <Gift size={16} color="var(--vg-gold)" />
-                  {fa ? 'کسب اعتبار و باکس جایزه' : 'Earn credit & boxes'}
-                </button>
-              </div>
-
-              <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 12.5, color: 'var(--vg-ink-3)' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Zap size={14} color="var(--vg-accent)" />
-                  {fa ? 'تحویل ۲.۴ ثانیه‌ای' : '2.4s avg delivery'}
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <ShieldCheck size={14} color="var(--vg-mint)" />
-                  {fa ? 'گارانتی کامل دوره' : 'Full period warranty'}
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <Headphones size={14} color="var(--vg-gold)" />
-                  {fa ? 'پشتیبانی ۲۴/۷ تلگرام' : '24/7 Telegram support'}
-                </span>
-              </div>
+      {/* Hero */}
+      <section className="relative overflow-hidden">
+        <div className="grid-bg pointer-events-none absolute inset-0 opacity-60" />
+        <div className="glow-orb pointer-events-none absolute end-[8%] top-10 size-[320px] opacity-80 lg:size-[520px]" />
+        <div className="relative mx-auto grid max-w-[1240px] grid-cols-1 items-center gap-10 px-4 pb-12 pt-10 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:px-8 lg:pb-16 lg:pt-16">
+          <div>
+            <div className="kicker flex items-center gap-2">
+              <span className="size-1.5 rounded-full bg-mint" />
+              {fa ? '۱۴۰ محصول · تحویل آنی · کارت و کریپتو' : '140 products · instant delivery · card & crypto'}
             </div>
-
-            {/* LiveDeals Glass Panel */}
-            <div
-              style={{
-                borderRadius: 28,
-                border: '1px solid var(--vg-line-strong)',
-                background: 'var(--vg-surface)',
-                padding: 20,
-                boxShadow: '0 28px 64px -24px rgba(0,0,0,0.65)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span className="vgs-pulse" style={{ width: 8, height: 8, borderRadius: 99, background: 'var(--vg-mint)' }} />
-                  <span style={{ fontSize: 13.5, fontWeight: 800 }}>
-                    {fa ? 'قیمت‌های زنده امروز' : "Today's live deals"}
-                  </span>
-                </div>
-                <span className="vgs-mono" style={{ fontSize: 11, color: 'var(--vg-ink-3)' }}>
-                  {fa ? 'تحویل آنی' : 'INSTANT'}
-                </span>
-              </div>
-
-              <div style={{ display: 'grid', gap: 9 }}>
-                {liveDeals.map((p) => {
-                  const pl = p.plans[0];
-                  const savePct = pl?.was && pl.was > pl.usd ? Math.round(((pl.was - pl.usd) / pl.was) * 100) : 0;
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => onEnterApp('store', p)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12,
-                        width: '100%',
-                        borderRadius: 16,
-                        border: '1px solid var(--vg-line)',
-                        background: 'var(--vg-bg)',
-                        padding: '10px 12px',
-                        textAlign: 'start',
-                        transition: 'border-color 0.15s ease',
-                      }}
-                    >
-                      <ProductArt p={p} size="sm" />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13.5, fontWeight: 800 }}>{tr(p.name, lang)}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--vg-ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {tr(p.tagline, lang)}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: 'end', flexShrink: 0 }}>
-                        {pl && <Price usd={pl.usd} was={pl.was} short style={{ fontSize: 14, fontWeight: 800 }} />}
-                        {savePct > 0 && (
-                          <div className="vgs-mono" style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--vg-mint)' }}>
-                            −{formatNum(savePct, lang)}٪
-                          </div>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4-Column Stats Strip */}
-      <section style={{ borderTop: '1px solid var(--vg-line)', borderBottom: '1px solid var(--vg-line)', background: 'var(--vg-surface)' }}>
-        <div className="vgs-container">
-          <div className="vgs-stats-strip">
-            {[
-              [fa ? '۱۴۰+' : '140+', fa ? 'محصول و پلن فعال' : 'Products & plans'],
-              [fa ? '۲.۴ ثانیه' : '2.4s', fa ? 'میانگین زمان تحویل' : 'Average delivery'],
-              [fa ? '۳۸K+' : '38K+', fa ? 'سفارش تحویل‌شده' : 'Orders delivered'],
-              ['$0', fa ? 'کارمزد API و رمزارز' : 'Markup on API & crypto'],
-            ].map(([val, label], i) => (
-              <div key={i}>
-                <div className="vgs-display vgs-num" style={{ fontSize: fa ? 36 : 46, color: i === 3 ? 'var(--vg-accent)' : 'var(--vg-ink)' }}>
-                  {val}
-                </div>
-                <div style={{ marginTop: 6, fontSize: 13, color: 'var(--vg-ink-2)' }}>{label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* How It Works — 3 Steps */}
-      <section style={{ padding: '72px 0' }}>
-        <div className="vgs-container">
-          <div className="vgs-kicker">{fa ? 'چطور کار می‌کند؟' : 'How it works'}</div>
-          <h2 className="vgs-display" style={{ marginTop: 10, fontSize: fa ? 38 : 52 }}>
-            {fa ? (
-              <>
-                سه قدم تا <em>تحویل آنی</em>
-              </>
-            ) : (
-              <>
-                Three steps to <em>delivered</em>
-              </>
-            )}
-          </h2>
-          <div className="vgs-grid-3" style={{ marginTop: 28 }}>
-            {[
-              {
-                num: '01',
-                title: fa ? 'محصول و پلن را انتخاب کن' : 'Pick a product',
-                desc: fa
-                  ? 'از میان اشتراک‌های هوش مصنوعی، کلید API ویگاس یا گیفت‌کارت‌ها پلن دلخواهت را انتخاب کن.'
-                  : 'Choose from AI subscriptions, zero-markup Vigas API credits, or global gift cards.',
-                icon: Store,
-              },
-              {
-                num: '02',
-                title: fa ? 'به روش خودت پرداخت کن' : 'Pay your way',
-                desc: fa
-                  ? 'پرداخت با کیف پول، کارت به کارت با مبلغ یکتا، تتر، تون، AvexPay یا تلگرام استارز.'
-                  : 'Pay via Vigas Wallet, Card-to-Card, USDT/TON/TRX, AvexPay, OxaPay, or Telegram Stars.',
-                icon: CreditCard,
-              },
-              {
-                num: '03',
-                title: fa ? 'فوری تحویل بگیر' : 'Get it instantly',
-                desc: fa
-                  ? 'کد دیجیتال یا اعتبار API بلافاصله در سفارش‌ها و ربات تلگرام برایت ارسال می‌شود.'
-                  : 'Digital codes and API credits arrive immediately in Orders and your Telegram bot.',
-                icon: Zap,
-              },
-            ].map((s) => {
-              const Icon = s.icon;
-              return (
-                <div
-                  key={s.num}
-                  style={{
-                    borderRadius: 24,
-                    border: '1px solid var(--vg-line)',
-                    background: 'var(--vg-surface)',
-                    padding: 24,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <span className="vgs-mono" style={{ fontSize: 12, fontWeight: 800, color: 'var(--vg-accent)' }}>
-                      {s.num}
-                    </span>
-                    <span style={{ width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--vg-raised)', color: 'var(--vg-accent)' }}>
-                      <Icon size={18} />
-                    </span>
-                  </div>
-                  <h3 style={{ marginTop: 18, fontSize: 18, fontWeight: 800 }}>{s.title}</h3>
-                  <p style={{ marginTop: 8, fontSize: 13.5, lineHeight: 1.7, color: 'var(--vg-ink-2)' }}>{s.desc}</p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Best Sellers 8-Product Grid */}
-      <section id="store-catalog" style={{ padding: '20px 0 76px' }}>
-        <div className="vgs-container">
-          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-            <div>
-              <div className="vgs-kicker">{fa ? 'پرفروش‌ترین‌ها' : 'Best sellers'}</div>
-              <h2 className="vgs-display" style={{ marginTop: 8, fontSize: fa ? 38 : 52 }}>
-                {fa ? (
-                  <>
-                    محبوب‌ترین ابزارهای <em>هوش مصنوعی</em>
-                  </>
-                ) : (
-                  <>
-                    Most popular <em>picks</em>
-                  </>
-                )}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => onEnterApp('store')}
-              className="vgs-btn-ghost"
-              style={{ height: 42, borderRadius: 999, padding: '0 18px', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              {fa ? `مشاهده همه ${formatNum(products.length, lang)} محصول` : `See all ${products.length} products`}
-              <Arrow size={14} />
-            </button>
-          </div>
-
-          <div className="vgs-grid-4" style={{ marginTop: 24 }}>
-            {bestSellers.map((p) => (
-              <ProductCard key={p.id} p={p} onOpen={() => onEnterApp('store', p)} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Tasks & Reward Boxes Promo Section */}
-      <section style={{ padding: '0 0 76px' }}>
-        <div className="vgs-container">
-          <div className="vgs-tasks-promo">
-            <div
-              className="vgs-glow-orb"
-              style={{ position: 'absolute', bottom: -140, insetInlineEnd: -80, width: 420, height: 420, opacity: 0.45 }}
-            />
-            <div style={{ position: 'relative', zIndex: 1 }}>
-              <div className="vgs-kicker" style={{ color: 'var(--vg-mint)' }}>
-                {fa ? 'تسک و باکس جایزه' : 'Earn credit & boxes'}
-              </div>
-              <h2 className="vgs-display" style={{ marginTop: 10, fontSize: fa ? 36 : 50 }}>
-                {fa ? (
-                  <>
-                    تسک بزن، <em>کمتر پرداخت کن.</em>
-                  </>
-                ) : (
-                  <>
-                    Do tasks, <em>pay less.</em>
-                  </>
-                )}
-              </h2>
-              <p style={{ marginTop: 14, fontSize: 14.5, lineHeight: 1.75, color: 'var(--vg-ink-2)' }}>
-                {fa
-                  ? 'باکس‌های جایزه را باز کن، عضو کانال و گروه شو یا در اپ‌های همکار ثبت‌نام کن تا اشتراک Gemini ۶ماهه، کد تخفیف ۵۰٪ یا موجودی رایگان کیف پول بگیری.'
-                  : 'Open reward boxes, join our Telegram channels, or sign up on partner apps to unlock free 6-month Gemini, 50% off tickets, and instant wallet credit.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => onEnterApp('tasks')}
-                className="vgs-btn-accent"
-                style={{ marginTop: 22, height: 46, borderRadius: 999, padding: '0 22px', fontSize: 14, fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              >
-                {fa ? 'مشاهده همه باکس‌ها و تسک‌ها' : 'Explore boxes & tasks'}
-                <Arrow size={15} />
+            <h1 className="display mt-5 text-[46px] sm:text-[68px] lg:text-[92px] rtl:text-[38px] rtl:sm:text-[52px] rtl:lg:text-[64px]">
+              {fa ? (
+                <>
+                  هر ابزار هوش مصنوعی.
+                  <br />
+                  <em>یک کیف پول</em>، تحویل آنی.
+                </>
+              ) : (
+                <>
+                  Every AI tool.
+                  <br />
+                  <em>One wallet</em>, instant.
+                </>
+              )}
+            </h1>
+            <p className="mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink-2 sm:mt-6 sm:text-[17px]">
+              {fa
+                ? 'اشتراک ChatGPT و Claude، کلید API، گیفت کارت و سرویس‌های استریم — با قیمت تومانی، پرداخت کارت به کارت یا تتر، و تحویل در چند ثانیه.'
+                : 'ChatGPT & Claude subscriptions, API keys, gift cards and streaming — paid with crypto or your Vigas wallet, delivered in seconds.'}
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-3 sm:mt-8">
+              <button type="button" onClick={() => go('store')} className="btn-accent flex h-12 items-center gap-2 rounded-full px-6 text-[14.5px] font-bold sm:text-[15px]">
+                <Sparkles className="size-4" />
+                {enter}
+              </button>
+              <button type="button" onClick={() => go('tasks')} className="flex h-12 items-center gap-2 rounded-full border border-line-strong bg-surface px-5 text-[14.5px] font-semibold sm:px-6 sm:text-[15px]">
+                <ListChecks className="size-4 text-mint" />
+                {t({ en: 'Earn with tasks', fa: 'کسب درآمد با تسک' })}
               </button>
             </div>
+            <div className="mt-6 flex flex-wrap items-center gap-3 font-mono text-[11.5px] text-ink-3" dir="ltr">
+              <span>{fa ? 'card-to-card · IRT' : 'wallet · USD'}</span>
+              <span>·</span>
+              <span className="flex items-center gap-1.5">
+                {CRYPTO.map((c) => (
+                  <span key={c.id} className="size-2 rounded-full" style={{ background: c.color }} />
+                ))}
+                USDT · TON · TRX
+              </span>
+              <span>·</span>
+              <span className="text-mint">avg delivery 2.4s</span>
+            </div>
+          </div>
+          <LiveDeals onOpen={(p) => go('store', p)} onAll={() => go('store')} />
+        </div>
+      </section>
 
-            <div style={{ position: 'relative', zIndex: 1, display: 'grid', gap: 12 }}>
-              {quests[0] && <QuestCard q={quests[0]} onOpen={() => onOpenQuest(quests[0]!)} />}
-              {tasks.slice(0, 2).map((tk) => (
-                <TaskCard key={tk.id} task={tk} onOpen={() => onOpenTask(tk)} />
+      {/* Stats */}
+      <section className="border-y border-line bg-surface/40">
+        <div className="mx-auto grid max-w-[1240px] grid-cols-2 px-4 sm:px-6 lg:grid-cols-4 lg:divide-x lg:divide-line lg:px-8 lg:rtl:divide-x-reverse">
+          {[
+            [fa ? '۱۴۰' : '140', '', { en: 'Products live', fa: 'محصول فعال' }],
+            [fa ? '۲٫۴' : '2.4', fa ? 'ثانیه' : 's', { en: 'Avg delivery', fa: 'میانگین تحویل' }],
+            [fa ? '۳۸' : '38', fa ? 'هزار' : 'K', { en: 'Orders delivered', fa: 'سفارش تحویل‌شده' }],
+            [fa ? '۰' : '$0', '', { en: 'Fee on wallet pay', fa: 'کارمزد پرداخت با کیف پول' }],
+          ].map(([v, u, l], i) => (
+            <div key={i} className="border-b border-line px-4 py-6 sm:px-6 lg:border-b-0 lg:px-8 lg:py-8 lg:first:ps-0">
+              <div className="display text-[40px] lg:text-[54px] rtl:text-[32px] rtl:lg:text-[40px]">
+                {v as string}
+                <em className="text-[0.7em]">{u as string}</em>
+              </div>
+              <div className="kicker mt-2">{tr(l as { en: string; fa: string }, lang)}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="mx-auto max-w-[1240px] px-4 pt-16 sm:px-6 lg:px-8 lg:pt-24">
+        <div className="kicker">§ {fa ? 'چطور کار می‌کند' : 'How it works'}</div>
+        <h2 className="display mt-3 text-[40px] sm:text-[52px] lg:text-[60px] rtl:text-[32px] rtl:lg:text-[44px]">
+          {fa ? (
+            <>
+              سه قدم تا <em>تحویل.</em>
+            </>
+          ) : (
+            <>
+              Three steps to <em>delivered.</em>
+            </>
+          )}
+        </h2>
+        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3 lg:mt-10">
+          <StepCard n="01" title={t({ en: 'Pick a product', fa: 'محصول را انتخاب کن' })} body={t({ en: 'AI plans, API keys, gift cards and streaming — 140 and counting.', fa: 'اشتراک هوش مصنوعی، کلید API، گیفت کارت و استریم — بیش از ۱۴۰ محصول.' })}>
+            <div className="relative h-full">
+              {stepProducts.map((p, i) => (
+                <div key={p.id} className="absolute left-1/2 top-1/2" style={{ transform: `translate(${-64 + (i - 1) * 46}px, -40px) rotate(${(i - 1) * 9}deg)`, zIndex: i === 1 ? 3 : 1 }}>
+                  <ProductArt p={p} size="sm" className="h-20 w-32 rounded-xl shadow-xl ring-1 ring-line" />
+                </div>
+              ))}
+            </div>
+          </StepCard>
+          <StepCard n="02" title={t({ en: 'Pay your way', fa: 'به روش خودت پرداخت کن' })} body={fa ? 'کیف پول، کارت به کارت با تطبیق خودکار، یا تتر و تون از طریق درگاه.' : 'Wallet in one tap, or USDT, TON and TRX through the crypto gateway.'}>
+            <div className="flex h-full flex-col items-center justify-center gap-2 px-4">
+              {[
+                [<Wallet key="w" className="size-4" />, t({ en: 'Vigas Wallet', fa: 'کیف پول ویگاس' }), true],
+                ...(fa ? [[<CreditCard key="c" className="size-4" />, 'کارت به کارت', false]] : []),
+                [<span key="k" className="size-3 rounded-full bg-[#26a17b]" />, 'USDT · TRC20', false],
+              ].map(([ic, l, on], i) => (
+                <div key={i} className={`flex w-full max-w-[224px] items-center gap-2.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold ${on ? 'border-accent bg-accent/10' : 'border-line bg-bg'}`}>
+                  <span className={`grid size-7 place-items-center rounded-lg ${on ? 'bg-accent text-white' : 'bg-raised'}`}>{ic as React.ReactNode}</span>
+                  {l as string}
+                  <span className={`ms-auto size-3.5 rounded-full border-2 ${on ? 'border-accent bg-accent' : 'border-line-strong'}`} />
+                </div>
+              ))}
+            </div>
+          </StepCard>
+          <StepCard n="03" title={t({ en: 'Get it instantly', fa: 'فوری تحویل بگیر' })} body={t({ en: 'Your code appears on screen, in Orders and in the Telegram bot.', fa: 'کد روی صفحه، در بخش سفارش‌ها و در ربات تلگرام تحویل داده می‌شود.' })}>
+            <div className="flex h-full flex-col items-center justify-center">
+              <span className="grid size-12 place-items-center rounded-full bg-mint text-bg anim-pop">
+                <Check className="size-6" strokeWidth={3} />
+              </span>
+              <div dir="ltr" className="mt-4 rounded-lg border border-dashed border-line-strong bg-bg px-4 py-2 font-mono text-[13px] font-semibold">
+                GPT-7KQ2-••••-••••
+              </div>
+            </div>
+          </StepCard>
+        </div>
+      </section>
+
+      {/* Featured */}
+      <section className="mx-auto max-w-[1240px] px-4 pt-16 sm:px-6 lg:px-8 lg:pt-24">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="kicker">§ {fa ? 'پرفروش‌ها' : 'Best sellers'}</div>
+            <h2 className="display mt-3 text-[40px] sm:text-[52px] lg:text-[60px] rtl:text-[32px] rtl:lg:text-[44px]">
+              {fa ? (
+                <>
+                  محبوب‌ترین‌ها، <em className="!text-accent">همین حالا.</em>
+                </>
+              ) : (
+                <>
+                  Most wanted. <em className="!text-accent">Right now.</em>
+                </>
+              )}
+            </h2>
+          </div>
+          <button type="button" onClick={() => go('store')} className="flex items-center gap-1.5 rounded-full border border-line-strong px-5 py-2.5 text-[13.5px] font-semibold hover:bg-surface">
+            {t({ en: 'Open full store', fa: 'مشاهده کل فروشگاه' })}
+            <ArrowUpRight className="size-4 rtl:-scale-x-100" />
+          </button>
+        </div>
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+          {[...products]
+            .sort((a, b) => b.sold - a.sold)
+            .slice(0, 8)
+            .map((p) => (
+              <WebCard key={p.id} p={p} onOpen={() => go('store', p)} />
+            ))}
+        </div>
+      </section>
+
+      {/* Tasks */}
+      <section className="mx-auto max-w-[1240px] px-4 pt-16 sm:px-6 lg:px-8 lg:pt-24">
+        <div className="relative grid grid-cols-1 items-center gap-8 overflow-hidden rounded-[26px] border border-line bg-surface p-6 sm:p-8 lg:grid-cols-[1fr_520px] lg:gap-14 lg:rounded-[32px] lg:p-12">
+          <div className="absolute -start-24 -top-24 size-80 rounded-full bg-[radial-gradient(closest-side,var(--vg-mint),transparent)] opacity-15" />
+          <div className="relative">
+            <div className="kicker flex items-center gap-2 !text-mint">
+              <ListChecks className="size-3.5" />
+              {fa ? 'تسک‌ها' : 'Tasks'}
+            </div>
+            <h2 className="display mt-4 text-[38px] sm:text-[48px] lg:text-[56px] rtl:text-[32px] rtl:lg:text-[42px]">
+              {fa ? (
+                <>
+                  تسک بزن،
+                  <br />
+                  <em>خرید بعدی مهمان ما.</em>
+                </>
+              ) : (
+                <>
+                  Do tasks.
+                  <br />
+                  <em>Your next buy is on us.</em>
+                </>
+              )}
+            </h2>
+            <p className="mt-5 max-w-md text-[14.5px] leading-relaxed text-ink-2 sm:text-[15px]">
+              {fa
+                ? 'در کانال‌ها و گروه‌ها عضو شوید، اپ‌های همکار را نصب کنید و تأیید را بزنید. جایزه می‌تواند اعتبار کیف پول، کد تخفیف یا یک اشتراک کامل باشد — مثل Gemini شش‌ماهه از باکس‌های جایزه.'
+                : 'Join channels, install partner apps and tap Verify. Prizes range from wallet credit and discount codes to full subscriptions — like 6 months of Gemini from a reward box.'}
+            </p>
+            <div className="mt-6 flex flex-wrap gap-6">
+              {[
+                [num(TASKS.length, lang), { en: 'live tasks', fa: 'تسک فعال' }],
+                [money(TASKS.reduce((a, b) => a + b.reward, 0), lang, { short: true, rate }), { en: 'to earn', fa: fa ? 'تومان قابل کسب' : 'to earn' }],
+                [fa ? 'خودکار' : 'auto', { en: 'bot verification', fa: 'تأیید با ربات' }],
+              ].map(([v, l], i) => (
+                <div key={i}>
+                  <div className="text-[22px] font-black">{v as string}</div>
+                  <div className="text-[11.5px] text-ink-3">{tr(l as { en: string; fa: string }, lang)}</div>
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={() => go('tasks')} className="btn-accent mt-8 h-12 rounded-full px-6 text-[15px] font-bold">
+              {t({ en: 'Start earning', fa: 'شروع کسب درآمد' })}
+            </button>
+          </div>
+          <div className="relative grid grid-cols-1 items-center gap-4 sm:grid-cols-[230px_1fr]">
+            <QuestCard q={QUESTS[0]!} onOpen={() => go('tasks')} className="shadow-[0_30px_60px_-30px_rgba(0,0,0,0.6)] sm:rotate-[-2deg]" />
+            <div className="space-y-2.5">
+              {[TASKS[1]!, TASKS[2]!, TASKS[4]!].map((task) => (
+                <TaskCard key={task.id} task={task} onOpen={() => go('tasks')} />
               ))}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3 Payment Method Cards */}
-      <section style={{ padding: '0 0 80px' }}>
-        <div className="vgs-container">
-          <div className="vgs-grid-3">
-            {[
-              {
-                icon: Wallet,
-                color: 'var(--vg-accent)',
-                title: fa ? 'کیف پول یکپارچه ویگاس' : 'Unified Vigas Wallet',
-                desc: fa
-                  ? 'یک بار شارژ کن و با یک کلیک هر اشتراک یا اعتبار API را بدون کارمزد بخر.'
-                  : 'Top up once and buy any AI subscription or API credit in one tap.',
-              },
-              {
-                icon: CreditCard,
-                color: 'var(--vg-gold)',
-                title: fa ? 'کارت به کارت هوشمند (تومان)' : 'Card-to-Card (Iranian Toman)',
-                desc: fa
-                  ? 'مبلغ یکتای اختصاصی با تایمر ۱۵ دقیقه‌ای برای تشخیص سریع و بدون معطلی.'
-                  : 'Unique trailing-digit Toman invoice with instant matching & verification.',
-              },
-              {
-                icon: QrCode,
-                color: 'var(--vg-mint)',
-                title: fa ? 'رمزارز · AvexPay · OxaPay · Stars' : 'Crypto · AvexPay · OxaPay · Stars',
-                desc: fa
-                  ? 'تتر TRC20/BEP20، تون، ترون و تلگرام استارز با تسویه خودکار و کارمزد صفر.'
-                  : 'USDT TRC20/BEP20, TON, TRX, AvexPay, OxaPay and Telegram Stars.',
-              },
-            ].map((item, i) => {
-              const Icon = item.icon;
-              return (
-                <div key={i} style={{ borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 22 }}>
-                  <Icon size={22} color={item.color} />
-                  <div style={{ marginTop: 14, fontSize: 16, fontWeight: 800 }}>{item.title}</div>
-                  <p style={{ marginTop: 6, fontSize: 13, lineHeight: 1.65, color: 'var(--vg-ink-2)' }}>{item.desc}</p>
-                </div>
-              );
-            })}
+      {/* Payments */}
+      <section className="mx-auto max-w-[1240px] px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+        <div className="kicker">§ {fa ? 'پرداخت' : 'Payments'}</div>
+        <h2 className="display mt-3 text-[38px] sm:text-[48px] lg:text-[56px] rtl:text-[32px] rtl:lg:text-[42px]">
+          {fa ? (
+            <>
+              به روش <em>خودت</em> پرداخت کن.
+            </>
+          ) : (
+            <>
+              Pay <em>your</em> way.
+            </>
+          )}
+        </h2>
+        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3 lg:mt-10">
+          <PayCard
+            icon={<Wallet className="size-5" />}
+            title={t({ en: 'Vigas Wallet', fa: 'کیف پول ویگاس' })}
+            body={t({ en: 'Top up once, check out in one tap. Zero fees, instant refunds.', fa: 'یک بار شارژ کن و با یک لمس خرید کن. بدون کارمزد، بازگشت وجه آنی.' })}
+            meta={fa ? 'بدون کارمزد' : '$0 fee'}
+            accent
+          />
+          <PayCard
+            icon={<CreditCard className="size-5" />}
+            title={fa ? 'کارت به کارت' : 'Card to card · IRT'}
+            body={fa ? 'مبلغ دقیق را از هر بانکی واریز کنید؛ سیستم به‌صورت خودکار تراکنش را تطبیق و تأیید می‌کند.' : 'For Toman buyers in the Persian store: transfer the exact amount from any Iranian bank, matched automatically.'}
+            meta={fa ? 'تأیید ~۲ دقیقه' : 'Persian store only'}
+          />
+          <PayCard
+            icon={
+              <span className="flex -space-x-1.5">
+                {CRYPTO.slice(0, 3).map((c) => (
+                  <span key={c.id} className="size-4 rounded-full ring-2 ring-surface" style={{ background: c.color }} />
+                ))}
+              </span>
+            }
+            title={t({ en: 'Crypto gateway', fa: 'درگاه ارز دیجیتال' })}
+            body={t({ en: 'USDT on TRC20 & BEP20, TON and TRX. Confirmed after one block.', fa: 'تتر روی TRC20 و BEP20، تون و ترون. تأیید پس از یک بلاک.' })}
+            meta="USDT · TON · TRX"
+          />
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="mx-auto max-w-[1240px] px-4 pb-16 sm:px-6 lg:px-8 lg:pb-24">
+        <div className="relative isolate overflow-hidden rounded-[26px] border border-line-strong bg-[#0d0a08] px-6 py-12 text-center text-white sm:px-10 lg:rounded-[32px] lg:px-12 lg:py-16">
+          <div className="absolute -bottom-48 left-1/2 -z-10 size-[420px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-80 lg:size-[560px]" />
+          <div className="grid-bg absolute inset-0 -z-10 opacity-30" />
+          <VigasMark className="mx-auto h-8 text-white" />
+          <h2 className="display mt-6 text-[40px] text-white sm:text-[54px] lg:text-[64px] rtl:text-[32px] rtl:lg:text-[48px]">
+            {fa ? (
+              <>
+                آماده‌ای؟ <em className="!text-[#ffb27a]">کیف پولت منتظره.</em>
+              </>
+            ) : (
+              <>
+                Ready? <em className="!text-[#dcae5c]">Your wallet’s waiting.</em>
+              </>
+            )}
+          </h2>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={() => go('store')} className="btn-accent h-12 rounded-full px-7 text-[15px] font-bold">
+              {enter}
+            </button>
+            <a href="/tg-shop" className="flex h-12 items-center gap-2 rounded-full border border-white/20 bg-white/5 px-6 text-[15px] font-semibold text-white">
+              <Send className="size-4 text-[#2aabee]" />
+              {t({ en: 'Open in Telegram', fa: 'باز کردن در تلگرام' })}
+            </a>
           </div>
         </div>
       </section>
 
-      {/* Final Radial-Glow CTA */}
-      <section style={{ padding: '0 0 80px' }}>
-        <div className="vgs-container">
-          <div
-            style={{
-              position: 'relative',
-              overflow: 'hidden',
-              borderRadius: 32,
-              border: '1px solid var(--vg-line-strong)',
-              background: '#0d0a08',
-              color: '#ffffff',
-              padding: '56px 28px',
-              textAlign: 'center',
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background: 'radial-gradient(60% 90% at 50% 115%, rgba(255,91,31,0.5), transparent 72%)',
-                pointerEvents: 'none',
-              }}
-            />
-            <div style={{ position: 'relative', zIndex: 1 }}>
-              <h2 className="vgs-display" style={{ fontSize: fa ? 'clamp(30px, 4.5vw, 48px)' : 'clamp(40px, 5vw, 62px)' }}>
-                {fa ? (
-                  <>
-                    آماده شروع در <em>ویگاس استور؟</em>
-                  </>
-                ) : (
-                  <>
-                    Ready for <em>Vigas Store?</em>
-                  </>
-                )}
-              </h2>
-              <p style={{ marginTop: 12, fontSize: 14.5, color: 'rgba(255,255,255,0.68)' }}>
-                {fa
-                  ? 'هم در وب (shop.vigas.app) و هم در مینی‌اپ تلگرام همیشه همراه شما.'
-                  : 'Available on web (shop.vigas.app) and inside Telegram Mini App.'}
-              </p>
-              <div style={{ marginTop: 26, display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 12 }}>
-                <button
-                  type="button"
-                  onClick={() => onEnterApp('store')}
-                  className="vgs-btn-accent"
-                  style={{ height: 50, borderRadius: 999, padding: '0 28px', fontSize: 14.5, fontWeight: 800 }}
-                >
-                  {fa ? 'ورود به فروشگاه وب' : 'Open Web Store'}
-                </button>
-                <a
-                  href="/tg-shop"
-                  style={{
-                    height: 50,
-                    borderRadius: 999,
-                    padding: '0 24px',
-                    fontSize: 14,
-                    fontWeight: 700,
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    background: 'rgba(255,255,255,0.06)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    color: '#fff',
-                  }}
-                >
-                  <Send size={15} color="#2aabee" />
-                  {fa ? 'باز کردن در تلگرام' : 'Launch Telegram Mini App'}
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer style={{ borderTop: '1px solid var(--vg-line)', padding: '26px 0' }}>
-        <div className="vgs-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
-          <Logo sub={fa ? 'استور' : 'Store'} />
-          <div style={{ display: 'flex', gap: 18, fontSize: 12.5, color: 'var(--vg-ink-3)' }}>
-            <a href="https://vigas.app">vigas.app</a>
-            <a href="https://vigas.app/api">API</a>
-            <a href="/tg-shop">Telegram Mini App</a>
-            <span>© 2026 Vigas</span>
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-[12.5px] text-ink-3 sm:px-6 lg:px-8">
+          <Logo />
+          <div className="flex flex-wrap items-center gap-5 sm:gap-6">
+            <a href={`https://t.me/${settings.supportUsername || 'vigas_support'}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-ink">
+              <Headphones className="size-3.5" /> @{settings.supportUsername || 'vigas_support'}
+            </a>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="size-3.5" /> {t({ en: 'Refund if not delivered', fa: 'بازگشت وجه در صورت عدم تحویل' })}
+            </span>
+            <span className="font-mono">vigas.app © 2026</span>
           </div>
         </div>
       </footer>
@@ -800,245 +483,293 @@ function LandingView({
   );
 }
 
-/* ─────────────────────────── WEB APP WORKSPACE ─────────────────────────── */
-
-function WebAppView({
-  tab,
-  selectedProduct,
-  onGo,
-  onBackToLanding,
-  onOpenTask,
-  onOpenQuest,
-  onOpenRedeem,
-}: {
-  tab: AppTab;
-  selectedProduct: StoreProduct | null;
-  onGo: (tab: AppTab, p?: StoreProduct | null) => void;
-  onBackToLanding: () => void;
-  onOpenTask: (t: ShopFigmaTaskDef) => void;
-  onOpenQuest: (q: ShopQuestDef) => void;
-  onOpenRedeem: () => void;
-}) {
-  const { lang, setLang, theme, setTheme, balanceUsd, rate, tasks, taskStates, user } = useShopStore();
+function LiveDeals({ onOpen, onAll }: { onOpen: (p: Product) => void; onAll: () => void }) {
+  const { lang, t, products } = useStore();
   const fa = lang === 'fa';
-  const pendingTasks = tasks.filter((tk) => taskStates[tk.id]?.status !== 'done').length;
-
-  const navItems: { id: AppTab; label: string; icon: typeof Store; badge?: number }[] = [
-    { id: 'store', label: fa ? 'فروشگاه' : 'Store', icon: Store },
-    { id: 'tasks', label: fa ? 'تسک‌ها و باکس' : 'Tasks & Boxes', icon: ListChecks, badge: pendingTasks },
-    { id: 'orders', label: fa ? 'سفارش‌ها' : 'Orders', icon: Package },
-    { id: 'wallet', label: fa ? 'کیف پول' : 'Wallet', icon: Wallet },
-    { id: 'profile', label: fa ? 'پروفایل' : 'Profile', icon: User },
-  ];
+  const dealIds = ['chatgpt', 'claude', 'vigas-api', 'apple', 'spotify'];
+  const items = dealIds.map((id) => products.find((x) => x.id === id)).filter((x): x is Product => Boolean(x));
 
   return (
-    <div className="vgs-app-shell">
-      {/* Desktop Sidebar */}
-      <aside className="vgs-sidebar">
-        <button type="button" onClick={onBackToLanding} style={{ textAlign: 'start', padding: '4px 6px' }}>
-          <Logo sub={fa ? 'استور' : 'Store'} />
+    <div className="overflow-hidden rounded-[22px] border border-line-strong bg-surface/90 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.55)] backdrop-blur">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3.5 sm:px-5">
+        <span className="flex items-center gap-2 text-[13px] font-bold">
+          <span className="size-1.5 rounded-full bg-mint" />
+          {t({ en: 'Live deals', fa: 'پیشنهادهای زنده' })}
+        </span>
+        <span className="rounded-md bg-mint/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-mint">{fa ? 'کارمزد ۰ · کیف پول' : '$0 fee · wallet'}</span>
+      </div>
+      {items.map((p) => {
+        const pl = p.plans[0]!;
+        const off = pl.was ? Math.round((1 - pl.usd / pl.was) * 100) : null;
+        return (
+          <button key={p.id} type="button" onClick={() => onOpen(p)} className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-start transition last:border-b-0 hover:bg-raised/60 sm:gap-3.5 sm:px-5">
+            <ProductArt p={p} size="icon" className="size-10 shrink-0 rounded-xl ring-1 ring-line" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[14px] font-semibold">{tr(p.name, lang)}</span>
+                {p.badge && <Badge kind={p.badge} />}
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[11px] text-ink-3">
+                <span className="text-mint">{fa ? 'آنی' : 'instant'}</span> · {tr(p.tagline, lang)}
+              </div>
+            </div>
+            <div className="shrink-0 text-end">
+              <Price usd={pl.usd} className="block font-mono text-[13.5px] font-semibold sm:text-[14px]" />
+              <span className="font-mono text-[10.5px] text-ink-3">{off ? (fa ? `${num(off, lang)}٪ زیر قیمت رسمی` : `−${off}% vs retail`) : tr(pl.label, lang)}</span>
+            </div>
+            <ArrowUpRight className="hidden size-4 shrink-0 text-ink-3 sm:block rtl:-scale-x-100" />
+          </button>
+        );
+      })}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-raised/50 px-4 py-3 text-[12px] sm:px-5">
+        <div className="flex gap-2">
+          {[t({ en: 'Gift cards', fa: 'گیفت کارت' }), t({ en: 'API keys', fa: 'کلید API' })].map((x) => (
+            <span key={x} className="rounded-md border border-line bg-surface px-2 py-1 text-ink-2">
+              {x}
+            </span>
+          ))}
+        </div>
+        <button type="button" onClick={onAll} className="font-semibold text-violet">
+          {fa ? 'همه ۱۴۰ محصول ←' : 'All 140 products →'}
         </button>
+      </div>
+    </div>
+  );
+}
 
-        <nav style={{ marginTop: 24, display: 'grid', gap: 4 }}>
-          {navItems.map((n) => {
-            const Icon = n.icon;
-            const active = tab === n.id && !selectedProduct;
+function StepCard({ n, title, body, children }: { n: string; title: string; body: string; children: React.ReactNode }) {
+  return (
+    <div className="overflow-hidden rounded-[24px] border border-line bg-surface">
+      <div className="relative h-52 border-b border-line bg-bg/50">
+        <div className="grid-bg absolute inset-0 opacity-50" />
+        <div className="relative h-full">{children}</div>
+      </div>
+      <div className="p-6">
+        <span className="font-mono text-[12px] font-bold text-accent">{n}</span>
+        <div className="mt-2 text-[19px] font-bold">{title}</div>
+        <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{body}</p>
+      </div>
+    </div>
+  );
+}
+
+function WebCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
+  const { lang, rate, t } = useStore();
+  const min = Math.min(...p.plans.map((x) => x.usd));
+  const was = p.plans[0]?.was;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group overflow-hidden rounded-[22px] border border-line bg-surface text-start transition duration-300 hover:-translate-y-1 hover:border-line-strong hover:shadow-[0_30px_60px_-30px_var(--vg-glow)]"
+    >
+      <div className="relative overflow-hidden">
+        <ProductArt p={p} size="md" className="aspect-[16/11] transition duration-500 group-hover:scale-[1.04]" />
+        <div className="absolute inset-x-3 top-3 flex items-center justify-between">
+          <span className="rounded-full bg-black/65 px-2 py-0.5 backdrop-blur [&_*]:!text-white">
+            <Rating value={p.rating} />
+          </span>
+          {p.badge && <Badge kind={p.badge} />}
+        </div>
+      </div>
+      <div className="p-3.5 sm:p-4">
+        <div className="truncate text-[14.5px] font-semibold sm:text-[15px]">{tr(p.name, lang)}</div>
+        <div className="mt-1 truncate text-[12px] text-ink-3">{tr(p.tagline, lang)}</div>
+        <div className="mt-4 flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10.5px] text-ink-3">{t({ en: 'from', fa: 'از' })}</div>
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <Price usd={min} className="text-[15.5px] font-bold sm:text-[17px]" />
+              {was && <span className="text-[11px] text-ink-3 line-through">{money(was, lang, { short: true, rate })}</span>}
+            </div>
+          </div>
+          <span className="grid size-9 shrink-0 place-items-center rounded-full border border-line bg-raised transition group-hover:border-accent group-hover:bg-accent group-hover:text-white sm:size-10">
+            <Plus className="size-4" />
+          </span>
+        </div>
+        <div className="mt-3 flex items-center justify-between border-t border-line pt-3 font-mono text-[10.5px] text-ink-3">
+          <span className="flex items-center gap-1 text-mint">
+            <Zap className="size-3" />
+            {t({ en: 'instant', fa: 'تحویل آنی' })}
+          </span>
+          <span>
+            {num(p.sold, lang)} {t({ en: 'sold', fa: 'فروش' })}
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function PayCard({ icon, title, body, meta, accent }: { icon: React.ReactNode; title: string; body: string; meta: string; accent?: boolean }) {
+  return (
+    <div className={`relative overflow-hidden rounded-[22px] border p-6 ${accent ? 'border-accent/40 bg-accent/[0.06]' : 'border-line bg-surface'}`}>
+      {accent && <div className="glow-orb absolute -end-16 -top-16 size-48" />}
+      <span className={`relative grid size-11 place-items-center rounded-xl ${accent ? 'btn-accent' : 'bg-raised text-ink'}`}>{icon}</span>
+      <div className="relative mt-5 text-[18px] font-bold">{title}</div>
+      <p className="relative mt-2 text-[13.5px] leading-relaxed text-ink-2">{body}</p>
+      <div className="relative mt-5 font-mono text-[11px] font-semibold text-mint">{meta}</div>
+    </div>
+  );
+}
+
+/* ═════════════════════════ WEB APP ═════════════════════════ */
+
+function WebApp({ page, product, go, home }: { page: Page; product?: Product; go: (p: Page, product?: Product) => void; home: () => void }) {
+  const { lang, setLang, theme, setTheme, t, balance, rate, tasks, user } = useStore();
+  const fa = lang === 'fa';
+  const Back = fa ? ArrowRight : ArrowLeft;
+  const openTasks = TASKS.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).length;
+  const [taskOpen, setTaskOpen] = useState<Task | null>(null);
+  const [questOpen, setQuestOpen] = useState<Quest | null>(null);
+  const items: [Page, typeof Store, { en: string; fa: string }, number?][] = [
+    ['store', Store, { en: 'Store', fa: 'فروشگاه' }],
+    ['tasks', ListChecks, { en: 'Tasks', fa: 'تسک‌ها' }, openTasks],
+    ['orders', Package, { en: 'Orders', fa: 'سفارش‌ها' }],
+    ['wallet', Wallet, { en: 'Wallet', fa: 'کیف پول' }],
+    ['profile', User, { en: 'Profile', fa: 'پروفایل' }],
+  ];
+  const titles: Record<Page, { en: string; fa: string }> = {
+    store: { en: 'Store', fa: 'فروشگاه' },
+    tasks: { en: 'Tasks', fa: 'تسک‌ها' },
+    orders: { en: 'Orders', fa: 'سفارش‌ها' },
+    wallet: { en: 'Wallet', fa: 'کیف پول' },
+    profile: { en: 'Profile', fa: 'پروفایل' },
+  };
+  const initialLetter = (user?.firstName || (fa ? 'ع' : 'A')).slice(0, 1).toUpperCase();
+
+  return (
+    <div className="relative flex min-h-screen">
+      {(taskOpen || questOpen) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-8">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm anim-fade"
+            onClick={() => {
+              setTaskOpen(null);
+              setQuestOpen(null);
+            }}
+          />
+          <div className="no-scrollbar relative max-h-[90vh] w-full max-w-[460px] overflow-y-auto rounded-[28px] border border-line-strong bg-bg p-5 shadow-2xl anim-fade sm:p-6">
+            {questOpen ? <QuestDetail q={questOpen} onClose={() => setQuestOpen(null)} /> : <TaskDetail task={taskOpen!} onClose={() => setTaskOpen(null)} />}
+          </div>
+        </div>
+      )}
+
+      {/* Desktop Sidebar */}
+      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-e border-line bg-surface/50 p-4 lg:flex">
+        <button type="button" onClick={home} className="flex items-center gap-2 px-2 py-1.5">
+          <Logo />
+          <span className="rounded-md bg-accent/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-accent">{fa ? 'فروشگاه' : 'STORE'}</span>
+        </button>
+        <nav className="mt-6 space-y-1">
+          {items.map(([id, Icon, l, count]) => {
+            const on = page === id;
             return (
               <button
-                key={n.id}
+                key={id}
                 type="button"
-                onClick={() => onGo(n.id, null)}
-                className={`vgs-side-btn ${active ? 'is-active' : ''}`}
+                onClick={() => go(id)}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-semibold transition ${on ? 'bg-ink text-bg' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
               >
-                <Icon size={17} />
-                <span style={{ flex: 1, textAlign: 'start' }}>{n.label}</span>
-                {n.badge ? (
-                  <span
-                    className="vgs-mono"
-                    style={{
-                      borderRadius: 999,
-                      background: 'var(--vg-accent)',
-                      color: '#fff',
-                      padding: '1px 7px',
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                    }}
-                  >
-                    {formatNum(n.badge, lang)}
-                  </span>
-                ) : null}
+                <Icon className="size-[18px]" strokeWidth={on ? 2.3 : 1.9} />
+                {tr(l, lang)}
+                {!!count && <span className={`ms-auto rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${on ? 'bg-bg/20 text-bg' : 'bg-mint/15 text-mint'}`}>{num(count, lang)}</span>}
               </button>
             );
           })}
         </nav>
-
-        {/* Dark Glowing Wallet Mini-Card */}
-        <div
-          style={{
-            marginTop: 'auto',
-            borderRadius: 20,
-            background: '#0d0a08',
-            color: '#fff',
-            padding: 16,
-            border: '1px solid var(--vg-line-strong)',
-            position: 'relative',
-            overflow: 'hidden',
-          }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              bottom: -55,
-              insetInlineEnd: -30,
-              width: 140,
-              height: 140,
-              borderRadius: 999,
-              background: 'radial-gradient(closest-side,#ff5b1f,transparent)',
-              opacity: 0.65,
-              pointerEvents: 'none',
-            }}
-          />
-          <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.58)' }}>{fa ? 'موجودی کیف پول' : 'Wallet balance'}</div>
-          <div className="vgs-num" style={{ marginTop: 4, fontSize: 22, fontWeight: 900 }}>
-            {formatMoney(balanceUsd, lang, { short: true, rate })}
-            {fa && <span style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.55)', marginInlineStart: 4 }}>تومان</span>}
+        <div className="mt-auto">
+          <div className="relative isolate overflow-hidden rounded-2xl border border-line-strong bg-[#0d0a08] p-4 text-white">
+            <div className="absolute -bottom-16 -end-10 -z-10 size-40 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-70" />
+            <div className="text-[11px] text-white/55">{t({ en: 'Wallet balance', fa: 'موجودی کیف پول' })}</div>
+            <div className="mt-1 flex items-baseline gap-1.5">
+              <span className="text-[22px] font-black tabular-nums">{money(balance, lang, { short: true, rate })}</span>
+              {fa && <span className="text-[11px] text-white/60">تومان</span>}
+            </div>
+            <button type="button" onClick={() => go('wallet')} className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-white text-[12.5px] font-bold text-black">
+              <Plus className="size-3.5" strokeWidth={2.6} />
+              {t({ en: 'Top up', fa: 'شارژ' })}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onGo('wallet', null)}
-            className="vgs-btn-accent"
-            style={{ marginTop: 12, width: '100%', height: 34, borderRadius: 999, fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}
-          >
-            <Plus size={13} />
-            {fa ? 'شارژ سریع' : 'Top up'}
+          <button type="button" onClick={home} className="mt-3 flex w-full items-center gap-1.5 px-2 py-1.5 text-[12.5px] font-semibold text-ink-3 hover:text-ink">
+            <Back className="size-3.5" />
+            vigas.app
           </button>
         </div>
-
-        <a
-          href="https://vigas.app"
-          style={{ marginTop: 12, fontSize: 12, color: 'var(--vg-ink-3)', padding: '6px 8px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-        >
-          ← {fa ? 'بازگشت به vigas.app' : 'Back to vigas.app'}
-        </a>
       </aside>
 
-      {/* Main Column */}
-      <div style={{ minWidth: 0 }}>
-        <header className="vgs-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button
-              type="button"
-              onClick={onBackToLanding}
-              style={{ fontSize: 13, fontWeight: 700, color: 'var(--vg-ink-2)' }}
-            >
-              {fa ? 'صفحه اصلی' : 'Overview'}
+      <main className="relative min-w-0 flex-1 pb-28 lg:pb-0">
+        <div className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur-xl sm:px-6 lg:gap-4 lg:px-8">
+          <button type="button" onClick={home} className="lg:hidden">
+            <Logo />
+          </button>
+          {product ? (
+            <button type="button" onClick={() => go('store')} className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold text-ink-2 hover:text-ink sm:text-[14px]">
+              <Back className="size-4 shrink-0" />
+              <span className="hidden sm:inline">{t({ en: 'Store', fa: 'فروشگاه' })}</span>
+              <span className="hidden text-ink-3 sm:inline">/</span>
+              <span className="truncate text-ink">{tr(product.name, lang)}</span>
             </button>
-            <span style={{ color: 'var(--vg-ink-3)' }}>/</span>
-            <strong style={{ fontSize: 14 }}>
-              {selectedProduct ? tr(selectedProduct.name, lang) : navItems.find((n) => n.id === tab)?.label}
-            </strong>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          ) : (
+            <h1 className="hidden text-[18px] font-bold lg:block">{tr(titles[page], lang)}</h1>
+          )}
+          <div className="ms-auto flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
               aria-label="Toggle theme"
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                border: '1px solid var(--vg-line-strong)',
-                background: 'var(--vg-surface)',
-                display: 'grid',
-                placeItems: 'center',
-              }}
+              className="grid size-9 place-items-center rounded-full border border-line text-ink-2 hover:text-ink"
             >
-              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </button>
-
-            <Segmented
-              value={lang}
-              onChange={setLang}
-              options={[
-                { v: 'fa', label: 'فا' },
-                { v: 'en', label: 'EN' },
-              ]}
-            />
-
-            <button
-              type="button"
-              onClick={() => onGo('wallet', null)}
-              className="vgs-hide-sm"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                height: 34,
-                borderRadius: 999,
-                border: '1px solid var(--vg-line-strong)',
-                background: 'var(--vg-surface)',
-                padding: '0 12px',
-                fontSize: 12.5,
-                fontWeight: 800,
-              }}
-            >
-              <Wallet size={13} color="var(--vg-accent)" />
-              <span className="vgs-num">{formatMoney(balanceUsd, lang, { short: true, rate })}</span>
+            <Segmented size="sm" value={lang} onChange={setLang} options={[{ v: 'en', label: 'EN' }, { v: 'fa', label: 'فا' }]} />
+            <button type="button" onClick={() => go('wallet')} className="hidden h-9 items-center gap-2 rounded-full border border-line bg-surface pe-1 ps-3 text-[13px] font-bold sm:flex">
+              <Wallet className="size-4 text-accent" />
+              <Price usd={balance} className="tabular-nums" />
+              <span className="grid size-7 place-items-center rounded-full bg-accent text-white">
+                <Plus className="size-3.5" strokeWidth={2.6} />
+              </span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => onGo('profile', null)}
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                background: 'linear-gradient(145deg,#ff8a3d,#ff5b1f)',
-                color: '#fff',
-                fontSize: 13,
-                fontWeight: 900,
-                display: 'grid',
-                placeItems: 'center',
-              }}
-              title={user?.firstName || 'Vigas'}
-            >
-              {(user?.firstName || 'V').slice(0, 1).toUpperCase()}
+            <button type="button" onClick={() => go('profile')} className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-accent-2 to-accent text-[13px] font-bold text-white">
+              {initialLetter}
             </button>
           </div>
-        </header>
+        </div>
 
-        <main className="vgs-app-main">
-          {selectedProduct ? (
-            <ProductPage p={selectedProduct} onGo={onGo} />
-          ) : tab === 'store' ? (
-            <StorePage onGo={onGo} />
-          ) : tab === 'tasks' ? (
-            <TasksPage onOpenTask={onOpenTask} onOpenQuest={onOpenQuest} />
-          ) : tab === 'orders' ? (
+        <div className="mx-auto max-w-[1040px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {product ? (
+            <ProductPage p={product} go={go} />
+          ) : page === 'store' ? (
+            <StorePage go={go} />
+          ) : page === 'tasks' ? (
+            <TasksPage onOpen={setTaskOpen} onQuest={setQuestOpen} />
+          ) : page === 'orders' ? (
             <OrdersPage />
-          ) : tab === 'wallet' ? (
-            <WalletPage onOpenRedeem={onOpenRedeem} />
+          ) : page === 'wallet' ? (
+            <WalletPage />
           ) : (
-            <ProfilePage />
+            <div className="mx-auto max-w-[480px] [&>div]:!px-0 [&>div]:!pt-0">
+              <ProfileTab />
+            </div>
           )}
-        </main>
-      </div>
+        </div>
+      </main>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav className="vgs-mobile-bar">
-        {navItems.map((n) => {
-          const Icon = n.icon;
-          const active = tab === n.id && !selectedProduct;
+      {/* Mobile Floating Glass Dock */}
+      <nav className="fixed inset-x-3 bottom-3 z-40 flex rounded-[26px] border border-line-strong bg-surface/85 p-1.5 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl lg:hidden">
+        {items.map(([id, Icon, label]) => {
+          const on = page === id && !product;
           return (
             <button
-              key={n.id}
+              key={id}
               type="button"
-              onClick={() => onGo(n.id, null)}
-              className={`vgs-mini-tab ${active ? 'is-active' : ''}`}
+              onClick={() => go(id)}
+              className={`flex flex-1 flex-col items-center gap-0.5 rounded-[20px] py-2 text-[10.5px] font-semibold transition ${
+                on ? 'bg-accent/12 text-accent' : 'text-ink-3'
+              }`}
             >
-              <Icon size={18} />
-              <span>{n.label.split(' ')[0]}</span>
+              <Icon className="size-[20px]" strokeWidth={on ? 2.3 : 1.8} />
+              {tr(label, lang)}
             </button>
           );
         })}
@@ -1047,465 +778,223 @@ function WebAppView({
   );
 }
 
-function ProductCard({ p, onOpen }: { p: StoreProduct; onOpen: () => void }) {
-  const { lang } = useShopStore();
-  const pl = p.plans[0];
-  return (
-    <button type="button" onClick={onOpen} className="vgs-card">
-      <ProductArt p={p} size="md" />
-      <div style={{ padding: '12px 4px 4px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-          <span style={{ fontSize: 14.5, fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {tr(p.name, lang)}
-          </span>
-          <Badge type={p.badge} />
-        </div>
-        <div style={{ marginTop: 3, fontSize: 12, color: 'var(--vg-ink-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {tr(p.tagline, lang)}
-        </div>
-        <div style={{ marginTop: 'auto', paddingTop: 12, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-          {pl && <Price usd={pl.usd} was={pl.was} short style={{ fontSize: 15.5, fontWeight: 900 }} />}
-          <Rating value={p.rating} />
-        </div>
-      </div>
-    </button>
-  );
-}
-
-function StorePage({ onGo }: { onGo: (tab: AppTab, p?: StoreProduct | null) => void }) {
-  const { lang, products, byId, tasks, taskStates } = useShopStore();
+function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
+  const { lang, t, tasks, products } = useStore();
   const fa = lang === 'fa';
-  const [cat, setCat] = useState<StoreCat>('all');
-  const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<'popular' | 'cheap' | 'high'>('popular');
-
-  const vigasApi = byId('vigas-api') ?? products[0];
-  const chatgpt = byId('chatgpt') ?? products[1];
-  const todoCount = tasks.filter((tk) => taskStates[tk.id]?.status !== 'done').length;
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = products.filter((p) => {
-      if (cat !== 'all' && p.cat !== cat) return false;
-      if (!q) return true;
-      return (
-        p.name.en.toLowerCase().includes(q) ||
-        p.name.fa.toLowerCase().includes(q) ||
-        p.tagline.en.toLowerCase().includes(q) ||
-        p.tagline.fa.toLowerCase().includes(q)
-      );
-    });
-    return [...list].sort((a, b) => {
-      if (sort === 'cheap') return (a.plans[0]?.usd ?? 0) - (b.plans[0]?.usd ?? 0);
-      if (sort === 'high') return (b.plans[0]?.usd ?? 0) - (a.plans[0]?.usd ?? 0);
-      return b.sold - a.sold;
-    });
-  }, [cat, products, query, sort]);
+  const [cat, setCat] = useState<Cat>('all');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<'popular' | 'price'>('popular');
+  const list = useMemo(() => {
+    const l = products.filter((p) => (cat === 'all' || p.cat === cat) && (!q || (p.name.en + p.name.fa + p.tagline.en + p.tagline.fa).toLowerCase().includes(q.toLowerCase())));
+    return sort === 'price' ? [...l].sort((a, b) => a.plans[0]!.usd - b.plans[0]!.usd) : [...l].sort((a, b) => b.sold - a.sold);
+  }, [cat, products, q, sort]);
+  const vigas = products.find((p) => p.id === 'vigas-api') ?? products[0]!;
+  const chatgpt = products.find((p) => p.id === 'chatgpt') ?? products[0]!;
+  const openTasks = TASKS.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo'));
 
   return (
-    <div className="vgs-anim-fade" style={{ display: 'grid', gap: 22 }}>
-      {/* Asymmetric Hero Bento */}
-      <div className="vgs-bento-hero">
-        {vigasApi && (
-          <button
-            type="button"
-            onClick={() => onGo('store', vigasApi)}
-            style={{
-              position: 'relative',
-              overflow: 'hidden',
-              borderRadius: 26,
-              background: 'radial-gradient(120% 120% at 85% 110%,#ff5b1f 0%,#3a1306 42%,#0d0a08 75%)',
-              color: '#fff',
-              padding: 28,
-              textAlign: 'start',
-              border: '1px solid rgba(255,255,255,0.12)',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              minHeight: 220,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="vgs-mono" style={{ borderRadius: 999, background: 'rgba(63,214,139,0.2)', color: '#3fd68b', padding: '3px 10px', fontSize: 11, fontWeight: 800 }}>
-                {fa ? '۰٪ کارمزد' : '0% MARKUP'}
-              </span>
-              <span className="vgs-mono" style={{ fontSize: 11, opacity: 0.65 }}>
-                75+ MODELS
-              </span>
-            </div>
-            <div>
-              <h2 className="vgs-display" style={{ fontSize: fa ? 34 : 44, marginTop: 14 }}>
-                {fa ? (
-                  <>
-                    یک کلید. <em>همه مدل‌ها.</em>
-                  </>
-                ) : (
-                  <>
-                    One key. <em>Every mind.</em>
-                  </>
-                )}
-              </h2>
-              <p style={{ marginTop: 8, fontSize: 13.5, opacity: 0.8 }}>
-                {fa ? 'شارژ آنی اعتبار API ویگاس از ۵ دلار · سازگار با OpenAI SDK' : 'Instant Vigas API credit from $5 · OpenAI SDK compatible'}
-              </p>
-            </div>
-          </button>
-        )}
-
-        <div style={{ display: 'grid', gap: 14 }}>
-          {chatgpt && (
-            <button
-              type="button"
-              onClick={() => onGo('store', chatgpt)}
-              style={{
-                borderRadius: 22,
-                border: '1px solid var(--vg-line-strong)',
-                background: 'var(--vg-surface)',
-                padding: 20,
-                textAlign: 'start',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 14,
-              }}
-            >
-              <div>
-                <span style={{ borderRadius: 999, background: 'rgba(255,91,31,0.16)', color: 'var(--vg-accent)', padding: '3px 9px', fontSize: 11, fontWeight: 800 }}>
-                  −55%
-                </span>
-                <div style={{ marginTop: 8, fontSize: 18, fontWeight: 900 }}>ChatGPT Plus</div>
-                <div style={{ fontSize: 12.5, color: 'var(--vg-ink-3)' }}>{fa ? 'فعال‌سازی روی اکانت شخصی' : 'On your own account'}</div>
-              </div>
-              <Price usd={chatgpt.plans[0]?.usd ?? 9} was={chatgpt.plans[0]?.was} short style={{ fontSize: 20, fontWeight: 900 }} />
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => onGo('tasks', null)}
-            style={{
-              borderRadius: 22,
-              border: '1px solid color-mix(in srgb, var(--vg-mint) 30%, transparent)',
-              background: 'color-mix(in srgb, var(--vg-mint) 9%, var(--vg-surface))',
-              padding: 20,
-              textAlign: 'start',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 14,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--vg-mint)' }}>
-                {fa ? `${formatNum(todoCount, lang)} تسک و باکس جایزه آماده` : `${todoCount} tasks & boxes waiting`}
-              </div>
-              <div style={{ marginTop: 4, fontSize: 12.5, color: 'var(--vg-ink-2)' }}>
-                {fa ? 'اشتراک Gemini رایگان و کد تخفیف ۵۰٪ بگیر' : 'Unlock free Gemini Pro & 50% discount codes'}
-              </div>
-            </div>
-            <Sparkles size={22} color="var(--vg-mint)" />
-          </button>
-        </div>
-      </div>
-
-      {/* Category, Search & Sort Toolbar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {STORE_CATS.map((c) => {
-            const active = cat === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setCat(c.id)}
-                style={{
-                  borderRadius: 999,
-                  padding: '8px 15px',
-                  fontSize: 13,
-                  fontWeight: active ? 800 : 600,
-                  border: `1px solid ${active ? 'var(--vg-accent)' : 'var(--vg-line)'}`,
-                  background: active ? 'color-mix(in srgb, var(--vg-accent) 14%, transparent)' : 'var(--vg-surface)',
-                  color: active ? 'var(--vg-accent)' : 'var(--vg-ink-2)',
-                }}
-              >
-                {tr(c.label, lang)}
-              </button>
-            );
-          })}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ position: 'relative' }}>
-            <Search size={14} color="var(--vg-ink-3)" style={{ position: 'absolute', top: '50%', insetInlineStart: 12, transform: 'translateY(-50%)' }} />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={fa ? 'جستجوی محصول...' : 'Search products…'}
-              style={{
-                height: 38,
-                width: 220,
-                borderRadius: 999,
-                border: '1px solid var(--vg-line-strong)',
-                background: 'var(--vg-surface)',
-                paddingInlineStart: 34,
-                paddingInlineEnd: 14,
-                fontSize: 13,
-                outline: 'none',
-              }}
-            />
+    <div className="anim-fade">
+      {/* promos */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
+        <button type="button" onClick={() => go('store', vigas)} className="relative isolate h-[230px] overflow-hidden rounded-[26px] border border-line-strong bg-[#0d0a08] p-6 text-start text-white sm:h-[260px] sm:p-7">
+          <div className="absolute -bottom-40 end-[-60px] -z-10 size-[420px] rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-80" />
+          <div className="grid-bg absolute inset-0 -z-10 opacity-40" />
+          <div className="flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.16em] text-[#3fd68b]">
+            <span className="size-1.5 rounded-full bg-[#3fd68b]" />
+            75 MODELS · $0 MARKUP
           </div>
-
-          <Segmented
-            value={sort}
-            onChange={setSort}
-            options={[
-              { v: 'popular', label: fa ? 'محبوب' : 'Popular' },
-              { v: 'cheap', label: fa ? 'ارزان‌ترین' : 'Low' },
-              { v: 'high', label: fa ? 'گران‌ترین' : 'High' },
-            ]}
-          />
+          <div className="display mt-4 text-[38px] text-white sm:text-[54px] rtl:text-[32px] rtl:sm:text-[40px]">
+            {fa ? (
+              <>
+                یک کلید، <em className="!text-[#ffb27a]">همه مدل‌ها.</em>
+              </>
+            ) : (
+              <>
+                One key. <em className="!text-[#dcae5c]">Every mind.</em>
+              </>
+            )}
+          </div>
+          <div className="absolute bottom-6 end-6 start-6 flex items-end justify-between sm:bottom-7 sm:end-7 sm:start-7">
+            <span className="text-[12.5px] text-white/60 sm:text-[13px]">{t({ en: 'Vigas API credit from $5 · key issued instantly', fa: 'اعتبار API ویگاس از ۵ دلار · صدور فوری کلید' })}</span>
+            <span className="grid size-13 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5b1f] shadow-[0_0_40px_#ff5b1f] sm:size-16">
+              <VigasMark className="h-3.5 text-white sm:h-4" />
+            </span>
+          </div>
+        </button>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2">
+          <button type="button" onClick={() => go('store', chatgpt)} className="relative min-h-[124px] overflow-hidden rounded-[22px] border border-line bg-surface p-5 text-start">
+            <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد هفته' })}</div>
+            <div className="mt-2 text-[22px] font-bold leading-tight">
+              ChatGPT Plus <span className="text-accent">−55%</span>
+            </div>
+            <div className="mt-1 text-[12px] text-ink-3">{t({ en: 'Full warranty · on your account', fa: 'گارانتی کامل · روی اکانت شما' })}</div>
+            <ProductArt p={chatgpt} size="sm" className="absolute -bottom-3 end-4 h-20 w-32 rotate-[-8deg] rounded-xl shadow-xl ring-1 ring-line" />
+          </button>
+          <button type="button" onClick={() => go('tasks')} className="relative min-h-[124px] overflow-hidden rounded-[22px] border border-mint/25 bg-mint/[0.07] p-5 text-start">
+            <div className="kicker !text-mint">{t({ en: 'Tasks', fa: 'تسک‌ها' })}</div>
+            <div className="mt-2 text-[20px] font-bold leading-tight">
+              {num(openTasks.length, lang)} {t({ en: 'tasks waiting', fa: 'تسک فعال' })}
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-ink-3">
+              {t({ en: 'Earn up to', fa: 'تا سقف' })} <RewardPill usd={openTasks.reduce((a, b) => a + b.reward, 0)} />
+            </div>
+            <ListChecks className="absolute bottom-4 end-5 size-12 text-mint/30" />
+          </button>
         </div>
       </div>
 
-      {/* Product Grid */}
-      <div className="vgs-grid-4">
-        {filtered.map((p) => (
-          <ProductCard key={p.id} p={p} onOpen={() => onGo('store', p)} />
+      {/* toolbar */}
+      <div className="sticky top-[72px] z-20 mt-7 flex flex-wrap items-center gap-2.5 rounded-2xl border border-line bg-bg/85 p-2 backdrop-blur-xl lg:-mx-2 lg:mt-8 lg:flex-nowrap lg:gap-3">
+        <div className="no-scrollbar flex w-full gap-1 overflow-x-auto lg:w-auto">
+          {CATS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCat(c.id)}
+              className={`shrink-0 rounded-xl px-3.5 py-2 text-[13px] font-semibold transition ${cat === c.id ? 'bg-ink text-bg' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
+            >
+              {tr(c.label, lang)}
+              <span className="ms-1.5 font-mono text-[10.5px] opacity-50">{num(c.id === 'all' ? products.length : products.filter((p) => p.cat === c.id).length, lang)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-surface px-3 lg:ms-auto lg:w-60 lg:flex-initial">
+          <Search className="size-4 shrink-0 text-ink-3" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t({ en: 'Search products…', fa: 'جستجوی محصول…' })} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-ink-3" />
+        </div>
+        <button type="button" onClick={() => setSort(sort === 'popular' ? 'price' : 'popular')} className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-[12.5px] font-semibold text-ink-2">
+          {sort === 'popular' ? t({ en: 'Most popular', fa: 'پرفروش‌ترین' }) : t({ en: 'Lowest price', fa: 'ارزان‌ترین' })}
+          <ChevronDown className="size-3.5" />
+        </button>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {list.map((p) => (
+          <WebCard key={p.id} p={p} onOpen={() => go('store', p)} />
         ))}
       </div>
+      {list.length === 0 && <div className="py-24 text-center text-ink-3">{t({ en: 'Nothing found', fa: 'موردی پیدا نشد' })}</div>}
     </div>
   );
 }
 
-function ProductPage({ p, onGo }: { p: StoreProduct; onGo: (tab: AppTab, p?: StoreProduct | null) => void }) {
-  const { lang, products, rate } = useShopStore();
-  const fa = lang === 'fa';
-  const [pi, setPi] = useState(0);
+function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) => void }) {
+  const { lang, rate, t, products } = useStore();
+  const [pi, setPi] = useState(Math.min(1, p.plans.length - 1));
   const [qty, setQty] = useState(1);
   const [checkout, setCheckout] = useState(false);
-
-  const plan = p.plans[pi] ?? p.plans[0];
-  const related = useMemo(() => products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4), [p.cat, p.id, products]);
-  const BackIcon = fa ? ChevronRight : ChevronLeft;
-
-  if (!plan) return null;
+  const plan = p.plans[pi] ?? p.plans[0]!;
+  const related = products.filter((x) => x.cat === p.cat && x.id !== p.id).slice(0, 4);
 
   return (
-    <div className="vgs-anim-fade">
-      <button
-        type="button"
-        onClick={() => onGo('store', null)}
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--vg-ink-2)', marginBottom: 18 }}
-      >
-        <BackIcon size={15} />
-        {fa ? 'بازگشت به فروشگاه' : 'Back to catalog'}
-      </button>
-
-      <div className="vgs-pdp-grid">
-        {/* Left: Art, Details & Trust */}
+    <div className="anim-fade">
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_400px]">
         <div>
-          <ProductArt p={p} size="lg" />
-          <div style={{ marginTop: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+          <div className="relative">
+            <div className="glow-orb absolute inset-x-10 top-10 h-56" />
+            <ProductArt p={p} size="xl" className="relative aspect-[16/10] rounded-[26px] shadow-[0_30px_70px_-30px_rgba(0,0,0,0.6)] ring-1 ring-line-strong" />
+          </div>
+          <div className="mt-6 flex items-start justify-between gap-4">
             <div>
-              <h1 style={{ fontSize: 28, fontWeight: 900, margin: 0 }}>{tr(p.name, lang)}</h1>
-              <p style={{ marginTop: 4, fontSize: 14, color: 'var(--vg-ink-2)' }}>{tr(p.tagline, lang)}</p>
+              <h2 className="text-[28px] font-extrabold tracking-tight sm:text-[34px]">{tr(p.name, lang)}</h2>
+              <p className="mt-1 text-[14.5px] text-ink-2">{tr(p.tagline, lang)}</p>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Badge type={p.badge} />
-              <span style={{ borderRadius: 999, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: '5px 11px', fontSize: 11.5, fontWeight: 700, color: 'var(--vg-mint)' }}>
-                {tr(p.warranty, lang)}
-              </span>
-            </div>
+            {p.badge && <Badge kind={p.badge} />}
           </div>
-
-          <div style={{ marginTop: 12 }}>
-            <Rating value={p.rating} sold={p.sold} />
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-line bg-surface px-3 py-1.5">
+              <Rating value={p.rating} />
+            </span>
+            <span className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold text-ink-2">
+              {num(p.sold, lang)} {t({ en: 'sold', fa: 'فروش' })}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold text-mint">
+              <ShieldCheck className="size-3.5" />
+              {tr(p.warranty, lang)}
+            </span>
           </div>
-
-          <p style={{ marginTop: 14, fontSize: 14, lineHeight: 1.8, color: 'var(--vg-ink-2)' }}>{tr(p.description, lang)}</p>
-
-          <div style={{ marginTop: 24 }}>
-            <div className="vgs-kicker" style={{ marginBottom: 10 }}>
-              {fa ? 'چه چیزی دریافت می‌کنید' : 'What you get'}
-            </div>
-            <div className="vgs-grid-2" style={{ gap: 10 }}>
-              {p.features[lang].map((f, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    borderRadius: 14,
-                    border: '1px solid var(--vg-line)',
-                    background: 'var(--vg-surface)',
-                    padding: '12px 14px',
-                    fontSize: 13,
-                    fontWeight: 600,
-                  }}
-                >
-                  <span style={{ width: 20, height: 20, borderRadius: 99, background: 'rgba(63,214,139,0.16)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                    <Check size={12} color="var(--vg-mint)" strokeWidth={3} />
-                  </span>
-                  {f}
-                </div>
-              ))}
-            </div>
+          <div className="kicker mb-3 mt-8">{t({ en: 'What you get', fa: 'چه چیزی دریافت می‌کنید' })}</div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {p.features[lang].map((f) => (
+              <div key={f} className="flex items-start gap-2.5 rounded-xl border border-line bg-surface p-3.5 text-[13.5px] font-medium">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-mint/15">
+                  <Check className="size-3 text-mint" strokeWidth={3} />
+                </span>
+                {f}
+              </div>
+            ))}
           </div>
-
-          <div className="vgs-grid-3" style={{ marginTop: 16, gap: 10 }}>
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             {[
-              [Zap, fa ? 'تحویل آنی' : 'Instant delivery'],
-              [ShieldCheck, fa ? 'پرداخت امن' : 'Secure checkout'],
-              [Headphones, fa ? 'پشتیبانی ۲۴/۷' : '24/7 support'],
-            ].map(([IconComp, lbl], i) => {
-              const Icon = IconComp as typeof Zap;
+              [Zap, { en: 'Instant delivery', fa: 'تحویل آنی' }],
+              [ShieldCheck, { en: 'Secure checkout', fa: 'پرداخت امن' }],
+              [Headphones, { en: '24/7 support', fa: 'پشتیبانی ۲۴/۷' }],
+            ].map(([Icon, l], i) => {
+              const I = Icon as typeof Zap;
               return (
-                <div
-                  key={i}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    borderRadius: 14,
-                    border: '1px solid var(--vg-line)',
-                    background: 'var(--vg-surface)',
-                    padding: '12px 14px',
-                    fontSize: 12.5,
-                    fontWeight: 700,
-                    color: 'var(--vg-ink-2)',
-                  }}
-                >
-                  <Icon size={15} color="var(--vg-accent)" />
-                  {lbl as string}
+                <div key={i} className="flex items-center gap-2.5 rounded-xl border border-line bg-surface p-3.5 text-[12.5px] font-semibold text-ink-2">
+                  <I className="size-4 text-accent" />
+                  {tr(l as { en: string; fa: string }, lang)}
                 </div>
               );
             })}
           </div>
         </div>
 
-        {/* Right: Sticky Plan & Checkout Box */}
-        <div
-          style={{
-            position: 'sticky',
-            top: 84,
-            borderRadius: 26,
-            border: '1px solid var(--vg-line-strong)',
-            background: 'var(--vg-surface)',
-            padding: 22,
-          }}
-        >
+        <div className="rounded-[26px] border border-line-strong bg-surface p-5 sm:p-6 lg:sticky lg:top-[88px]">
           {checkout ? (
-            <Checkout
-              mode="order"
-              product={p}
-              plan={plan}
-              qty={qty}
-              usd={plan.usd * qty}
-              onClose={() => setCheckout(false)}
-              onViewOrders={() => onGo('orders', null)}
-            />
+            <Checkout mode="order" product={p} plan={plan} qty={qty} usd={plan.usd * qty} onClose={() => setCheckout(false)} onViewOrders={() => go('orders')} />
           ) : (
             <>
-              <div className="vgs-kicker" style={{ marginBottom: 12 }}>
-                {fa ? 'انتخاب پلن' : 'Choose a plan'}
+              <div className="kicker mb-3">{t({ en: 'Choose a plan', fa: 'انتخاب پلن' })}</div>
+              <div className="space-y-2">
+                {p.plans.map((pl, i) => (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    onClick={() => setPi(i)}
+                    className={`flex w-full items-center gap-3 rounded-2xl border p-3.5 text-start transition ${pi === i ? 'border-accent bg-accent/[0.07] shadow-[0_0_0_3px_var(--vg-glow)]' : 'border-line bg-bg hover:border-line-strong'}`}
+                  >
+                    <span className={`grid size-5 place-items-center rounded-full border-2 ${pi === i ? 'border-accent bg-accent' : 'border-line-strong'}`}>{pi === i && <span className="size-1.5 rounded-full bg-white" />}</span>
+                    <span className="flex-1">
+                      <span className="block text-[14px] font-bold">{tr(pl.label, lang)}</span>
+                      <span className="block text-[11.5px] text-ink-3">{tr(pl.note, lang)}</span>
+                    </span>
+                    <span className="text-end">
+                      <Price usd={pl.usd} className="block text-[14.5px] font-bold" />
+                      {pl.was && <span className="text-[11px] text-ink-3 line-through">{money(pl.was, lang, { short: true, rate })}</span>}
+                    </span>
+                  </button>
+                ))}
               </div>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {p.plans.map((pl, idx) => {
-                  const active = pi === idx;
-                  return (
-                    <button
-                      key={pl.id}
-                      type="button"
-                      onClick={() => setPi(idx)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12,
-                        width: '100%',
-                        borderRadius: 16,
-                        border: `1px solid ${active ? 'var(--vg-accent)' : 'var(--vg-line)'}`,
-                        background: active ? 'color-mix(in srgb, var(--vg-accent) 9%, var(--vg-bg))' : 'var(--vg-bg)',
-                        padding: 14,
-                        textAlign: 'start',
-                        boxShadow: active ? '0 0 0 3px var(--vg-glow)' : 'none',
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 20,
-                          height: 20,
-                          borderRadius: 99,
-                          border: `2px solid ${active ? 'var(--vg-accent)' : 'var(--vg-line-strong)'}`,
-                          background: active ? 'var(--vg-accent)' : 'transparent',
-                          display: 'grid',
-                          placeItems: 'center',
-                        }}
-                      >
-                        {active && <span style={{ width: 6, height: 6, borderRadius: 99, background: '#fff' }} />}
-                      </span>
-                      <span style={{ flex: 1 }}>
-                        <span style={{ display: 'block', fontSize: 14, fontWeight: 800 }}>{tr(pl.label, lang)}</span>
-                        <span style={{ display: 'block', fontSize: 11.5, color: 'var(--vg-ink-3)' }}>{tr(pl.note, lang)}</span>
-                      </span>
-                      <span style={{ textAlign: 'end' }}>
-                        <Price usd={pl.usd} was={pl.was} short style={{ fontSize: 14.5, fontWeight: 800 }} />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div
-                style={{
-                  marginTop: 12,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  borderRadius: 16,
-                  border: '1px solid var(--vg-line)',
-                  background: 'var(--vg-bg)',
-                  padding: '12px 14px',
-                }}
-              >
+              <div className="mt-3 flex items-center justify-between rounded-2xl border border-line bg-bg p-3.5">
                 <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 800 }}>{fa ? 'تعداد' : 'Quantity'}</div>
-                  <div style={{ fontSize: 11.5, color: 'var(--vg-ink-3)' }}>
-                    {formatNum(Math.min(p.stock, 999), lang)} {fa ? 'موجود' : 'in stock'}
+                  <div className="text-[14px] font-bold">{t({ en: 'Quantity', fa: 'تعداد' })}</div>
+                  <div className="text-[11.5px] text-ink-3">
+                    {num(Math.min(p.stock, 999), lang)} {t({ en: 'in stock', fa: 'موجود' })}
                   </div>
                 </div>
                 <Stepper value={qty} onChange={setQty} max={Math.min(10, p.stock)} />
               </div>
-
-              <div style={{ marginTop: 20, marginBottom: 12, display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 13, color: 'var(--vg-ink-2)' }}>{fa ? 'مبلغ کل' : 'Total'}</span>
-                <Price usd={plan.usd * qty} style={{ fontSize: 24, fontWeight: 900 }} />
+              <div className="mb-3 mt-6 flex items-baseline justify-between">
+                <span className="text-[13px] text-ink-2">{t({ en: 'Total', fa: 'مبلغ کل' })}</span>
+                <Price usd={plan.usd * qty} className="text-[26px] font-extrabold" />
               </div>
-
-              <button
-                type="button"
-                onClick={() => setCheckout(true)}
-                className="vgs-btn-accent"
-                style={{ width: '100%', height: 52, borderRadius: 999, fontSize: 15, fontWeight: 800 }}
-              >
-                {fa ? 'خرید با' : 'Buy for'} {formatMoney(plan.usd * qty, lang, { rate })}
+              <button type="button" onClick={() => setCheckout(true)} className="btn-accent flex h-[52px] w-full items-center justify-center gap-2 rounded-full text-[15px] font-bold">
+                {t({ en: 'Buy for', fa: 'خرید با' })} <Price usd={plan.usd * qty} />
               </button>
-
-              <p style={{ marginTop: 12, textAlign: 'center', fontSize: 11.5, color: 'var(--vg-ink-3)' }}>
-                {fa ? 'کیف پول · کارت به کارت · تتر · تون · AvexPay' : 'Wallet · USDT · TON · TRX · AvexPay'}
-              </p>
+              <p className="mt-3 text-center text-[11.5px] text-ink-3">{lang === 'fa' ? 'کیف پول · کارت به کارت · تتر · تون' : 'Wallet · USDT · TON · TRX'}</p>
             </>
           )}
         </div>
       </div>
 
       {related.length > 0 && (
-        <section style={{ marginTop: 48 }}>
-          <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 14 }}>{fa ? 'شاید این‌ها را هم بخواهید' : 'You may also like'}</h3>
-          <div className="vgs-grid-4">
+        <section className="mt-14">
+          <h3 className="text-[18px] font-bold">{t({ en: 'You may also like', fa: 'شاید این‌ها را هم بخواهید' })}</h3>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {related.map((x) => (
-              <ProductCard key={x.id} p={x} onOpen={() => onGo('store', x)} />
+              <WebCard key={x.id} p={x} onOpen={() => go('store', x)} />
             ))}
           </div>
         </section>
@@ -1514,69 +1003,67 @@ function ProductPage({ p, onGo }: { p: StoreProduct; onGo: (tab: AppTab, p?: Sto
   );
 }
 
-function TasksPage({ onOpenTask, onOpenQuest }: { onOpenTask: (t: ShopFigmaTaskDef) => void; onOpenQuest: (q: ShopQuestDef) => void }) {
-  const { lang, tasks, taskStates, quests } = useShopStore();
-  const fa = lang === 'fa';
-  const [f, setF] = useState<'all' | 'todo' | 'done'>('todo');
-  const list = filterShopTasks(f, tasks, taskStates);
+function PageTitle({ fa, en }: { fa: React.ReactNode; en: React.ReactNode }) {
+  const { lang } = useStore();
+  return <h2 className="display text-[40px] sm:text-[56px] rtl:text-[32px] rtl:sm:text-[42px]">{lang === 'fa' ? fa : en}</h2>;
+}
 
+function TasksPage({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q: Quest) => void }) {
+  const { lang, t, tasks } = useStore();
+  const [f, setF] = useState<'all' | 'todo' | 'done'>('todo');
+  const list = filterTasks(f, tasks);
   return (
-    <div className="vgs-anim-fade">
-      <h2 className="vgs-display" style={{ fontSize: fa ? 40 : 54 }}>
-        {fa ? (
+    <div className="anim-fade">
+      <PageTitle
+        fa={
           <>
             تسک بزن، <em>پاداش بگیر.</em>
           </>
-        ) : (
+        }
+        en={
           <>
             Do tasks, <em>get paid.</em>
           </>
-        )}
-      </h2>
-
-      <div style={{ marginTop: 28 }}>
-        <h3 style={{ fontSize: 18, fontWeight: 800 }}>{fa ? 'باکس‌های جایزه' : 'Reward boxes'}</h3>
-        <p style={{ marginTop: 4, fontSize: 13, color: 'var(--vg-ink-3)' }}>
-          {fa ? 'باکس را باز کن، تسک‌های داخلش را انجام بده و با تأیید نهایی جایزه بگیر.' : 'Open a box, finish the tasks inside, then confirm to claim the prize.'}
-        </p>
-        <div className="vgs-grid-3" style={{ marginTop: 14 }}>
-          {quests.map((q) => (
-            <QuestCard key={q.id} q={q} onOpen={() => onOpenQuest(q)} />
-          ))}
+        }
+      />
+      <div className="mb-4 mt-8 flex items-end justify-between">
+        <div>
+          <h3 className="text-[18px] font-bold">{lang === 'fa' ? 'باکس‌های جایزه' : 'Reward boxes'}</h3>
+          <p className="mt-0.5 text-[12.5px] text-ink-3">
+            {lang === 'fa' ? 'باکس را باز کن، تسک‌های داخلش را انجام بده و با تأیید نهایی جایزه بگیر.' : 'Open a box, finish the tasks inside, then confirm to claim the prize.'}
+          </p>
         </div>
       </div>
-
-      <div className="vgs-tasks-split" style={{ marginTop: 32 }}>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {QUESTS.map((q) => (
+          <QuestCard key={q.id} q={q} onOpen={() => onQuest(q)} />
+        ))}
+      </div>
+      <div className="mt-10 grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_340px]">
         <div>
-          <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 12 }}>{fa ? 'تسک‌های تکی' : 'Single tasks'}</h3>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+          <h3 className="mb-3 text-[18px] font-bold">{lang === 'fa' ? 'تسک‌های تکی' : 'Single tasks'}</h3>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <TaskFilters value={f} onChange={setF} />
-            <span className="vgs-mono" style={{ fontSize: 11.5, color: 'var(--vg-ink-3)' }}>
-              {formatNum(list.length, lang)} {fa ? 'تسک' : 'tasks'}
+            <span className="font-mono text-[11px] text-ink-3">
+              {num(list.length, lang)} {t({ en: 'tasks', fa: 'تسک' })}
             </span>
           </div>
-          <div className="vgs-grid-2" style={{ gap: 12 }}>
-            {list.map((tk) => (
-              <TaskCard key={tk.id} task={tk} onOpen={() => onOpenTask(tk)} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {list.map((task) => (
+              <TaskCard key={task.id} task={task} onOpen={() => onOpen(task)} />
             ))}
           </div>
-          {list.length === 0 && (
-            <div style={{ padding: '48px 0', textAlign: 'center', color: 'var(--vg-ink-3)' }}>
-              {fa ? 'همه تسک‌ها انجام شده 🎉' : 'All caught up 🎉'}
-            </div>
-          )}
+          {list.length === 0 && <div className="py-20 text-center text-ink-3">{t({ en: 'All caught up', fa: 'همه تسک‌ها انجام شده' })}</div>}
         </div>
-
-        <div style={{ position: 'sticky', top: 84, display: 'grid', gap: 12 }}>
+        <div className="space-y-3 lg:sticky lg:top-[88px]">
           <TasksSummary />
           <DailyCheckin />
-          <div style={{ borderRadius: 18, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 16, fontSize: 12.5, lineHeight: 1.75, color: 'var(--vg-ink-2)' }}>
-            <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--vg-ink)', marginBottom: 4 }}>
-              {fa ? 'تأیید چطور انجام می‌شود؟' : 'How verification works'}
-            </div>
-            {fa
-              ? 'تسک‌های کانال و گروه فوراً توسط ربات بررسی می‌شوند. ثبت‌نام در اپ‌ها با ایمیل شما و حداکثر تا ۲۴ ساعت با همکار تطبیق داده می‌شود.'
-              : 'Channel and group tasks are checked instantly by our bot. App sign-ups are matched by email with the partner within 24 hours.'}
+          <div className="rounded-2xl border border-line bg-surface p-4 text-[12.5px] leading-6 text-ink-2">
+            <div className="mb-1 text-[13.5px] font-bold text-ink">{t({ en: 'How verification works', fa: 'تأیید چطور انجام می‌شود؟' })}</div>
+            {t({
+              en: 'Channel and group tasks are checked instantly by our bot. App sign-ups are matched by email with the partner within 24 hours.',
+              fa: 'تسک‌های کانال و گروه فوراً توسط ربات بررسی می‌شوند. ثبت‌نام در اپ‌ها با ایمیل شما و حداکثر تا ۲۴ ساعت با همکار تطبیق داده می‌شود.',
+            })}
           </div>
         </div>
       </div>
@@ -1585,258 +1072,97 @@ function TasksPage({ onOpenTask, onOpenQuest }: { onOpenTask: (t: ShopFigmaTaskD
 }
 
 function OrdersPage() {
-  const { orders, lang } = useShopStore();
-  const fa = lang === 'fa';
+  const { orders, t } = useStore();
   const [f, setF] = useState<'all' | 'delivered' | 'processing'>('all');
-  const list = orders.filter((o) => f === 'all' || (f === 'delivered' ? o.status === 'delivered' : o.status !== 'delivered'));
-
+  const list = orders.filter((o) => f === 'all' || o.status === f);
   return (
-    <div className="vgs-anim-fade">
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <h2 className="vgs-display" style={{ fontSize: fa ? 40 : 54 }}>
-          {fa ? (
+    <div className="anim-fade">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageTitle
+          fa={
             <>
               سفارش‌های <em>من</em>
             </>
-          ) : (
+          }
+          en={
             <>
               My <em>orders</em>
             </>
-          )}
-        </h2>
+          }
+        />
         <Segmented
           value={f}
           onChange={setF}
           options={[
-            { v: 'all', label: fa ? 'همه' : 'All' },
-            { v: 'delivered', label: fa ? 'تحویل‌شده' : 'Delivered' },
-            { v: 'processing', label: fa ? 'در حال انجام' : 'Processing' },
+            { v: 'all', label: t({ en: 'All', fa: 'همه' }) },
+            { v: 'delivered', label: t({ en: 'Delivered', fa: 'تحویل‌شده' }) },
+            { v: 'processing', label: t({ en: 'Processing', fa: 'در حال انجام' }) },
           ]}
         />
       </div>
-
-      {list.length === 0 ? (
-        <div style={{ marginTop: 28, borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 48, textAlign: 'center', color: 'var(--vg-ink-3)' }}>
-          {fa ? 'هنوز سفارشی ثبت نکرده‌اید.' : 'No orders yet.'}
-        </div>
-      ) : (
-        <div className="vgs-grid-2" style={{ marginTop: 24, gap: 14 }}>
-          {list.map((o) => (
-            <OrderRow key={o.id} o={o} />
-          ))}
-        </div>
-      )}
+      <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+        {list.map((o) => (
+          <OrderRow key={o.id} o={o} />
+        ))}
+      </div>
     </div>
   );
 }
 
-function WalletPage({ onOpenRedeem }: { onOpenRedeem: () => void }) {
-  const { lang, balanceUsd, rate } = useShopStore();
+function WalletPage() {
+  const { lang, rate, t, balance } = useStore();
   const fa = lang === 'fa';
-  const [amt, setAmt] = useState<number>(25);
+  const [amt, setAmt] = useState(25);
   const [pay, setPay] = useState(false);
-
   return (
-    <div className="vgs-anim-fade vgs-wallet-split">
-      <div>
-        <div
-          style={{
-            position: 'relative',
-            overflow: 'hidden',
-            borderRadius: 28,
-            border: '1px solid var(--vg-line-strong)',
-            background: '#0d0a08',
-            color: '#fff',
-            padding: 28,
-          }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              bottom: -140,
-              insetInlineEnd: -50,
-              width: 380,
-              height: 380,
-              borderRadius: 999,
-              background: 'radial-gradient(closest-side,#ff5b1f,transparent)',
-              opacity: 0.7,
-              pointerEvents: 'none',
-            }}
-          />
-          <div className="vgs-grid-bg" style={{ position: 'absolute', inset: 0, opacity: 0.25 }} />
-          <div style={{ position: 'relative', zIndex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Logo />
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={onOpenRedeem}
-                  style={{
-                    borderRadius: 999,
-                    border: '1px solid rgba(255,255,255,0.18)',
-                    background: 'rgba(255,255,255,0.08)',
-                    color: '#fff',
-                    padding: '5px 12px',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                  }}
-                >
-                  <Gift size={12} />
-                  {fa ? 'کد هدیه' : 'Redeem'}
-                </button>
-                <span className="vgs-mono" style={{ borderRadius: 999, border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(255,255,255,0.06)', padding: '5px 10px', fontSize: 10.5 }}>
-                  {fa ? 'IRT · تومان' : 'USD'}
-                </span>
-              </div>
-            </div>
-            <div style={{ marginTop: 34, fontSize: 13, color: 'rgba(255,255,255,0.58)' }}>{fa ? 'موجودی قابل استفاده' : 'Available balance'}</div>
-            <div style={{ marginTop: 4, display: 'flex', alignItems: 'baseline', gap: 8 }}>
-              <span className="vgs-num" style={{ fontSize: 48, fontWeight: 900, lineHeight: 1 }}>
-                {formatMoney(balanceUsd, lang, { short: true, rate })}
-              </span>
-              {fa && <span style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', fontWeight: 600 }}>تومان</span>}
-            </div>
-            <div className="vgs-mono" style={{ marginTop: 10, fontSize: 12, color: '#3fd68b' }}>
-              {fa ? `≈ ${formatMoney(balanceUsd, 'en', { rate })} · بدون کارمزد` : `≈ ${formatMoney(balanceUsd, 'fa', { rate })} · $0 fee`}
-            </div>
-          </div>
-        </div>
-
-        <h3 style={{ marginTop: 28, marginBottom: 12, fontSize: 16, fontWeight: 800 }}>{fa ? 'کدهای تخفیف من' : 'My discount codes'}</h3>
-        <CouponList />
-
-        <h3 style={{ marginTop: 28, marginBottom: 12, fontSize: 16, fontWeight: 800 }}>{fa ? 'تراکنش‌ها' : 'Activity'}</h3>
-        <TxnList />
-      </div>
-
-      <div style={{ position: 'sticky', top: 84, borderRadius: 26, border: '1px solid var(--vg-line-strong)', background: 'var(--vg-surface)', padding: 22 }}>
-        {pay ? (
-          <Checkout mode="topup" usd={amt} onClose={() => setPay(false)} />
-        ) : (
-          <>
-            <div style={{ fontSize: 17, fontWeight: 800 }}>{fa ? 'شارژ کیف پول' : 'Top up wallet'}</div>
-            <p style={{ marginTop: 4, fontSize: 12.5, color: 'var(--vg-ink-3)' }}>
-              {fa ? 'کارت به کارت، ارز دیجیتال یا AvexPay · بدون کارمزد' : 'Crypto or AvexPay gateway · zero fees'}
-            </p>
-            <div className="vgs-grid-2" style={{ marginTop: 18, gap: 8 }}>
-              {TOPUP_PRESETS.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setAmt(v)}
-                  style={{
-                    borderRadius: 14,
-                    border: `1px solid ${amt === v ? 'var(--vg-accent)' : 'var(--vg-line)'}`,
-                    background: amt === v ? 'color-mix(in srgb, var(--vg-accent) 12%, var(--vg-bg))' : 'var(--vg-bg)',
-                    padding: '13px 10px',
-                    fontSize: 14,
-                    fontWeight: 800,
-                  }}
-                >
-                  <Price usd={v} short />
-                </button>
-              ))}
-            </div>
-            <div style={{ marginTop: 20, paddingTop: 14, borderTop: '1px solid var(--vg-line)', display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 13, color: 'var(--vg-ink-2)' }}>{fa ? 'مبلغ پرداختی' : 'You pay'}</span>
-              <Price usd={amt} style={{ fontSize: 22, fontWeight: 900 }} />
-            </div>
-            <button
-              type="button"
-              onClick={() => setPay(true)}
-              className="vgs-btn-accent"
-              style={{ marginTop: 14, width: '100%', height: 48, borderRadius: 999, fontSize: 14.5, fontWeight: 800 }}
-            >
-              {fa ? 'ادامه' : 'Continue'}
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function ProfilePage() {
-  const { lang, user, referralBotLink, referralWebLink, settings } = useShopStore();
-  const fa = lang === 'fa';
-  return (
-    <div className="vgs-anim-fade" style={{ maxWidth: 680, display: 'grid', gap: 16 }}>
-      <h2 className="vgs-display" style={{ fontSize: fa ? 38 : 50 }}>
-        {fa ? (
-          <>
-            حساب <em>کاربری</em>
-          </>
-        ) : (
-          <>
-            Your <em>profile</em>
-          </>
-        )}
-      </h2>
-
-      <div style={{ borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}>
-        <div
-          style={{
-            width: 56,
-            height: 56,
-            borderRadius: 18,
-            background: 'linear-gradient(145deg,#ff8a3d,#ff5b1f)',
-            color: '#fff',
-            fontSize: 22,
-            fontWeight: 900,
-            display: 'grid',
-            placeItems: 'center',
-          }}
-        >
-          {(user?.firstName || 'V').slice(0, 1).toUpperCase()}
-        </div>
+    <div className="anim-fade">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_380px]">
         <div>
-          <div style={{ fontSize: 17, fontWeight: 800 }}>{user?.firstName || (fa ? 'کاربر ویگاس' : 'Vigas Member')}</div>
-          <div className="vgs-mono" style={{ fontSize: 12, color: 'var(--vg-ink-3)' }}>
-            {user?.tgUsername ? `@${user.tgUsername}` : user?.email || `Ref: ${user?.refCode || 'VG'}`}
+          <div className="relative isolate overflow-hidden rounded-[28px] border border-line-strong bg-[#0d0a08] p-6 text-white sm:p-8">
+            <div className="absolute -bottom-40 end-[-60px] -z-10 size-[420px] rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-70" />
+            <div className="grid-bg absolute inset-0 -z-10 opacity-30" />
+            <div className="flex items-center justify-between">
+              <Logo />
+              <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[10px] tracking-[0.14em] text-white/70">{fa ? 'IRT · تومان' : 'USD'}</span>
+            </div>
+            <div className="mt-10 text-[13px] text-white/55">{t({ en: 'Available balance', fa: 'موجودی قابل استفاده' })}</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-[42px] font-black leading-none tracking-tight tabular-nums sm:text-[56px]">{money(balance, lang, { short: true, rate })}</span>
+              {fa && <span className="text-[16px] font-semibold text-white/60">تومان</span>}
+            </div>
+            <div className="mt-3 font-mono text-[12px] text-[#3fd68b]">{fa ? `≈ ${money(balance, 'en', { rate })} · بدون کارمزد` : `≈ ${money(balance, 'fa', { rate })} · $0 fee`}</div>
           </div>
+          <h3 className="mb-3 mt-8 text-[16px] font-bold">{t({ en: 'My discount codes', fa: 'کدهای تخفیف من' })}</h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>div]:contents">
+            <CouponList />
+          </div>
+          <h3 className="mb-3 mt-8 text-[16px] font-bold">{t({ en: 'Activity', fa: 'تراکنش‌ها' })}</h3>
+          <TxnList />
         </div>
-      </div>
-
-      <div style={{ borderRadius: 22, border: '1px solid var(--vg-line)', background: 'var(--vg-surface)', padding: 20, display: 'grid', gap: 12 }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>
-          {fa ? `دعوت از دوستان (${settings.referralPct}٪ کمیسیون دائمی)` : `Invite friends (${settings.referralPct}% lifetime commission)`}
+        <div className="rounded-[26px] border border-line-strong bg-surface p-5 sm:p-6 lg:sticky lg:top-[88px]">
+          {pay ? (
+            <Checkout mode="topup" usd={amt} onClose={() => setPay(false)} />
+          ) : (
+            <>
+              <div className="text-[17px] font-bold">{t({ en: 'Top up wallet', fa: 'شارژ کیف پول' })}</div>
+              <p className="mt-1 text-[12.5px] text-ink-3">{fa ? 'کارت به کارت یا ارز دیجیتال · بدون کارمزد' : 'Crypto via gateway · zero fees'}</p>
+              <div className="mt-5 grid grid-cols-2 gap-2">
+                {TOPUP_PRESETS.map((v) => (
+                  <button key={v} type="button" onClick={() => setAmt(v)} className={`rounded-xl border py-3.5 text-[14px] font-bold transition ${amt === v ? 'border-accent bg-accent/10 text-ink' : 'border-line bg-bg text-ink-2'}`}>
+                    <Price usd={v} />
+                  </button>
+                ))}
+              </div>
+              <div className="mt-6 flex items-baseline justify-between border-t border-line pt-4">
+                <span className="text-[13px] text-ink-2">{t({ en: 'You pay', fa: 'مبلغ پرداختی' })}</span>
+                <Price usd={amt} className="text-[24px] font-extrabold" />
+              </div>
+              <button type="button" onClick={() => setPay(true)} className="btn-accent mt-4 h-12 w-full rounded-full text-[14.5px] font-bold">
+                {t({ en: 'Continue', fa: 'ادامه' })}
+              </button>
+            </>
+          )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderRadius: 14, border: '1px solid var(--vg-line)', background: 'var(--vg-bg)', padding: '10px 12px' }}>
-          <span className="vgs-mono" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {referralWebLink}
-          </span>
-          <CopyButton text={referralWebLink} />
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderRadius: 14, border: '1px solid var(--vg-line)', background: 'var(--vg-bg)', padding: '10px 12px' }}>
-          <span className="vgs-mono" style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {referralBotLink}
-          </span>
-          <CopyButton text={referralBotLink} label={fa ? 'لینک تلگرام' : 'TG link'} />
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <a
-          href="/tg-shop"
-          className="vgs-btn-ghost"
-          style={{ height: 44, borderRadius: 999, padding: '0 18px', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 7 }}
-        >
-          <Send size={14} color="#2aabee" />
-          {fa ? 'باز کردن نسخه مینی‌اپ تلگرام' : 'Open Telegram Mini App'}
-        </a>
-        <a
-          href={`https://t.me/${settings.supportUsername || 'VigasSupport'}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="vgs-btn-ghost"
-          style={{ height: 44, borderRadius: 999, padding: '0 18px', fontSize: 13, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 7 }}
-        >
-          <Headphones size={14} color="var(--vg-accent)" />
-          {fa ? 'پشتیبانی تلگرام ۲۴/۷' : '24/7 Telegram Support'}
-        </a>
       </div>
     </div>
   );
