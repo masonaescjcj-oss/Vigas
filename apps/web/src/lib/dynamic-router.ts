@@ -1,6 +1,10 @@
 import {
   AUTO_MODEL_ID,
+  cursorAfterSuccess,
+  isKeyRotationStrategy,
+  orderKeyAttempts,
   resolveModelId,
+  type KeyRotationStrategy,
   type ModelInfo,
   type ProviderEndpoint,
 } from '@vigas/core';
@@ -138,9 +142,20 @@ const ENV_PROVIDER_DEFAULTS: ReadonlyArray<{
   },
 ];
 
-// Per-provider sticky/round-robin cursor & key cooldowns in warm serverless memory.
+// Per-provider key cursor, cooldowns and usage counters in warm serverless memory.
 const providerCursor = new Map<string, number>();
 const keyCooldownUntil = new Map<string, number>();
+const keyUses = new Map<string, number>();
+
+/**
+ * Rotation for env-configured pools. `<SLUG>_KEY_STRATEGY` (e.g. GOOGLE_KEY_STRATEGY=least_used)
+ * overrides it; multi-key free pools (AI Studio, You.com) default to random.
+ */
+function envKeyStrategy(slug: string): KeyRotationStrategy {
+  const raw = process.env[`${slug.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_KEY_STRATEGY`]?.trim().toLowerCase();
+  if (isKeyRotationStrategy(raw)) return raw;
+  return slug === 'google' || slug === 'you' ? 'random' : 'sticky';
+}
 
 function splitKeys(raw: string | undefined): string[] {
   if (!raw) return [];
@@ -212,7 +227,7 @@ export async function loadDynamicRoutingState(): Promise<{
         slug: spec.slug,
         kind: spec.kind,
         baseUrl,
-        keyStrategy: spec.slug === 'you' ? 'round_robin' : 'sticky',
+        keyStrategy: envKeyStrategy(spec.slug),
         allowedModels: null,
         enabled: true,
         keys: mergeKeySpecs(keys, []),
@@ -544,25 +559,20 @@ export async function executeDynamicCompletion(opts: {
 
     for (const upstreamModel of upstreamCandidates) {
       const now = Date.now();
-      const start = providerCursor.get(pool.slug) ?? 0;
-      const order: number[] = [];
-      for (let offset = 0; offset < keys.length; offset += 1) {
-        const idx = (start + offset) % keys.length;
-        const until = keyCooldownUntil.get(keys[idx]!.key) ?? 0;
-        if (until <= now) order.push(idx);
-      }
-      if (order.length === 0) {
-        for (let offset = 0; offset < keys.length; offset += 1) order.push((start + offset) % keys.length);
-      }
+      const order = orderKeyAttempts({
+        strategy: pool.keyStrategy,
+        count: keys.length,
+        cursor: providerCursor.get(pool.slug) ?? 0,
+        isCoolingDown: (i) => (keyCooldownUntil.get(keys[i]!.key) ?? 0) > now,
+        uses: (i) => keyUses.get(keys[i]!.key) ?? 0,
+      });
 
       for (const idx of order) {
         const spec = keys[idx]!;
+        keyUses.set(spec.key, (keyUses.get(spec.key) ?? 0) + 1);
         const out = await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens);
         if (out.ok) {
-          providerCursor.set(
-            pool.slug,
-            pool.keyStrategy === 'round_robin' ? (idx + 1) % keys.length : idx,
-          );
+          providerCursor.set(pool.slug, cursorAfterSuccess(pool.keyStrategy, idx, keys.length));
           return {
             text: out.text,
             inputTokens: out.inputTokens,

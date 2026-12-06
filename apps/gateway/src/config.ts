@@ -80,7 +80,8 @@ const PROVIDERS: BuiltinProviderSpec[] = [
     slug: 'google',
     kind: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultStrategy: 'sticky',
+    // Many free AI Studio keys: spread requests randomly. GOOGLE_KEY_STRATEGY overrides.
+    defaultStrategy: 'random',
     defaultAllowedModelsWithKeys: GOOGLE_FREE_TIER_MODELS,
   },
   { slug: 'deepseek', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1' },
@@ -111,7 +112,7 @@ const PROVIDERS: BuiltinProviderSpec[] = [
     hidden: true,
     publicLabel: YOUCOM_PUBLIC_LABEL,
     allowMock: false,
-    defaultStrategy: 'round_robin',
+    defaultStrategy: 'random',
   },
 ];
 

@@ -35,7 +35,7 @@ const PRESETS: Array<{
     name: 'Google Gemini (Free Hydrogen)',
     kind: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    keyStrategy: 'sticky',
+    keyStrategy: 'random',
     allowedModels: 'google/gemini-4-hydrogen, google/gemini-4-hydrogen:free',
   },
   {
@@ -116,7 +116,7 @@ const PRESETS: Array<{
     name: 'You.com Agents Pool',
     kind: 'youcom',
     baseUrl: 'https://api.you.com',
-    keyStrategy: 'round_robin',
+    keyStrategy: 'random',
     allowedModels: '',
   },
   {
