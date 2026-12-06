@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { sql } from 'drizzle-orm';
+import { normalizeAppConfig } from '@vigas/core';
 import {
   AdminInputError,
   adminDeleteArticle,
@@ -12,6 +13,8 @@ import {
   adminSaveAuthor,
   adminSaveTool,
   createDb,
+  getAppConfig,
+  saveAppConfig,
   getArticle,
   listArticles,
   listTools,
@@ -104,5 +107,26 @@ describe('content admin', () => {
     const list = await adminListAuthors(h.db);
     expect(list.find((a) => a.slug === 'guest-writer')).toMatchObject({ articles: 0 });
     expect(list.find((a) => a.slug === 'sara-moradi')!.articles).toBeGreaterThan(0);
+  });
+});
+
+describe('mobile app remote config', () => {
+  it('returns defaults before anything is saved', async () => {
+    const res = await getAppConfig(h.db);
+    expect(res.updatedAt).toBeNull();
+    expect(res.config.features.chat).toBe(true);
+  });
+
+  it('saves and reads back a config', async () => {
+    const config = normalizeAppConfig({
+      featuredModelIds: ['deepseek/deepseek-v4'],
+      announcement: { enabled: true, id: 'launch', text: { en: 'Hello', fa: 'سلام' } },
+    });
+    await saveAppConfig(h.db, config, 'admin@test');
+    const again = await saveAppConfig(h.db, { ...config, minAppVersion: '1.1.0' }, 'admin@test');
+    expect(again.updatedAt).not.toBeNull();
+    expect(again.config.minAppVersion).toBe('1.1.0');
+    expect(again.config.featuredModelIds).toEqual(['deepseek/deepseek-v4']);
+    expect(again.config.announcement.text.fa).toBe('سلام');
   });
 });

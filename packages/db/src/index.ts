@@ -12,6 +12,7 @@ export * from './oauth';
 export * from './news-ingest';
 export * from './shop';
 export * from './shop-engagement';
+export * from './app-settings';
 export { seedDatabase } from './seed';
 export { migrateDatabase } from './migrate';
 export { ensureVigasSchema } from './bootstrap';

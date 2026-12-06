@@ -1,4 +1,5 @@
 import type {
+  AppConfigResponse,
   AppError,
   Article,
   AuthResponse,
@@ -119,6 +120,9 @@ export class VigasApi {
     if (!res.ok) throw await toApiError(res);
     return (await res.json()) as T;
   }
+
+  /** Remote config for the mobile apps (edited at /admin/app). */
+  config = () => this.request<AppConfigResponse>('GET', '/api/app/config');
 
   // Content
   home = () => this.request<HomeFeed>('GET', '/api/app/home');

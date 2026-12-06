@@ -170,6 +170,13 @@ export function MobileNav({
                         <small>{isFa ? 'استخر چندکلیدی' : 'Multi-key pools'}</small>
                       </span>
                     </Link>
+                    <Link href="/admin/app" className="vg-sheet-tile" onClick={close}>
+                      <Icon name="phone" size={17} />
+                      <span>
+                        <strong>{isFa ? 'اپلیکیشن موبایل' : 'Mobile app'}</strong>
+                        <small>{isFa ? 'تنظیمات بدون آپدیت' : 'Remote config'}</small>
+                      </span>
+                    </Link>
                     <Link href="/admin/models" className="vg-sheet-tile" onClick={close}>
                       <Icon name="cpu" size={17} />
                       <span>
