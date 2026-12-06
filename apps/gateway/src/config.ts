@@ -1,4 +1,4 @@
-import { usdToMicros } from '@vigas/core';
+import { parsePromoPrefixes, usdToMicros } from '@vigas/core';
 import {
   GOOGLE_FREE_TIER_MODELS,
   SEVENAPI_DEFAULT_BASE_URL,
@@ -291,17 +291,6 @@ function loadDynamicProviders(env: NodeJS.ProcessEnv, target: Record<string, Pro
   }
 }
 
-function parsePromoPrefixes(env: NodeJS.ProcessEnv, isProd: boolean): string[] {
-  const raw = env.PROMO_ONLY_MODEL_PREFIXES;
-  if (raw === undefined) return isProd ? ['you/', 'google/gemini-4-hydrogen'] : [];
-  const trimmed = raw.trim().toLowerCase();
-  if (!trimmed || trimmed === 'none' || trimmed === '*' || trimmed === 'all') return [];
-  return trimmed
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
 export function publicProviderLabel(config: Pick<GatewayConfig, 'hideUpstreamProviders' | 'providers'>, slug: string): string {
   const p = config.providers[slug];
   if (p?.hidden || config.hideUpstreamProviders) return p?.publicLabel || SEVENAPI_PUBLIC_LABEL;
@@ -347,7 +336,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     rateLimitRpm: Number(env.RATE_LIMIT_RPM ?? 120),
     mockProviders: !isProd && env.MOCK_PROVIDERS !== 'false',
     hideUpstreamProviders: env.HIDE_UPSTREAM_PROVIDERS ? env.HIDE_UPSTREAM_PROVIDERS === 'true' : isProd,
-    promoOnlyModelPrefixes: parsePromoPrefixes(env, isProd),
+    promoOnlyModelPrefixes: parsePromoPrefixes(env.PROMO_ONLY_MODEL_PREFIXES, isProd),
     providers,
     firstByteTimeoutMs: Number(env.FIRST_BYTE_TIMEOUT_MS ?? 90_000),
     requestTimeoutMs: Number(env.REQUEST_TIMEOUT_MS ?? 300_000),

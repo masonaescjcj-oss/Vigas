@@ -7,7 +7,7 @@ import {
   messageText,
 } from '@vigas/core';
 import { randomBase62 } from '@vigas/core/server';
-import { getDb, reserveCredits, settleUsage } from '@vigas/db';
+import { getDb, promoScopeError, reserveCredits, settleUsage } from '@vigas/db';
 import {
   executeDynamicCompletion,
   loadDynamicRoutingState,
@@ -93,6 +93,10 @@ export async function POST(req: Request) {
   const reserve = isFree ? 0 : estimateMaxCostMicros(price, promptEstimate, 2048);
 
   const db = getDb();
+  const promoBlock = await promoScopeError(db, auth.user.accountId, [model.id], serverEnv().promoOnlyModelPrefixes, reserve);
+  if (promoBlock) {
+    return apiError(402, 'promo_credit_restricted', promoBlock);
+  }
   const holdId = await reserveCredits(db, auth.user.accountId, reserve);
   if (!holdId) {
     return apiError(402, 'insufficient_credits', 'Insufficient credits. Add credits at https://vigas.app/dashboard or choose a Free model.');

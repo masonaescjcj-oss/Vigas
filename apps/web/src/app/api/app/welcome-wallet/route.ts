@@ -1,49 +1,30 @@
 import { NextResponse } from 'next/server';
 import { getDb, getWallet } from '@vigas/db';
-import { getRequestAuth } from '@/lib/auth';
 import { serverEnv } from '@/lib/env';
 import { apiError } from '@/lib/http';
-import {
-  promoStateToWalletResponse,
-  readPromoWalletFromRequest,
-  setPromoWalletCookie,
-  verifySupabaseBearerUser,
-} from '@/lib/welcome-wallet';
+import { clearLegacyPromoCookie, resolveWebAccount } from '@/lib/web-account';
 
 /**
- * Returns the authenticated user's wallet with the $5.00 welcome credit active.
- * Uses Postgres `vigas.accounts` when DATABASE_URL is reachable, and falls back seamlessly
- * to the HMAC-SHA256 signed httpOnly welcome promo wallet bound to the verified Supabase user.
+ * Returns the signed-in user's wallet. The welcome credit is part of the Postgres ledger, so this is
+ * the same balance the dashboard, the gateway and chat use. Requires the database.
  */
 export async function GET(req: Request) {
   const env = serverEnv();
+  try {
+    const account = await resolveWebAccount(req);
+    if (!account) return apiError(401, 'unauthorized', 'Sign in to access your Vigas wallet.');
 
-  // 1. First-party Postgres session when DB is healthy
-  const pgAuth = await getRequestAuth(req).catch(() => null);
-  if (pgAuth) {
-    try {
-      const wallet = await getWallet(getDb(), pgAuth.user.accountId, env.topupFeeBps);
-      return NextResponse.json(
-        { ...wallet, source: 'postgres', promoCreditMicros: env.signupBonusMicros },
-        { headers: { 'Cache-Control': 'private, no-store' } },
-      );
-    } catch {
-      // Fall through to Supabase-verified welcome promo wallet
-    }
+    const wallet = await getWallet(getDb(), account.accountId, env.topupFeeBps);
+    if (!wallet) return apiError(404, 'not_found', 'Wallet not found.');
+
+    const res = NextResponse.json(
+      { ...wallet, source: 'postgres', promoCreditMicros: env.signupBonusMicros },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+    clearLegacyPromoCookie(res);
+    return res;
+  } catch (err) {
+    console.error('[api/app/welcome-wallet] wallet lookup failed', err);
+    return apiError(503, 'database_unavailable', 'Wallet is temporarily unavailable. Please try again.');
   }
-
-  // 2. Verified Supabase Bearer session
-  const supaUser = await verifySupabaseBearerUser(req);
-  if (!supaUser) {
-    return apiError(401, 'unauthorized', 'Sign in to access your Vigas wallet.');
-  }
-
-  const state = readPromoWalletFromRequest(req, supaUser.id);
-  const wallet = promoStateToWalletResponse(state, env.topupFeeBps);
-  const res = NextResponse.json(
-    { ...wallet, source: 'welcome_promo', promoCreditMicros: env.signupBonusMicros },
-    { headers: { 'Cache-Control': 'private, no-store' } },
-  );
-  setPromoWalletCookie(res, state);
-  return res;
 }

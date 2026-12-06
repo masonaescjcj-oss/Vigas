@@ -55,6 +55,7 @@ describe('pipeline', () => {
     await admin.end();
     h = createDb(ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`), { max: 3 });
     await h.db.execute(sql`drop schema if exists public cascade`);
+    await h.db.execute(sql`drop schema if exists vigas cascade`);
     await h.db.execute(sql`drop schema if exists drizzle cascade`);
     await h.db.execute(sql`create schema public`);
     await migrateDatabase(h.db);

@@ -40,6 +40,7 @@ beforeAll(async () => {
 
   h = createDb(DB_URL, { max: 5 });
   await h.db.execute(sql`drop schema if exists public cascade`);
+  await h.db.execute(sql`drop schema if exists vigas cascade`);
   await h.db.execute(sql`drop schema if exists drizzle cascade`);
   await h.db.execute(sql`create schema public`);
   await migrateDatabase(h.db);
