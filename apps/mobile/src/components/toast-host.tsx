@@ -1,15 +1,17 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useToast } from '@/lib/toast';
-import { colors } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 import { Icon } from './icons';
 import { T } from './text';
 
 /** Renders the current toast above the navigation bar. Mounted once in the root layout. */
 export function ToastHost() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const msg = useToast();
   const insets = useSafeAreaInsets();
   return (
@@ -33,7 +35,7 @@ export function ToastHost() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   host: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   toast: {
     flexDirection: 'row',
@@ -46,11 +48,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.strong,
     borderWidth: 1,
     borderColor: colors.line2,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOpacity: 0.5,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 10 },
     elevation: 10,
   },
   text: { flexShrink: 1 },
-});
+}));

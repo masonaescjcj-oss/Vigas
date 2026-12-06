@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { apiConfigured } from '@/lib/api';
-import { colors, GUTTER } from '@/theme';
+import { GUTTER, makeStyles, useTheme } from '@/theme';
 
 import { GhostButton, KeyButton } from './buttons';
 import { Icon, type IconName, LogoMark } from './icons';
@@ -11,6 +11,8 @@ import { Heading, Label, Span, T } from './text';
 
 /** Thin notice shown when a screen is running on the bundled demo data. */
 export function OfflineNote({ onRetry, style }: { onRetry?: () => void; style?: StyleProp<ViewStyle> }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeIn.duration(250)} style={[styles.offline, style]}>
       <Icon name="wifiOff" size={16} color={colors.ink3} />
@@ -28,6 +30,8 @@ export function OfflineNote({ onRetry, style }: { onRetry?: () => void; style?: 
 
 /** Full-width error card with a retry button. */
 export function ErrorCard({ message, onRetry, style }: { message: string; onRetry?: () => void; style?: StyleProp<ViewStyle> }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeIn.duration(250)} style={[styles.card, style]}>
       <Icon name="wifiOff" size={22} color={colors.ink2} />
@@ -49,6 +53,8 @@ export interface SignInCardProps {
 
 /** Shown in place of signed-in features (wallet, keys) when there's no session. */
 export function SignInCard({ title, italic, body, icon = 'lock', style }: SignInCardProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeIn.duration(300)} style={[styles.signIn, style]}>
       <View style={styles.rings} pointerEvents="none">
@@ -83,6 +89,8 @@ export function SignInCard({ title, italic, body, icon = 'lock', style }: SignIn
 
 /** Centered empty state with the logo mark. */
 export function EmptyState({ title, body }: { title: string; body?: string }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.empty}>
       <LogoMark size={28} color={colors.pillar} />
@@ -96,7 +104,7 @@ export function EmptyState({ title, body }: { title: string; body?: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   offline: {
     flexDirection: 'row',
@@ -134,8 +142,8 @@ const styles = StyleSheet.create({
   },
   rings: { position: 'absolute', right: -30, top: -30, width: 150, height: 150 },
   ring: { position: 'absolute', borderRadius: 999, borderWidth: 1 },
-  ringOuter: { width: 150, height: 150, borderColor: 'rgba(255,106,26,0.25)' },
-  ringInner: { width: 100, height: 100, right: -6 + 30, top: -6 + 30, borderColor: 'rgba(255,106,26,0.18)' },
+  ringOuter: { width: 150, height: 150, borderColor: colors.orangeEdgeSoft },
+  ringInner: { width: 100, height: 100, right: -6 + 30, top: -6 + 30, borderColor: colors.orangeSoft },
   signInIcon: {
     width: 44,
     height: 44,
@@ -147,4 +155,4 @@ const styles = StyleSheet.create({
   signInTitle: { marginTop: 4 },
   signInBtn: { marginTop: 6 },
   empty: { alignItems: 'center', gap: 10, paddingVertical: 48, paddingHorizontal: 32 },
-});
+}));

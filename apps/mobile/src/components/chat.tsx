@@ -1,6 +1,6 @@
 import { AUTO_MODEL_ID, formatContext, formatPricePerMillion, type ModelListItem } from '@vigas/core';
 import { useEffect } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { haptics } from '@/lib/haptics';
-import { colors, GUTTER, orgMark, withAlpha } from '@/theme';
+import { GUTTER, makeStyles, orgMark, useTheme, withAlpha } from '@/theme';
 
 import { Icon, LogoMark } from './icons';
 import { Markdown } from './markdown';
@@ -39,6 +39,7 @@ export interface ChatMsg {
 export const modelSlug = (id: string) => (id === AUTO_MODEL_ID ? id : (id.split('/').pop() ?? id));
 
 export function UserBubble({ text }: { text: string }) {
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeInDown.duration(220)} style={styles.user}>
       <T size={15} lh={1.5} selectable>
@@ -49,6 +50,7 @@ export function UserBubble({ text }: { text: string }) {
 }
 
 export function AssistantMark() {
+  const styles = useStyles();
   return (
     <View style={styles.mark}>
       <LogoMark size={15} />
@@ -66,6 +68,8 @@ export interface AssistantMessageProps {
 }
 
 export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwitchModel, canAct }: AssistantMessageProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const requested = msg.requested ?? AUTO_MODEL_ID;
   const routed = msg.model ? modelSlug(msg.model) : null;
   const done = msg.status === 'done' || msg.status === 'stopped';
@@ -129,6 +133,7 @@ export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwit
 }
 
 function Dot({ delay }: { delay: number }) {
+  const styles = useStyles();
   const o = useSharedValue(0.25);
   useEffect(() => {
     o.set(
@@ -143,6 +148,7 @@ function Dot({ delay }: { delay: number }) {
 }
 
 export function TypingDots() {
+  const styles = useStyles();
   return (
     <View style={styles.dots} accessibilityLabel="Vigas is typing">
       <Dot delay={0} />
@@ -161,6 +167,8 @@ export interface ModelPickerProps {
 }
 
 export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPickerProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const data: (ModelListItem | null)[] = [null, ...models];
   return (
     <Sheet visible={visible} onClose={onClose} title="Choose a model" maxHeight="80%">
@@ -175,7 +183,7 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
             <Pressable
               accessibilityRole="radio"
               accessibilityState={{ checked: selected }}
-              android_ripple={{ color: 'rgba(239,234,225,0.08)' }}
+              android_ripple={{ color: colors.hover }}
               onPress={() => {
                 haptics.select();
                 onPick(id);
@@ -206,7 +214,7 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, minWidth: 0 },
   user: {
     alignSelf: 'flex-end',
@@ -246,7 +254,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(239,234,225,0.12)',
+    borderColor: colors.ripple,
     justifyContent: 'center',
     marginLeft: 4,
   },
@@ -264,4 +272,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.orangeSoft,
   },
-});
+}));

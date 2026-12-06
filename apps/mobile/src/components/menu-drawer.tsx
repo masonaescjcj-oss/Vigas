@@ -1,26 +1,21 @@
 import { router, usePathname } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useSyncExternalStore } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, SlideInLeft } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { checkoutUrl } from '@/lib/api';
+import { useAppConfig } from '@/lib/app-config';
 import { navStamp, usd } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { useSession, userInitials } from '@/lib/session';
-import { toast } from '@/lib/toast';
 import { useWallet } from '@/lib/wallet';
-import { colors, GUTTER, radius } from '@/theme';
+import { makeStyles, useTheme, type ThemeMode } from '@/theme';
 
-import { FlutedRule, Led, Tag } from './boxes';
-import { KeyButton } from './buttons';
-import { Icon, LogoMark, type IconName } from './icons';
-import { Avatar } from './monogram';
+import { Icon, type IconName } from './icons';
 import { IconButton, PressableScale } from './pressable';
-import { Label, Span, T } from './text';
+import { T } from './text';
 
-/** Tiny global toggle so any screen's header button can open the native slide-over drawer. */
+/** Tiny global toggle so any screen's header button can open the slide-over drawer. */
 let isOpen = false;
 const listeners = new Set<() => void>();
 
@@ -50,131 +45,79 @@ function useMenuOpen() {
   );
 }
 
-/** Top-left menu trigger shared across primary screens. */
-export function MenuTrigger() {
-  return <IconButton icon="menu" accessibilityLabel="Open menu" onPress={openMenu} color={colors.ink} />;
-}
-
-/** Top-right compact API / Wallet pill (balance when signed in, Sign-in key when guest). */
-export function WalletPill() {
-  const { token } = useSession();
-  const wallet = useWallet();
-  const label = token && wallet.data ? usd(wallet.data.balanceMicros) : token ? 'API' : 'Sign in';
-  return (
-    <PressableScale
-      accessibilityLabel={token ? 'Open API Console and Wallet' : 'Sign in to Vigas'}
-      onPress={() => (token ? router.navigate('/wallet') : router.push('/sign-in'))}
-      style={[styles.walletPill, token && styles.walletPillSigned]}
-      haptic="tap"
-    >
-      <Led color={token ? colors.green : colors.orange} size={6} still={!token} />
-      <T f="monoSemi" size={12} color={token ? colors.ink : colors.orangeText} numberOfLines={1}>
-        {label}
-      </T>
-    </PressableScale>
-  );
-}
-
-interface NavRow {
+interface NavItem {
   id: string;
   label: string;
-  sub: string;
   icon: IconName;
+  match: (path: string) => boolean;
+  onPress: () => void;
   badge?: string;
   badgeColor?: string;
-  match?: string;
-  onPress: () => void;
 }
 
+const THEME_OPTIONS: { id: ThemeMode; label: string; icon: IconName }[] = [
+  { id: 'light', label: 'Light', icon: 'sun' },
+  { id: 'dark', label: 'Dark', icon: 'moon' },
+  { id: 'system', label: 'Auto', icon: 'phone' },
+];
+
 export function MenuDrawer() {
+  const { colors, mode, setMode } = useTheme();
+  const styles = useStyles();
   const visible = useMenuOpen();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const { token, user } = useSession();
+  const { token, user, signOut } = useSession();
   const wallet = useWallet();
+  const config = useAppConfig();
 
   if (!visible) return null;
 
   const go = (fn: () => void) => {
     closeMenu();
-    haptics.select();
     fn();
   };
 
-  const openTopup = async () => {
-    closeMenu();
-    const url = checkoutUrl(25);
-    try {
-      await WebBrowser.openBrowserAsync(url, { toolbarColor: colors.bg, controlsColor: colors.orange });
-    } catch {
-      try {
-        await Linking.openURL(url);
-      } catch {
-        toast('Could not open vigas.app.', 'error');
-      }
-    }
-  };
-
-  const primary: NavRow[] = [
-    { id: 'home', label: 'Home', sub: 'Live rates · Cost estimator · News', icon: 'home', match: '/', onPress: () => router.navigate('/') },
-    {
-      id: 'wallet',
-      label: 'API & Wallet',
-      sub: 'Keys · Spend · Cost calculator',
-      icon: 'wallet',
-      badge: 'CONSOLE',
-      badgeColor: colors.orange,
-      match: '/wallet',
-      onPress: () => router.navigate('/wallet'),
-    },
-    {
-      id: 'chat',
-      label: 'AI Chat',
-      sub: '26 models · Auto route · Pay per token',
-      icon: 'chat',
-      match: '/chat',
-      onPress: () => router.navigate({ pathname: '/chat', params: { t: navStamp() } }),
-    },
-    {
-      id: 'ranks',
-      label: 'Leaderboard',
-      sub: 'Colonnade · Pareto value · Win share',
-      icon: 'ranks',
-      match: '/ranks',
-      onPress: () => router.navigate('/ranks'),
-    },
-  ];
-
-  const directory: NavRow[] = [
-    {
-      id: 'tools',
-      label: 'Explore Tools',
-      sub: 'Trending builders · Upvotes · Ratings',
-      icon: 'explore',
-      onPress: () => router.navigate({ pathname: '/explore', params: { seg: 'tools', t: navStamp() } }),
-    },
-    {
-      id: 'news',
-      label: 'AI Newsroom',
-      sub: 'Model drops · Pricing · Policy',
-      icon: 'news',
-      onPress: () => router.navigate({ pathname: '/explore', params: { seg: 'news', t: navStamp() } }),
-    },
+  const items: NavItem[] = [
     {
       id: 'models',
-      label: 'Models & API Rates',
-      sub: '26 frontier models · 1 endpoint',
-      icon: 'layers',
-      onPress: () => router.navigate({ pathname: '/wallet', params: { seg: 'models', t: navStamp() } }),
+      label: 'Models & API prices',
+      icon: 'stack',
+      match: (p) => p.startsWith('/models'),
+      onPress: () => router.push('/models'),
     },
-    {
-      id: 'connect',
-      label: 'Connect IDE in 30s',
-      sub: 'Cursor · Cline · Claude Code · n8n',
-      icon: 'plug',
-      onPress: () => router.navigate({ pathname: '/wallet', params: { seg: 'connect', t: navStamp() } }),
-    },
+    ...(config.features.apiKeys
+      ? [
+          {
+            id: 'keys',
+            label: 'API keys & usage',
+            icon: 'keyRound' as const,
+            match: (p: string) => p === '/wallet',
+            badge: token && wallet.data ? `${wallet.data.keys.length} ${wallet.data.keys.length === 1 ? 'key' : 'keys'}` : undefined,
+            onPress: () => router.navigate('/wallet'),
+          },
+        ]
+      : []),
+    ...(config.features.ranks
+      ? [{ id: 'ranks', label: 'Leaderboard', icon: 'dockRanks' as const, match: (p: string) => p === '/ranks', onPress: () => router.navigate('/ranks') }]
+      : []),
+    ...(config.features.news
+      ? [
+          {
+            id: 'news',
+            label: 'News',
+            icon: 'news' as const,
+            match: (p: string) => p === '/explore',
+            onPress: () => router.navigate({ pathname: '/explore', params: { t: navStamp() } }),
+          },
+        ]
+      : []),
+    ...(config.features.tools
+      ? [{ id: 'tools', label: 'Tools directory', icon: 'build' as const, match: (p: string) => p.startsWith('/tools'), onPress: () => router.push('/tools') }]
+      : []),
   ];
+
+  const name = user?.name || user?.email?.split('@')[0] || 'Guest';
 
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={closeMenu}>
@@ -185,122 +128,131 @@ export function MenuDrawer() {
 
         <Animated.View
           entering={SlideInLeft.springify().damping(24).stiffness(230)}
-          style={[styles.drawer, { paddingTop: insets.top + 10, paddingBottom: Math.max(insets.bottom, 16) }]}
+          style={[styles.drawer, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) }]}
         >
-          <View style={styles.top}>
-            <LogoMark size={22} />
-            <T f="serif" size={26} lh={1.05} style={styles.brand}>
-              Vigas
-            </T>
-            <Tag text="API v1" color={colors.sand} />
-            <View style={styles.flex} />
-            <IconButton icon="close" accessibilityLabel="Close menu" onPress={closeMenu} color={colors.ink2} />
-          </View>
-
-          <FlutedRule style={styles.rule} />
-
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-            <PressableScale
-              accessibilityLabel={token ? 'Open API Console and Wallet' : 'Sign in to Vigas'}
-              onPress={() => go(() => (token ? router.navigate('/wallet') : router.push('/sign-in')))}
-              style={styles.accountBox}
-            >
+          <PressableScale
+            accessibilityLabel={token ? 'Open wallet' : 'Sign in to Vigas'}
+            onPress={() => go(() => (token ? router.navigate('/wallet') : router.push('/sign-in')))}
+            style={styles.account}
+          >
+            <View style={[styles.avatar, !token && styles.avatarGuest]}>
               {token ? (
-                <Avatar text={userInitials(user)} size={40} />
+                <T f="sansSemi" size={15} color="#0A0A0B">
+                  {userInitials(user)}
+                </T>
               ) : (
-                <View style={styles.guestBadge}>
-                  <Icon name="key" size={18} color={colors.orange} />
-                </View>
+                <Icon name="keyRound" size={20} color={colors.orangeText} />
               )}
-              <View style={styles.flex}>
-                <Label color={colors.sand}>{token ? 'API Console' : 'One key · Every model'}</Label>
-                <T f="serif" size={24} lh={1.08} numberOfLines={1}>
-                  {token && wallet.data ? usd(wallet.data.balanceMicros) : token ? 'Wallet & Keys' : 'Sign in / Create key'}
-                </T>
-                <T f="mono" size={11} color={colors.ink3} numberOfLines={1}>
-                  {token && user?.email ? user.email : 'api.vigas.ai/v1 · $0 fee first $5'}
-                </T>
-              </View>
-              <Icon name="chevronRight" size={18} color={colors.ink3} />
-            </PressableScale>
+            </View>
+            <View style={styles.flex}>
+              <T f="sansSemi" size={16} numberOfLines={1}>
+                {token ? name : 'Sign in'}
+              </T>
+              <T size={12} color={colors.ink2} numberOfLines={1}>
+                {token ? (wallet.data ? `${usd(wallet.data.balanceMicros)} credit` : user?.email ?? '') : 'One key for every model'}
+              </T>
+            </View>
+          </PressableScale>
 
-            <Label style={styles.groupLabel}>§ Workspace</Label>
-            <View style={styles.group}>
-              {primary.map((item) => {
-                const active = item.match ? pathname === item.match : false;
+          {config.features.chat ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => go(() => router.navigate({ pathname: '/chat', params: { t: navStamp(), fresh: '1' } }))}
+              style={({ pressed }) => [styles.newChat, pressed && styles.pressed]}
+            >
+              <Icon name="plus" size={18} color={colors.bg} strokeWidth={2} />
+              <T f="sansSemi" size={15} color={colors.bg}>
+                New chat
+              </T>
+            </Pressable>
+          ) : null}
+
+          <ScrollView style={styles.flex} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+            <View accessibilityRole="menu">
+              {items.map((item) => {
+                const on = item.match ? item.match(pathname) : false;
                 return (
-                  <PressableScale
+                  <Pressable
                     key={item.id}
-                    accessibilityLabel={item.label}
+                    accessibilityRole="menuitem"
+                    accessibilityState={{ selected: on }}
                     onPress={() => go(item.onPress)}
-                    style={[styles.row, active && styles.rowActive]}
-                    scaleTo={0.985}
+                    android_ripple={{ color: colors.ripple }}
+                    style={[styles.item, on && styles.itemOn]}
                   >
-                    <View style={[styles.rowIcon, active && styles.rowIconActive]}>
-                      <Icon name={item.icon} size={19} color={active ? colors.orange : colors.ink2} />
-                    </View>
-                    <View style={styles.flex}>
-                      <T f="sansSemi" size={15}>
-                        {item.label}
+                    <Icon name={item.icon} size={20} color={on ? colors.orangeText : colors.ink2} strokeWidth={1.6} />
+                    <T size={15} style={styles.flex}>
+                      {item.label}
+                    </T>
+                    {item.badge ? (
+                      <T f="mono" size={11} color={item.badgeColor ?? colors.ink2}>
+                        {item.badge}
                       </T>
-                      <T f="mono" size={11} color={colors.ink3} numberOfLines={1}>
-                        {item.sub}
-                      </T>
-                    </View>
-                    {item.badge ? <Tag text={item.badge} color={item.badgeColor ?? colors.sand} /> : null}
-                  </PressableScale>
+                    ) : null}
+                  </Pressable>
                 );
               })}
             </View>
 
-            <Label style={styles.groupLabel}>§ Directory</Label>
-            <View style={styles.group}>
-              {directory.map((item) => (
-                <PressableScale key={item.id} accessibilityLabel={item.label} onPress={() => go(item.onPress)} style={styles.row} scaleTo={0.985}>
-                  <View style={styles.rowIcon}>
-                    <Icon name={item.icon} size={19} color={colors.ink2} />
-                  </View>
-                  <View style={styles.flex}>
-                    <T f="sansMedium" size={14.5}>
-                      {item.label}
+            <T f="monoMedium" size={11} ls={0.14} upper color={colors.ink3} style={styles.groupLabel}>
+              Appearance
+            </T>
+            <View accessibilityRole="radiogroup" style={styles.segment}>
+              {THEME_OPTIONS.map((o) => {
+                const on = mode === o.id;
+                return (
+                  <Pressable
+                    key={o.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    accessibilityLabel={`${o.label} theme`}
+                    onPress={() => {
+                      haptics.select();
+                      setMode(o.id);
+                    }}
+                    style={[styles.segBtn, on && styles.segOn]}
+                  >
+                    <Icon name={o.icon} size={16} color={on ? colors.ink : colors.ink2} strokeWidth={1.7} />
+                    <T f="sansMedium" size={13} color={on ? colors.ink : colors.ink2}>
+                      {o.label}
                     </T>
-                    <T f="mono" size={11} color={colors.ink3} numberOfLines={1}>
-                      {item.sub}
-                    </T>
-                  </View>
-                  <Icon name="chevronRight" size={16} color={colors.ink3} />
-                </PressableScale>
-              ))}
-            </View>
-
-            <Label style={styles.groupLabel}>§ Quick Actions</Label>
-            <View style={styles.actions}>
-              <KeyButton
-                label="Get API Key"
-                height={42}
-                icon={<Icon name="key" size={16} color={colors.onOrange} />}
-                onPress={() => go(() => router.navigate('/wallet'))}
-              />
-              <PressableScale accessibilityLabel="Top up credits on vigas.app" onPress={() => void openTopup()} style={styles.ghostRow}>
-                <Icon name="external" size={17} color={colors.green} />
-                <T f="sansMedium" size={14} style={styles.flex}>
-                  Top up on vigas.app
-                </T>
-                <T f="mono" size={11} color={colors.green}>
-                  CRYPTO · STARS
-                </T>
-              </PressableScale>
+                  </Pressable>
+                );
+              })}
             </View>
           </ScrollView>
 
-          <View style={styles.footer}>
-            <Led color={colors.green} size={6} />
-            <T f="mono" size={11} color={colors.ink3} style={styles.flex}>
-              api.vigas.ai/v1 · <Span color={colors.green}>99.98%</Span>
-            </T>
-            <T f="mono" size={11} color={colors.ink3}>
-              v2.1
-            </T>
+          <View style={styles.status}>
+            <Icon name="pulse" size={20} color={colors.green} />
+            <View style={styles.flex}>
+              <T size={13}>Vigas API</T>
+              <T size={12} color={colors.ink2}>
+                api.vigas.ai/v1 · OpenAI-compatible
+              </T>
+            </View>
+            {token ? (
+              <IconButton
+                icon="logout"
+                size={40}
+                iconSize={18}
+                variant="tile"
+                accessibilityLabel="Sign out"
+                color={colors.ink2}
+                onPress={() =>
+                  Alert.alert('Sign out?', user?.email ? `You’re signed in as ${user.email}.` : undefined, [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Sign out',
+                      style: 'destructive',
+                      onPress: () => {
+                        closeMenu();
+                        void signOut();
+                      },
+                    },
+                  ])
+                }
+              />
+            ) : null}
           </View>
         </Animated.View>
       </View>
@@ -308,103 +260,55 @@ export function MenuDrawer() {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
+const useStyles = makeStyles((colors) => ({
   overlay: { flex: 1, flexDirection: 'row' },
-  scrim: { flex: 1, backgroundColor: 'rgba(5,5,4,0.68)' },
+  scrim: { flex: 1, backgroundColor: colors.backdrop },
   drawer: {
-    width: '84%',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: '85%',
     maxWidth: 340,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.bg2,
     borderRightWidth: 1,
-    borderRightColor: colors.line2,
+    borderRightColor: colors.line,
+    borderTopRightRadius: 30,
+    borderBottomRightRadius: 30,
+    paddingHorizontal: 18,
+    gap: 16,
   },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: GUTTER, paddingRight: 10, paddingBottom: 10 },
-  brand: { marginLeft: 2 },
-  rule: { marginHorizontal: GUTTER, opacity: 0.55 },
-  scroll: { paddingHorizontal: GUTTER, paddingTop: 14, paddingBottom: 20 },
-  accountBox: {
+  flex: { flex: 1, minWidth: 0 },
+  account: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.sandFill, alignItems: 'center', justifyContent: 'center' },
+  avatarGuest: { backgroundColor: colors.orangeSoft },
+  newChat: {
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.ink,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    gap: 8,
+  },
+  pressed: { opacity: 0.85 },
+  scroll: { gap: 6, paddingBottom: 8 },
+  item: { height: 46, borderRadius: 12, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 14, overflow: 'hidden' },
+  itemOn: { backgroundColor: colors.raised },
+  groupLabel: { paddingHorizontal: 10, marginTop: 14, marginBottom: 6 },
+  segment: { flexDirection: 'row', borderRadius: 14, borderWidth: 1, borderColor: colors.line2, padding: 3, backgroundColor: colors.bg, gap: 3 },
+  segBtn: { flex: 1, height: 36, borderRadius: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  segOn: { backgroundColor: colors.strong },
+  status: { borderRadius: 18, backgroundColor: colors.surface, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  walletPill: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
     borderWidth: 1,
     borderColor: colors.line2,
-  },
-  guestBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: colors.orangeSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  groupLabel: { marginTop: 20, marginBottom: 8 },
-  group: { gap: 4 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 54,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 14,
-  },
-  rowActive: {
-    backgroundColor: colors.orangeSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(255,106,26,0.28)',
-  },
-  rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowIconActive: {
-    backgroundColor: 'rgba(255,106,26,0.18)',
-    borderColor: 'rgba(255,106,26,0.4)',
-  },
-  actions: { gap: 8 },
-  ghostRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 46,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  footer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: GUTTER,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-  },
-  walletPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    height: 36,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    backgroundColor: colors.orangeSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(255,106,26,0.36)',
   },
-  walletPillSigned: {
-    backgroundColor: colors.surface,
-    borderColor: colors.line2,
-  },
-});
+}));

@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { haptics } from '@/lib/haptics';
-import { colors } from '@/theme';
+import { colors, makeStyles, useTheme } from '@/theme';
 
 import { Icon, type IconName } from './icons';
 
@@ -80,12 +80,14 @@ export function IconButton({
   onPress,
   ...rest
 }: IconButtonProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const tile = variant === 'tile';
   return (
     <Pressable
       accessibilityRole="button"
       hitSlop={size < 44 ? (44 - size) / 2 : undefined}
-      android_ripple={{ color: 'rgba(239,234,225,0.14)', borderless: !tile, radius: tile ? undefined : size / 2 }}
+      android_ripple={{ color: colors.ripple, borderless: !tile, radius: tile ? undefined : size / 2 }}
       onPress={(e) => {
         if (haptic) haptics[haptic]();
         onPress?.(e);
@@ -104,8 +106,8 @@ export function IconButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   ib: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   tile: { backgroundColor: colors.raised },
   pressed: { backgroundColor: colors.raised },
-});
+}));

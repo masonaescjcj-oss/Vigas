@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { colors } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 import { Span, T } from './text';
 
@@ -69,6 +69,8 @@ export function parseBlocks(src: string): Block[] {
 const INLINE = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
 
 export function Inline({ text, serif = false }: { text: string; serif?: boolean }): ReactNode {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const parts = text.split(INLINE).filter(Boolean);
   return parts.map((part, i) => {
     if ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__'))) {
@@ -108,6 +110,8 @@ export interface MarkdownProps {
 }
 
 export function Markdown({ text, variant = 'chat', dropCap = false, inserts, color }: MarkdownProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const article = variant === 'article';
   const blocks = parseBlocks(text);
   const body = {
@@ -167,7 +171,7 @@ export function Markdown({ text, variant = 'chat', dropCap = false, inserts, col
           case 'code':
             node = (
               <View style={styles.codeBlock}>
-                <T f="mono" size={13} lh={1.5} color={colors.ink}>
+                <T f="mono" size={13} lh={1.5} color={colors.codeInk}>
                   {b.text}
                 </T>
               </View>
@@ -200,7 +204,7 @@ export function Markdown({ text, variant = 'chat', dropCap = false, inserts, col
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   articleGap: { gap: 20 },
   chatGap: { gap: 10 },
   articleH: { marginTop: 6 },
@@ -213,5 +217,5 @@ const styles = StyleSheet.create({
   bullet: { minWidth: 14 },
   liText: { flex: 1 },
   chatQuote: { borderLeftWidth: 2, borderLeftColor: colors.line3, paddingLeft: 12 },
-  codeBlock: { backgroundColor: colors.code, borderRadius: 12, borderWidth: 1, borderColor: colors.line, padding: 12 },
-});
+  codeBlock: { backgroundColor: colors.code, borderRadius: 12, borderWidth: 1, borderColor: colors.codeLine, padding: 12 },
+}));

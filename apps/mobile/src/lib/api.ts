@@ -9,7 +9,7 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\
 /** Without an API URL every screen runs on the bundled demo data. */
 export const apiConfigured = API_URL.length > 0;
 
-/** Public site used for share links and Play-compliant external browser checkout. */
+/** Public site used for share links. The app has no purchase flow (store rules). */
 export const SITE_URL = (process.env.EXPO_PUBLIC_SITE_URL || API_URL || 'https://vigas.app').trim().replace(/\/+$/, '');
 
 /** Shared Supabase project for one-account SSO across web, /chat, and mobile. */
@@ -20,17 +20,6 @@ export const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://ja
 export const SUPABASE_ANON_KEY = (
   process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_m-HAN3dCgDJpgQ_L3WO1hQ_y1CWihK9'
 ).trim();
-
-/** External web checkout URL on vigas.app (AvexPay Crypto + Telegram Stars). */
-export function checkoutUrl(amountUsd: number): string {
-  const rounded = Math.max(1, Math.min(1000, Math.round(amountUsd)));
-  return `${SITE_URL}/dashboard?topup=${rounded}#credits`;
-}
-
-/** Full RetroCode AI Chat & Studio web URL on vigas.app/chat. */
-export function studioChatUrl(modelId?: string): string {
-  return modelId ? `${SITE_URL}/chat?model=${encodeURIComponent(modelId)}` : `${SITE_URL}/chat`;
-}
 
 /**
  * `expo/fetch` streams response bodies, which `api.chat` needs for token-by-token output. It's wrapped
@@ -72,7 +61,7 @@ export function errorMessage(e: unknown): string {
   if (!apiConfigured) return 'No server configured. Set EXPO_PUBLIC_API_URL to connect to Vigas.';
   if (e instanceof ApiError) {
     if (e.status === 401) return 'Your session has expired. Sign in again.';
-    if (e.status === 402 || e.code === 'insufficient_credits') return 'Not enough credits. Top up on vigas.app.';
+    if (e.status === 402 || e.code === 'insufficient_credits') return 'Not enough credits for this request.';
     if (e.status === 429) return 'Slow down a little — too many requests.';
     return e.message || `Request failed (${e.status}).`;
   }

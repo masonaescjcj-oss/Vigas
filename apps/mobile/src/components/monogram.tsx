@@ -1,6 +1,6 @@
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, orgMark, tint } from '@/theme';
+import { colors, makeStyles, orgMark, tint, useTheme } from '@/theme';
 
 import { T } from './text';
 
@@ -14,6 +14,7 @@ export interface MonogramProps {
 
 /** Tinted rounded square with a serif letter — tools, model makers. */
 export function Monogram({ letter, color, size = 42, radius = 12, style }: MonogramProps) {
+  const styles = useStyles();
   const t = tint(color);
   const fontSize = Math.round(size * (letter.length > 1 ? 0.36 : 0.46));
   return (
@@ -36,6 +37,8 @@ export function OrgMonogram({ org, ...rest }: Omit<MonogramProps, 'letter' | 'co
 
 /** Round initials avatar (account, article author). */
 export function Avatar({ text, size = 34, color = colors.sand }: { text: string; size?: number; color?: string }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View
       accessibilityElementsHidden
@@ -49,6 +52,6 @@ export function Avatar({ text, size = 34, color = colors.sand }: { text: string;
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   box: { alignItems: 'center', justifyContent: 'center' },
-});
+}));

@@ -2,11 +2,11 @@ import { formatUsd } from '@vigas/core';
 import { seedModels } from '@vigas/core/seed';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, Share, View } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
 import { navStamp } from '@/lib/format';
-import { colors, radius } from '@/theme';
+import { makeStyles, radius, useTheme } from '@/theme';
 
 import { CodeWell, FlutedBar, Led, Tag } from './boxes';
 import { KeyButton } from './buttons';
@@ -52,6 +52,8 @@ function monthlyMicros(modelId: string, inM: number, outM: number): number {
  * Lets developers and visitors compare monthly spend across frontier labs on `api.vigas.ai/v1`.
  */
 export function CostCalculator({ compact = false }: { compact?: boolean }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [presetId, setPresetId] = useState<string>('dev');
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0]!;
 
@@ -83,7 +85,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
             Pay wholesale, <Span f="serifItalic" color={colors.sand}>save up to {savingsPct}%.</Span>
           </T>
         </View>
-        <Tag text="0% first $5" color={colors.green} />
+        <Tag text="Pay per token" color={colors.green} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets}>
@@ -153,7 +155,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
 
       {!compact ? (
         <CodeWell caption="Drop-in OpenAI SDK endpoint" meta={<Led color={colors.green} size={6} />}>
-          <T f="mono" size={11} lh={1.5} color={colors.bodySoft} selectable>
+          <T f="mono" size={11} lh={1.5} color={colors.codeInk} selectable>
             {snippet}
           </T>
         </CodeWell>
@@ -186,7 +188,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   card: {
@@ -225,4 +227,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line2,
   },
-});
+}));

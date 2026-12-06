@@ -7,31 +7,19 @@ import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono/400R
 import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono/500Medium';
 import { JetBrainsMono_600SemiBold } from '@expo-google-fonts/jetbrains-mono/600SemiBold';
 import { useFonts } from 'expo-font';
-import { DarkTheme, Stack, ThemeProvider, type Theme } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavThemeProvider, type Theme } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 
+import { AppGate } from '@/components/app-gate';
 import { MenuDrawer } from '@/components/menu-drawer';
 import { ToastHost } from '@/components/toast-host';
 import { SessionProvider } from '@/lib/session';
-import { colors } from '@/theme';
+import { palettes, ThemeProvider, useTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
-
-const theme: Theme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    primary: colors.orange,
-    background: colors.bg,
-    card: colors.nav,
-    text: colors.ink,
-    border: colors.line,
-    notification: colors.orange,
-  },
-};
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -50,12 +38,40 @@ export default function RootLayout() {
     if (ready) void SplashScreen.hideAsync();
   }, [ready]);
 
-  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (!ready) return <View style={{ flex: 1, backgroundColor: palettes.dark.bg }} />;
 
   return (
-    <ThemeProvider value={theme}>
+    <ThemeProvider>
       <SessionProvider>
-        <StatusBar style="light" />
+        <ThemedApp />
+      </SessionProvider>
+    </ThemeProvider>
+  );
+}
+
+function ThemedApp() {
+  const { colors, scheme } = useTheme();
+  const navTheme = useMemo<Theme>(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      dark: scheme === 'dark',
+      colors: {
+        ...base.colors,
+        primary: colors.orange,
+        background: colors.bg,
+        card: colors.nav,
+        text: colors.ink,
+        border: colors.line,
+        notification: colors.orange,
+      },
+    };
+  }, [colors, scheme]);
+
+  return (
+    <NavThemeProvider value={navTheme}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <AppGate>
         <Stack
           screenOptions={{
             headerShown: false,
@@ -65,11 +81,14 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="news/[slug]" />
+          <Stack.Screen name="models" />
+          <Stack.Screen name="tools/index" />
+          <Stack.Screen name="tools/[slug]" />
           <Stack.Screen name="sign-in" options={{ animation: 'slide_from_bottom', presentation: 'modal' }} />
         </Stack>
         <MenuDrawer />
-        <ToastHost />
-      </SessionProvider>
-    </ThemeProvider>
+      </AppGate>
+      <ToastHost />
+    </NavThemeProvider>
   );
 }

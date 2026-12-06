@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { haptics } from '@/lib/haptics';
-import { colors } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 import { T } from './text';
 
@@ -36,6 +36,8 @@ export function Segmented<K extends string>({
   style,
   accessibilityLabel,
 }: SegmentedProps<K>) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [widths, setWidths] = useState<number[]>(() => options.map(() => 0));
   const index = Math.max(0, options.findIndex((o) => o.id === value));
   const x = useSharedValue(0);
@@ -94,7 +96,7 @@ export function Segmented<K extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   track: {
     flexDirection: 'row',
     borderWidth: 1,
@@ -106,4 +108,4 @@ const styles = StyleSheet.create({
   seg: { alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   flex: { flex: 1 },
   padded: { paddingHorizontal: 13 },
-});
+}));

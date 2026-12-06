@@ -1,4 +1,4 @@
-import { formatUsd, timeAgo } from '@vigas/core';
+import { formatPricePerMillion, formatUsd, PROD_PROMO_PREFIXES, timeAgo } from '@vigas/core';
 
 /** "Claude Opus 5.5 (Max)" → "Claude Opus 5.5". */
 export function baseModelName(name: string): string {
@@ -77,4 +77,48 @@ export function splitTitle(title: string): [string, string | null] {
 /** Unique value for the `t` route param, so following the same link twice re-applies its params. */
 export function navStamp(): string {
   return Date.now().toString(36);
+}
+
+/** "$0.27" per 1M tokens (or "Free"). */
+export function perMillion(micros: number): string {
+  return formatPricePerMillion(micros);
+}
+
+/** "$0.27 / $1.10" — input / output per 1M tokens. */
+export function priceLine(m: { inputPerMillionMicros: number; outputPerMillionMicros: number }): string {
+  if (m.inputPerMillionMicros === 0 && m.outputPerMillionMicros === 0) return 'Free';
+  return `${perMillion(m.inputPerMillionMicros)} / ${perMillion(m.outputPerMillionMicros)}`;
+}
+
+/** Context window label: 262144 → "256K", 1048576 → "1M". */
+export function contextLabel(tokens: number): string {
+  if (!tokens) return '—';
+  if (tokens >= 1_000_000) return `${Number((tokens / 1_048_576).toFixed(1)).toString().replace(/\.0$/, '')}M`;
+  return `${Math.round(tokens / 1024)}K`;
+}
+
+const ROMAN: [number, string][] = [
+  [10, 'X'],
+  [9, 'IX'],
+  [5, 'V'],
+  [4, 'IV'],
+  [1, 'I'],
+];
+
+/** Roman numeral for leaderboard places (1–39). */
+export function roman(n: number): string {
+  let out = '';
+  let left = Math.max(1, Math.floor(n));
+  for (const [v, s] of ROMAN) {
+    while (left >= v) {
+      out += s;
+      left -= v;
+    }
+  }
+  return out;
+}
+
+/** True when the welcome (promo) credit may be spent on this model (see `packages/core/src/promo.ts`). */
+export function welcomeCreditWorks(modelId: string): boolean {
+  return PROD_PROMO_PREFIXES.some((p) => modelId.startsWith(p));
 }

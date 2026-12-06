@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { haptics } from '@/lib/haptics';
-import { colors } from '@/theme';
+import { colors, makeStyles, useTheme } from '@/theme';
 
 import { T } from './text';
 
@@ -44,6 +44,8 @@ export function KeyButton({
   style,
   haptic = 'press',
 }: KeyButtonProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const down = useSharedValue(0);
   const face = useAnimatedStyle(() => ({ transform: [{ translateY: down.get() * 2 }] }));
   const r = round ? height / 2 : (radius ?? 14);
@@ -99,13 +101,15 @@ export interface GhostButtonProps {
 
 /** Outlined secondary button ("New key"). */
 export function GhostButton({ label, onPress, icon, style, color = colors.ink, accessibilityLabel, disabled }: GhostButtonProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      android_ripple={{ color: 'rgba(239,234,225,0.1)' }}
+      android_ripple={{ color: colors.line2 }}
       onPress={() => {
         haptics.tap();
         onPress?.();
@@ -120,7 +124,7 @@ export function GhostButton({ label, onPress, icon, style, color = colors.ink, a
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   edge: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.orangeEdge },
   face: {
     backgroundColor: colors.orange,
@@ -142,4 +146,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   disabled: { opacity: 0.45 },
-});
+}));

@@ -1,6 +1,6 @@
-import { StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
+import { Text, type TextProps, type TextStyle } from 'react-native';
 
-import { colors, fonts, type FontName } from '@/theme';
+import { colors, type FontName, fonts, makeStyles, useTheme } from '@/theme';
 
 export interface TProps extends TextProps {
   /** Font face. Defaults to Inter regular. */
@@ -28,6 +28,8 @@ const DEFAULT_LH: Record<FontName, number> = {
 
 /** Base text. Every string in the app goes through this so fonts and colors stay on-token. */
 export function T({ f = 'sans', size = 15, color = colors.ink, lh, ls, align, upper, style, ...rest }: TProps) {
+  useTheme();
+  const styles = useStyles();
   return (
     <Text
       maxFontSizeMultiplier={1.35}
@@ -58,6 +60,7 @@ export function Span({ f, color, style, ...rest }: TextProps & { f?: FontName; c
 
 /** Small uppercase mono label (`.lbl` in the design). */
 export function Label({ color = colors.ink3, ...rest }: TProps) {
+  useTheme();
   return <T f="monoMedium" size={12} lh={1.3} ls={0.12} upper color={color} {...rest} />;
 }
 
@@ -66,6 +69,6 @@ export function Heading({ size = 24, ...rest }: TProps) {
   return <T f="serif" size={size} lh={1.1} accessibilityRole="header" {...rest} />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   base: { includeFontPadding: false },
-});
+}));

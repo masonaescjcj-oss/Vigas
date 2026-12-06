@@ -1,346 +1,360 @@
-import { LEADERBOARD_CATEGORIES, paretoFrontier, type LeaderboardCategory, type LeaderboardEntry } from '@vigas/core';
+import { LEADERBOARD_CATEGORIES, type LeaderboardCategory, type LeaderboardEntry, type ModelListItem } from '@vigas/core';
 import { router, useScrollToTop } from 'expo-router';
 import { useRef, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, Share, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Bento, FlutedBar, Led, Tag } from '@/components/boxes';
-import { ChipRow } from '@/components/chips';
-import { Icon } from '@/components/icons';
-import { MenuTrigger, WalletPill } from '@/components/menu-drawer';
-import { OrgMonogram } from '@/components/monogram';
-import { Podium } from '@/components/pillars';
-import { IconButton, PressableScale } from '@/components/pressable';
-import { Refresher, StatusScrim } from '@/components/screen';
+import { IconPill, Kicker, MakerTile, PillIcon, TopBar } from '@/components/chrome';
+import { Icon, type IconName } from '@/components/icons';
+import { FlutedPillar, pillarTone } from '@/components/pillars';
+import { PressableScale } from '@/components/pressable';
+import { Refresher } from '@/components/screen';
 import { Sheet } from '@/components/sheet';
 import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { OfflineNote } from '@/components/states';
-import { Label, Span, T } from '@/components/text';
-import { api } from '@/lib/api';
+import { Span, T } from '@/components/text';
+import { api, SITE_URL } from '@/lib/api';
+import { agoLabel, intl, navStamp, pct, priceLine, roman, welcomeCreditWorks } from '@/lib/format';
 import { fallbackLeaderboard } from '@/lib/fallback';
-import { baseModelName, intl, navStamp, pct, pillarName, usd } from '@/lib/format';
+import { useFeaturedModels, useModels } from '@/lib/models';
 import { useRemote } from '@/lib/remote';
-import { colors, GUTTER, radius } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
-const openApiConsole = () => router.navigate('/wallet');
-const openModel = (modelId: string) =>
-  router.navigate({ pathname: '/chat', params: { model: modelId, t: navStamp() } });
+type SortKey = 'win' | 'score' | 'price';
+
+const CAT_ICONS: Partial<Record<LeaderboardCategory, IconName>> = {
+  overall: 'spark',
+  coding: 'embed',
+  webdev: 'globe',
+  vision: 'eye',
+  work: 'briefcase',
+  text: 'news',
+};
+
+const SORTS: { id: SortKey; label: string }[] = [
+  { id: 'win', label: 'Win share' },
+  { id: 'score', label: 'Score' },
+  { id: 'price', label: 'Price' },
+];
+
+const PODIUM_HEIGHTS = [132, 96, 70];
+
+const openModel = (modelId: string) => router.push({ pathname: '/models', params: { focus: modelId } });
+const tryModel = (modelId: string) => router.navigate({ pathname: '/chat', params: { model: modelId, t: navStamp() } });
 
 export default function RanksScreen() {
-  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [cat, setCat] = useState<LeaderboardCategory>('overall');
+  const [sort, setSort] = useState<SortKey>('win');
   const [howOpen, setHowOpen] = useState(false);
   const lb = useRemote(`lb:${cat}`, () => api.leaderboard(cat), { fallback: () => fallbackLeaderboard(cat) });
-  const listRef = useRef<FlatList<LeaderboardEntry>>(null);
-  useScrollToTop(listRef);
+  const models = useModels();
+  const featured = useFeaturedModels(3);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scrollRef);
 
+  const byId = new Map((models.data?.items ?? []).map((m) => [m.id, m]));
   const entries = lb.data?.entries ?? [];
-  const max = Math.max(...entries.map((e) => e.winRate), 1);
-  const rest = entries.slice(3);
-
-  // Pareto frontier from `@vigas/core`: highest win-rate leader vs cheapest frontier model.
-  const frontierIds = new Set(
-    paretoFrontier(entries.map((e) => ({ id: e.modelId, cost: e.costPerTaskMicros, score: e.winRate }))).map((p) => p.id),
+  const podium = entries.slice(0, 3);
+  const blended = (e: LeaderboardEntry) => {
+    const m = byId.get(e.modelId);
+    return m ? m.inputPerMillionMicros + m.outputPerMillionMicros : Number.MAX_SAFE_INTEGER;
+  };
+  const rest = [...entries.slice(3)].sort((a, b) =>
+    sort === 'score' ? b.rating - a.rating : sort === 'price' ? blended(a) - blended(b) : b.winRate - a.winRate,
   );
-  const bestValue = entries
-    .filter((e) => frontierIds.has(e.modelId) && e.rank > 1)
-    .sort((a, b) => a.costPerTaskMicros - b.costPerTaskMicros)[0];
-  const leader = entries[0];
-
-  const header = (
-    <View>
-      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-        <MenuTrigger />
-        <View style={styles.flex}>
-          <T f="serif" size={30} lh={1.05} ls={-0.02} accessibilityRole="header">
-            Ranks
-          </T>
-        </View>
-        <IconButton icon="info" accessibilityLabel="How we rank" onPress={() => setHowOpen(true)} color={colors.ink2} />
-        <WalletPill />
-      </View>
-
-      <View style={styles.masthead}>
-        <View style={styles.liveRow}>
-          <Led color={colors.green} size={7} />
-          <T f="mono" size={12} color={colors.ink2}>
-            {lb.data ? `${intl(lb.data.totalSessions)} live sessions · Bradley–Terry` : 'Loading sessions…'}
-          </T>
-        </View>
-        <T f="serif" size={34} lh={1.06} ls={-0.02} style={styles.heroTitle}>
-          Rankings from{' '}
-          <Span f="serifItalic" color={colors.sand}>
-            real work.
-          </Span>
-        </T>
-      </View>
-
-      <ChipRow
-        options={LEADERBOARD_CATEGORIES}
-        value={cat}
-        onChange={(c) => setCat(c)}
-        accessibilityLabel="Category"
-        style={styles.chips}
-      />
-
-      {lb.offline ? <OfflineNote style={styles.offline} onRetry={() => void lb.refresh()} /> : null}
-
-      <Bento tone="cover" style={styles.podiumCard}>
-        <View style={styles.podiumHead}>
-          <Label color={colors.sand}>§ The Colonnade · Top 3</Label>
-          <Tag text="Tap pillar to chat" color={colors.ink2} bg="rgba(239,234,225,0.08)" />
-        </View>
-        {entries.length >= 3 ? (
-          <Podium
-            places={entries.slice(0, 3).map((e, i) => ({
-              key: e.modelId,
-              name: pillarName(e.name),
-              org: e.org,
-              valueLabel: pct(e.winRate),
-              place: i,
-            }))}
-            onPress={(p) => openModel(p.key)}
-          />
-        ) : (
-          <View style={styles.podiumSkeleton}>
-            {[84, 120, 60].map((h, i) => (
-              <View key={i} style={styles.podiumSkeletonCol}>
-                <Skeleton width={36} height={36} radius={11} />
-                <Skeleton width="70%" height={12} />
-                <Skeleton width="60%" height={24} />
-                <Skeleton width="62%" height={h} radius={2} />
-                <Skeleton height={42} radius={5} />
-              </View>
-            ))}
-          </View>
-        )}
-      </Bento>
-
-      {/* Value Frontier bento inspired by vigas.app Pareto chart */}
-      {leader && bestValue ? (
-        <View style={styles.paretoRow}>
-          <PressableScale onPress={() => openModel(leader.modelId)} style={styles.paretoCard} scaleTo={0.98}>
-            <Tag text="#1 Quality" color={colors.orange} />
-            <T f="sansSemi" size={14} numberOfLines={1} style={styles.paretoName}>
-              {baseModelName(leader.name)}
-            </T>
-            <T f="mono" size={11.5} color={colors.ink2}>
-              {pct(leader.winRate)} · {usd(leader.costPerTaskMicros)}/task
-            </T>
-          </PressableScale>
-          <PressableScale onPress={() => openModel(bestValue.modelId)} style={styles.paretoCard} scaleTo={0.98}>
-            <Tag text="Pareto value" color={colors.green} />
-            <T f="sansSemi" size={14} numberOfLines={1} style={styles.paretoName}>
-              {baseModelName(bestValue.name)}
-            </T>
-            <T f="mono" size={11.5} color={colors.green}>
-              {pct(bestValue.winRate)} · {usd(bestValue.costPerTaskMicros)}/task
-            </T>
-          </PressableScale>
-        </View>
-      ) : null}
-
-      <View style={styles.listHead}>
-        <Label>§ Full standings · Tap any model to test</Label>
-      </View>
-    </View>
-  );
+  const catLabel = LEADERBOARD_CATEGORIES.find((c) => c.id === cat)?.label ?? 'Overall';
+  // Best seller on the API that the podium doesn't already show.
+  const seller = featured.find((m) => !podium.some((p) => p.modelId === m.id));
+  const sellerRank = seller ? entries.find((e) => e.modelId === seller.id)?.rank : undefined;
 
   return (
     <View style={styles.root}>
-      <Animated.FlatList
-        ref={listRef}
-        data={rest}
-        keyExtractor={(e) => e.modelId}
-        ListHeaderComponent={header}
-        renderItem={({ item, index }) => (
-          <RankRow entry={item} max={max} index={index} pareto={frontierIds.has(item.modelId)} />
-        )}
-        itemLayoutAnimation={LinearTransition.duration(260)}
-        ListEmptyComponent={
-          lb.pending ? (
-            <View style={styles.pad}>
-              {[0, 1, 2, 3, 4].map((i) => (
-                <SkeletonRow key={i} square={34} />
+      <TopBar
+        right={
+          <IconPill>
+            <PillIcon
+              icon="share"
+              accessibilityLabel="Share leaderboard"
+              onPress={() => void Share.share({ message: `Vigas Ranks — ${catLabel}\n${SITE_URL}/leaderboard` }).catch(() => undefined)}
+            />
+            <PillIcon icon="infoCircle" accessibilityLabel="How we rank" onPress={() => setHowOpen(true)} />
+          </IconPill>
+        }
+      />
+
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<Refresher refreshing={lb.refreshing} onRefresh={() => void lb.refresh()} />}
+      >
+        <Animated.View entering={FadeInDown.duration(340)} style={styles.hero}>
+          <Kicker live>{lb.data ? `Vigas ranks · updated ${agoLabel(lb.data.updatedAt)}` : 'Vigas ranks'}</Kicker>
+          <T f="serif" size={44} lh={0.98} ls={-0.02} accessibilityRole="header">
+            {'Measuring AI\nin the '}
+            <Span f="serifItalic" color={colors.sand}>
+              real world.
+            </Span>
+          </T>
+          {lb.data ? (
+            <T size={13} color={colors.ink2}>
+              <T f="monoSemi" size={20} color={colors.ink}>
+                {intl(lb.data.totalSessions)}
+              </T>
+              {'  sessions ranked'}
+            </T>
+          ) : null}
+        </Animated.View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.cats}>
+          {LEADERBOARD_CATEGORIES.map((c) => {
+            const on = c.id === cat;
+            return (
+              <Pressable
+                key={c.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                onPress={() => setCat(c.id)}
+                style={[styles.cat, on && styles.catOn]}
+              >
+                {CAT_ICONS[c.id] ? <IconGlyph name={CAT_ICONS[c.id]!} on={on} /> : null}
+                <T f="sansMedium" size={14} lh={1.2} color={on ? colors.ink : colors.ink2}>
+                  {c.label}
+                </T>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <View style={styles.podiumCard}>
+          <View style={styles.podiumHead}>
+            <T f="serif" size={26} lh={1.1} accessibilityRole="header">
+              {'The podium · '}
+              <Span f="serifItalic" color={colors.sand}>
+                {catLabel}
+              </Span>
+            </T>
+            <T f="mono" size={11} color={colors.ink3}>
+              WIN SHARE
+            </T>
+          </View>
+          {podium.length === 3 ? (
+            <View style={styles.podium}>
+              {[1, 0, 2].map((i) => (
+                <PodiumPlace key={podium[i]!.modelId} entry={podium[i]!} place={i} />
               ))}
             </View>
-          ) : undefined
-        }
-        ListFooterComponent={<ApiCta />}
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<Refresher refreshing={lb.refreshing} progressViewOffset={insets.top} onRefresh={() => void lb.refresh()} />}
-      />
-      <StatusScrim />
+          ) : (
+            <Skeleton height={260} radius={16} />
+          )}
+        </View>
+
+        <View style={styles.listHead}>
+          <T f="serif" size={24} lh={1.1} accessibilityRole="header">
+            Full ranking
+          </T>
+          <View accessibilityRole="radiogroup" style={styles.sorts}>
+            {SORTS.map((s) => (
+              <Pressable
+                key={s.id}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: sort === s.id }}
+                onPress={() => setSort(s.id)}
+                style={[styles.sort, sort === s.id && styles.sortOn]}
+              >
+                <T f="sansMedium" size={12} lh={1.2} color={sort === s.id ? colors.ink : colors.ink2}>
+                  {s.label}
+                </T>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.table}>
+          {lb.pending && entries.length === 0
+            ? [0, 1, 2, 3].map((i) => (
+                <View key={i} style={styles.rowPad}>
+                  <SkeletonRow square={32} />
+                </View>
+              ))
+            : rest.map((e) => <RankRow key={e.modelId} entry={e} model={byId.get(e.modelId)} />)}
+          {seller ? <SellerRow model={seller} rank={sellerRank} /> : null}
+        </View>
+        <T f="mono" size={11} lh={1.5} color={colors.ink3}>
+          Price = $ per 1M input / output tokens on Vigas.
+        </T>
+
+        {lb.offline && lb.error ? <OfflineNote onRetry={() => void lb.refresh()} /> : null}
+      </ScrollView>
+
       <Sheet visible={howOpen} onClose={() => setHowOpen(false)} title="How we rank">
         <View style={styles.how}>
-          <T size={15} color={colors.ink2}>
-            Ranks combine anonymized gateway session telemetry with verified coding, reasoning and multimodal benchmarks.
+          <T size={15} lh={1.55} color={colors.ink2}>
+            Ranks come from real sessions on Vigas: when people compare two answers, the one they keep wins. We fit a
+            Bradley–Terry model to those wins, so a model’s score reflects who it beat, not only how often it won.
           </T>
-          <T size={15} color={colors.ink2}>
-            Ratings are computed with a Bradley–Terry model and 95% confidence intervals.{' '}
-            <T f="sansSemi" size={15}>
-              Win share
-            </T>{' '}
-            measures task quality;{' '}
-            <T f="sansSemi" size={15}>
-              Pareto value
-            </T>{' '}
-            marks models no cheaper option beats.
+          <T size={15} lh={1.55} color={colors.ink2}>
+            Win share is the percent of comparisons a model won in this category. Prices are what you pay per million
+            tokens through the Vigas API.
           </T>
-          <PressableScale
-            onPress={() => {
-              setHowOpen(false);
-              openApiConsole();
-            }}
-            style={styles.howCta}
-          >
-            <Icon name="key" size={18} color={colors.orange} />
-            <T f="sansMedium" size={15} color={colors.orangeText}>
-              Compare API cost &amp; get a key
-            </T>
-          </PressableScale>
         </View>
       </Sheet>
     </View>
   );
 }
 
-function RankRow({ entry, max, index, pareto }: { entry: LeaderboardEntry; max: number; index: number; pareto: boolean }) {
-  return (
-    <Animated.View entering={index < 10 ? FadeInDown.duration(300).delay(index * 30) : undefined} style={styles.pad}>
-      <PressableScale
-        accessibilityLabel={`Rank ${entry.rank}: ${entry.name}, ${pct(entry.winRate, 2)} win share, ${usd(entry.costPerTaskMicros)} per task. Open in Chat.`}
-        onPress={() => openModel(entry.modelId)}
-        style={styles.row}
-        scaleTo={0.985}
-      >
-        <T f="monoSemi" size={13.5} color={colors.ink3} style={styles.rank}>
-          {String(entry.rank).padStart(2, '0')}
-        </T>
-        <OrgMonogram org={entry.org} size={34} radius={10} />
-        <View style={styles.flex}>
-          <View style={styles.rowName}>
-            <T f="sansMedium" numberOfLines={1} style={styles.shrink}>
-              {baseModelName(entry.name)}
-            </T>
-            {pareto ? <Tag text="VALUE" color={colors.green} /> : null}
-          </View>
-          <View style={styles.barWrap}>
-            <FlutedBar
-              pct={(entry.winRate / max) * 100}
-              fill={pareto ? colors.sand : colors.pillar}
-              groove={pareto ? colors.sandDeep : colors.grooveDark}
-              height={7}
-              delay={index < 8 ? index * 30 : 0}
-            />
-          </View>
-        </View>
-        <View style={styles.right}>
-          <T f="monoSemi" size={13.5} color={colors.green}>
-            {pct(entry.winRate, 1)}
-          </T>
-          <T f="mono" size={11.5} color={colors.ink3}>
-            {usd(entry.costPerTaskMicros)}/task
-          </T>
-        </View>
-      </PressableScale>
-    </Animated.View>
-  );
+function IconGlyph({ name, on }: { name: IconName; on: boolean }) {
+  const { colors } = useTheme();
+  return <Icon name={name} size={15} color={on ? colors.ink : colors.ink2} />;
 }
 
-function ApiCta() {
+function PodiumPlace({ entry, place }: { entry: LeaderboardEntry; place: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const tone = pillarTone(place, colors);
   return (
     <PressableScale
-      accessibilityLabel="Estimate monthly API cost and create a Vigas key."
-      onPress={openApiConsole}
-      style={styles.cta}
-      haptic="tap"
+      accessibilityLabel={`Place ${place + 1}: ${entry.name}, ${pct(entry.winRate, 2)} win share`}
+      onPress={() => openModel(entry.modelId)}
+      style={styles.place}
     >
-      <View style={styles.ctaIcon}>
-        <Icon name="key" size={20} color={colors.onOrange} />
-      </View>
-      <View style={styles.flex}>
-        <T f="sansSemi">Call any ranked model with 1 key</T>
-        <T size={13} color={colors.ink2}>
-          $0 fee on your first $5 · Estimate monthly savings.
+      <MakerTile org={entry.org} size={40} />
+      <T f="serif" size={18} lh={1.1} align="center" numberOfLines={2} style={styles.placeName}>
+        {entry.name}
+      </T>
+      <T f="mono" size={10} color={colors.ink3} numberOfLines={1}>
+        {entry.org} · {Math.round(entry.rating)}
+      </T>
+      <T f="serif" size={28} lh={1} color={tone.value} style={styles.placePct}>
+        {pct(entry.winRate, 2)}
+      </T>
+      <FlutedPillar height={PODIUM_HEIGHTS[place] ?? 70} fill={tone.fill} groove={tone.groove} delay={place * 90} />
+      <View style={styles.plinth}>
+        <T f="serif" size={28} lh={1} color={tone.value}>
+          {roman(place + 1)}
         </T>
       </View>
-      <Icon name="chevronRight" size={20} color={colors.orangeText} />
     </PressableScale>
   );
 }
 
-const styles = StyleSheet.create({
+function RankRow({ entry, model }: { entry: LeaderboardEntry; model?: ModelListItem }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  return (
+    <Animated.View layout={LinearTransition.duration(220)} style={styles.row}>
+      <T f="serif" size={20} lh={1} color={colors.ink2} style={styles.rowNum}>
+        {roman(entry.rank)}
+      </T>
+      <MakerTile org={entry.org} size={32} />
+      <View style={styles.flex}>
+        <T f="sansSemi" size={14} numberOfLines={1}>
+          {entry.name}
+        </T>
+        <T f="mono" size={11} color={colors.ink2} numberOfLines={1}>
+          {pct(entry.winRate, 2)} ·{' '}
+          <T f="mono" size={11} color={colors.sand}>
+            {model ? priceLine(model) : 'not on API'}
+          </T>
+        </T>
+      </View>
+      {model ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${entry.name} API price`} onPress={() => openModel(entry.modelId)} style={styles.apiBtn}>
+          <T f="mono" size={11} lh={1.2}>
+            API
+          </T>
+        </Pressable>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+/** "Most used on Vigas API": a best seller can sit far down the board, so it gets its own row. */
+function SellerRow({ model, rank }: { model: ModelListItem; rank?: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.seller}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Most used on Vigas API: ${model.name}`}
+        onPress={() => openModel(model.id)}
+        style={styles.sellerMain}
+      >
+        <View style={styles.sellerIndent}>
+          <MakerTile org={model.org} size={32} />
+        </View>
+        <View style={styles.flex}>
+          <T f="monoMedium" size={10} ls={0.12} color={colors.orangeText} numberOfLines={1}>
+            MOST USED ON VIGAS API{rank ? ` · #${rank}` : ''}
+          </T>
+          <T f="sansSemi" size={14} numberOfLines={1}>
+            {model.name}
+          </T>
+          <T f="mono" size={11} color={colors.ink2} numberOfLines={1}>
+            {priceLine(model)}
+            {welcomeCreditWorks(model.id) ? ' · welcome credit OK' : ''}
+          </T>
+        </View>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Try ${model.name} in chat`} onPress={() => tryModel(model.id)} style={styles.tryBtn}>
+        <T f="sansSemi" size={12} lh={1.2} color={colors.onOrange}>
+          Try
+        </T>
+      </Pressable>
+    </View>
+  );
+}
+
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
+  scroll: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32, gap: 16 },
   flex: { flex: 1, minWidth: 0 },
-  shrink: { flexShrink: 1 },
-  pad: { paddingHorizontal: GUTTER },
-  listContent: { paddingBottom: 32 },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 10,
-    paddingRight: GUTTER,
-    paddingBottom: 4,
-  },
-  masthead: { paddingHorizontal: GUTTER, paddingTop: 6 },
-  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heroTitle: { marginTop: 6 },
-  chips: { marginTop: 16 },
-  offline: { marginTop: 14 },
-  podiumCard: { marginTop: 18, paddingHorizontal: 12, paddingBottom: 0 },
-  podiumHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, marginBottom: 8 },
-  podiumSkeleton: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  podiumSkeletonCol: { flex: 1, alignItems: 'center', gap: 8 },
-  paretoRow: { flexDirection: 'row', gap: 10, paddingHorizontal: GUTTER, marginTop: 12 },
-  paretoCard: {
-    flex: 1,
-    minWidth: 0,
-    padding: 13,
-    borderRadius: radius.lg,
+  hero: { gap: 10 },
+  bleed: { marginHorizontal: -16, flexGrow: 0 },
+  cats: { paddingHorizontal: 16, gap: 6 },
+  cat: { height: 40, paddingHorizontal: 13, borderRadius: 11, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  catOn: { backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.line2 },
+  podiumCard: {
+    borderRadius: 26,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    gap: 5,
+    paddingTop: 18,
+    paddingHorizontal: 12,
+    overflow: 'hidden',
   },
-  paretoName: { marginTop: 2 },
-  listHead: { paddingHorizontal: GUTTER, marginTop: 20, marginBottom: 6 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    paddingVertical: 12,
-    minHeight: 66,
+  podiumHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4, marginBottom: 16, gap: 8 },
+  podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  place: { flex: 1, minWidth: 0, alignItems: 'center' },
+  placeName: { marginTop: 8 },
+  placePct: { marginTop: 6, marginBottom: 10 },
+  plinth: {
+    alignSelf: 'stretch',
+    height: 48,
+    marginTop: 3,
+    backgroundColor: colors.raised,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(239,234,225,0.06)',
-  },
-  rowName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  barWrap: { marginTop: 7 },
-  rank: { width: 26 },
-  right: { alignItems: 'flex-end' },
-  cta: {
-    marginTop: 18,
-    marginHorizontal: GUTTER,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,106,26,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,106,26,0.35)',
-  },
-  ctaIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 13,
-    backgroundColor: colors.orange,
+    borderTopColor: colors.line2,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  how: { paddingHorizontal: GUTTER, paddingTop: 4, gap: 12 },
-  howCta: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
-});
+  listHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  sorts: { flexDirection: 'row', borderWidth: 1, borderColor: colors.line2, borderRadius: 11, padding: 3, backgroundColor: colors.bg2 },
+  sort: { height: 30, paddingHorizontal: 10, borderRadius: 8, justifyContent: 'center' },
+  sortOn: { backgroundColor: colors.strong },
+  table: { borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  rowPad: { padding: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  rowNum: { width: 34 },
+  apiBtn: { height: 32, paddingHorizontal: 11, borderRadius: 16, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
+  seller: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 12, backgroundColor: colors.orangeSoft },
+  sellerMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sellerIndent: { marginLeft: 34 },
+  tryBtn: { height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.orange, justifyContent: 'center' },
+  how: { gap: 12, paddingBottom: 12 },
+}));

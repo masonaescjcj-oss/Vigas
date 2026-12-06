@@ -1,110 +1,122 @@
-import { blendedCost, formatCompact, quoteTopup, timeAgo, type ApiKeySummary, type CreatedApiKey, type WalletResponse } from '@vigas/core';
+import { blendedCost, formatCompact, timeAgo, type ApiKeySummary, type CreatedApiKey, type WalletResponse } from '@vigas/core';
 import { seedModels } from '@vigas/core/seed';
 import { useLocalSearchParams, useScrollToTop } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Share, StyleSheet, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, { Easing, FadeInDown, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ConnectIdePanel, ModelsCatalogue } from '@/components/api-extras';
-import { GhostButton, KeyButton } from '@/components/buttons';
+import { ConnectIdePanel } from '@/components/api-extras';
+import { KeyButton } from '@/components/buttons';
+import { CopyRow, Headline, IconPill, Kicker, PillButton, PillIcon, SectionTitle, TopBar } from '@/components/chrome';
 import { CostCalculator } from '@/components/cost-calculator';
 import { Icon } from '@/components/icons';
-import { MenuTrigger } from '@/components/menu-drawer';
 import { IconButton } from '@/components/pressable';
 import { Refresher, StatusScrim } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { Sheet } from '@/components/sheet';
 import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { ErrorCard, SignInCard } from '@/components/states';
-import { Heading, Label, T } from '@/components/text';
-import { api, checkoutUrl, errorMessage, isUnauthorized, withTimeout } from '@/lib/api';
+import { T } from '@/components/text';
+import { api, errorMessage, isUnauthorized, withTimeout } from '@/lib/api';
+import { useAppConfig } from '@/lib/app-config';
+import { copyText } from '@/lib/copy';
 import { usd, weekdayLetter } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { mutate } from '@/lib/remote';
 import { useSession } from '@/lib/session';
 import { toast } from '@/lib/toast';
 import { useWallet, WALLET_KEY } from '@/lib/wallet';
-import { colors, GUTTER, withAlpha } from '@/theme';
+import { GUTTER, makeStyles, useTheme, withAlpha, type Palette } from '@/theme';
 
-type ApiSeg = 'console' | 'models' | 'connect';
+type Seg = 'console' | 'connect';
 
-const API_SEGMENTS = [
-  { id: 'console', label: 'Console' },
-  { id: 'models', label: 'Models' },
+const SEGMENTS = [
+  { id: 'console', label: 'Usage & keys' },
   { id: 'connect', label: 'Connect' },
 ] as const;
 
-const AMOUNTS = [10, 25, 50, 100];
+const API_BASE = 'https://api.vigas.ai/v1';
 
-const SOURCES: Record<WalletResponse['bySource'][number]['source'], { label: string; color: string }> = {
-  api: { label: 'API Gateway', color: colors.indigo },
-  retrobuild: { label: 'Sandbox', color: colors.orange },
-  chat: { label: 'Chat', color: colors.sand },
-  arena: { label: 'Eval', color: colors.teal },
-};
+function sourceMeta(source: string, c: Palette): { label: string; color: string } {
+  switch (source) {
+    case 'api':
+      return { label: 'API gateway', color: c.indigo };
+    case 'retrobuild':
+      return { label: 'RetroBuild', color: c.orange };
+    case 'chat':
+      return { label: 'Chat', color: c.sand };
+    case 'arena':
+      return { label: 'Eval', color: c.teal };
+    default:
+      return { label: source, color: c.ink2 };
+  }
+}
 
 /** Micros per token for a typical Claude Sonnet 5.5 request, used for the "≈ tokens" hint. */
 const SONNET = seedModels.find((m) => m.id === 'anthropic/claude-sonnet-5.5');
 const MICROS_PER_TOKEN = SONNET ? blendedCost(SONNET) / 3500 : 5;
 
+/**
+ * Wallet: balance, spend and API keys. There is no purchase flow in the app (Google Play and App
+ * Store rules): credits are managed in the Vigas account on the web, and the neutral notice text
+ * comes from the website (/admin/app), so it can change without an app update.
+ */
 export default function WalletScreen() {
-  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useStyles();
   const params = useLocalSearchParams<{ seg?: string; t?: string }>();
   const { token, user, signOut } = useSession();
   const wallet = useWallet();
   const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
 
-  const [seg, setSeg] = useState<ApiSeg>(params.seg === 'models' || params.seg === 'connect' ? params.seg : 'console');
+  const [seg, setSeg] = useState<Seg>(params.seg === 'connect' ? 'connect' : 'console');
   const [lastNav, setLastNav] = useState(params.t);
   if (params.t !== lastNav) {
     setLastNav(params.t);
-    if (params.seg === 'console' || params.seg === 'models' || params.seg === 'connect') setSeg(params.seg);
+    if (params.seg === 'console' || params.seg === 'connect') setSeg(params.seg);
   }
 
   return (
     <View style={styles.root}>
+      <TopBar
+        title="Wallet"
+        right={
+          token ? (
+            <IconPill>
+              <PillIcon
+                icon="logout"
+                accessibilityLabel="Sign out"
+                onPress={() =>
+                  Alert.alert('Sign out?', user?.email ? `You’re signed in as ${user.email}.` : undefined, [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+                  ])
+                }
+              />
+            </IconPill>
+          ) : undefined
+        }
+      />
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={{ paddingTop: insets.top + 18, paddingBottom: 32 }}
+        contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
-          token && seg === 'console' ? (
-            <Refresher refreshing={wallet.refreshing} progressViewOffset={insets.top} onRefresh={() => void wallet.refresh()} />
-          ) : undefined
+          token && seg === 'console' ? <Refresher refreshing={wallet.refreshing} onRefresh={() => void wallet.refresh()} /> : undefined
         }
       >
-        <View style={styles.titleRow}>
-          <MenuTrigger />
-          <T f="serif" size={38} lh={1.05} ls={-0.02} accessibilityRole="header" style={styles.flex}>
-            API Console
-          </T>
-          {token ? (
-            <IconButton
-              icon="logout"
-              accessibilityLabel="Sign out"
-              color={colors.ink2}
-              onPress={() =>
-                Alert.alert('Sign out?', user?.email ? `You’re signed in as ${user.email}.` : undefined, [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
-                ])
-              }
-            />
-          ) : null}
+        <View style={styles.pad}>
+          <Kicker live>Synced with your Vigas account</Kicker>
+          <Headline lead="One balance, " em="every model." size={38} style={styles.headline} />
+          <Segmented options={SEGMENTS} value={seg} onChange={setSeg} accessibilityLabel="Wallet section" pad={4} />
         </View>
 
-        <View style={[styles.pad, styles.segWrap]}>
-          <Segmented options={API_SEGMENTS} value={seg} onChange={setSeg} accessibilityLabel="API section" pad={4} />
-        </View>
-
-        {seg === 'models' ? (
-          <ModelsCatalogue />
-        ) : seg === 'connect' ? (
-          <ConnectIdePanel onOpenConsole={() => setSeg('console')} />
+        {seg === 'connect' ? (
+          <View style={styles.top}>
+            <ConnectIdePanel onOpenConsole={() => setSeg('console')} />
+          </View>
         ) : !token ? (
           <SignedOut />
         ) : wallet.data ? (
@@ -112,11 +124,7 @@ export default function WalletScreen() {
         ) : wallet.pending ? (
           <WalletSkeleton />
         ) : (
-          <ErrorCard
-            style={styles.top}
-            message={wallet.error ?? 'Couldn’t load your wallet.'}
-            onRetry={() => void wallet.refresh()}
-          />
+          <ErrorCard style={styles.top} message={wallet.error ?? 'Couldn’t load your wallet.'} onRetry={() => void wallet.refresh()} />
         )}
 
         {seg === 'console' && token && user?.email ? (
@@ -131,10 +139,12 @@ export default function WalletScreen() {
 }
 
 function SignedOut() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const perks = [
-    ['wallet', 'Prepaid credits across vigas.app, Chat & API'],
+    ['wallet', 'One balance for the API, Chat and RetroBuild'],
     ['key', 'OpenAI-compatible API keys with monthly caps'],
-    ['ranks', 'Usage by day and by product'],
+    ['pulse', 'Spend by day and by product'],
   ] as const;
   return (
     <View style={styles.top}>
@@ -142,7 +152,7 @@ function SignedOut() {
         icon="wallet"
         title="One balance,"
         italic="every model."
-        body="Sign in once to check your prepaid credits, inspect daily spend, and manage your API keys for vigas.app and Chat."
+        body="Sign in to see your credits, check your spend and manage your API keys."
       />
       <View style={styles.perks}>
         {perks.map(([icon, text], i) => (
@@ -161,9 +171,10 @@ function SignedOut() {
 }
 
 function WalletSkeleton() {
+  const styles = useStyles();
   return (
-    <View style={[styles.top, styles.pad, { gap: 16 }]} accessibilityLabel="Loading wallet">
-      <Skeleton height={300} radius={26} />
+    <View style={[styles.top, styles.pad, styles.gap16]} accessibilityLabel="Loading wallet">
+      <Skeleton height={230} radius={26} />
       <Skeleton height={250} radius={22} />
       <SkeletonRow square={40} />
       <SkeletonRow square={40} />
@@ -172,15 +183,15 @@ function WalletSkeleton() {
 }
 
 function Loaded({ wallet }: { wallet: WalletResponse }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const config = useAppConfig();
   const { expire } = useSession();
-  const [amount, setAmount] = useState(25);
   const [keySheet, setKeySheet] = useState(false);
   const [limitKey, setLimitKey] = useState<ApiKeySummary | null>(null);
 
-  const amountMicros = amount * 1_000_000;
-  const quote = quoteTopup(amountMicros, wallet.lifetimeTopupMicros, wallet.feeBps);
   const tokens = wallet.balanceMicros / MICROS_PER_TOKEN;
-
+  const monthSpend = wallet.keys.reduce((s, k) => s + k.spentThisMonthMicros, 0);
   const week = wallet.week.slice(-7);
   const weekTotal = week.reduce((s, d) => s + d.costMicros, 0);
   const weekMax = Math.max(...week.map((d) => d.costMicros), 1);
@@ -189,22 +200,7 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
     sources.reduce((s, x) => s + x.costMicros, 0),
     1,
   );
-
-  // Google Play policy compliant: no in-app billing/purchase inside the Android app.
-  // Hand off cleanly to the external vigas.app dashboard for AvexPay checkout.
-  const openWebCheckout = async () => {
-    const url = checkoutUrl(amount);
-    haptics.tap();
-    try {
-      await WebBrowser.openBrowserAsync(url, { toolbarColor: colors.bg, controlsColor: colors.orange });
-    } catch {
-      try {
-        await Linking.openURL(url);
-      } catch {
-        toast('Could not open vigas.app in browser.', 'error');
-      }
-    }
-  };
+  const notice = config.billingNotice.en.trim();
 
   const revoke = (k: ApiKeySummary) => {
     Alert.alert(`Revoke “${k.name}”?`, 'Apps using this key stop working immediately.', [
@@ -232,50 +228,44 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
       <Animated.View entering={FadeInDown.duration(380)} style={styles.balanceCard}>
         <View pointerEvents="none" style={[styles.ring, styles.ringOuter]} />
         <View pointerEvents="none" style={[styles.ring, styles.ringInner]} />
-        <Label>Available credits</Label>
-        <T f="serif" size={60} lh={1.05} ls={-0.03} style={styles.balance} numberOfLines={1} adjustsFontSizeToFit accessibilityLabel={`Balance ${usd(wallet.balanceMicros)}`}>
+        <Kicker color={colors.invInk2}>Available credits</Kicker>
+        <T
+          f="serif"
+          size={60}
+          lh={1.05}
+          ls={-0.03}
+          color={colors.invInk}
+          style={styles.balance}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          accessibilityLabel={`Balance ${usd(wallet.balanceMicros)}`}
+        >
           {usd(wallet.balanceMicros)}
         </T>
-        <T f="mono" size={12} color={colors.ink3}>
-          ≈ {formatCompact(Math.round(tokens))} tokens · API & vigas.app/chat
+        <T f="mono" size={12} color={colors.invInk2}>
+          ≈ {formatCompact(Math.round(tokens))} tokens on a typical model
         </T>
-
-        <View accessibilityRole="radiogroup" accessibilityLabel="Top-up amount" style={styles.amounts}>
-          {AMOUNTS.map((a) => {
-            const on = a === amount;
-            return (
-              <Pressable
-                key={a}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={`$${a}`}
-                onPress={() => {
-                  if (!on) haptics.select();
-                  setAmount(a);
-                }}
-                style={[styles.amount, on ? styles.amountOn : styles.amountOff]}
-              >
-                <T f="monoMedium" size={15} color={on ? colors.orangeText : colors.ink}>
-                  ${a}
-                </T>
-              </Pressable>
-            );
-          })}
+        <View style={styles.stats}>
+          <Stat label="This month" value={usd(monthSpend)} />
+          <View style={styles.statRule} />
+          <Stat label="Last 7 days" value={usd(weekTotal)} />
+          <View style={styles.statRule} />
+          <Stat label="API keys" value={String(wallet.keys.length)} />
         </View>
-        <KeyButton label={`Top up ${usd(amountMicros)} on vigas.app ↗`} height={54} radius={16} fontSize={15} onPress={() => void openWebCheckout()} />
-        <T f="mono" size={12} color={colors.ink3} align="center" style={styles.fee}>
-          {quote.feeMicros > 0
-            ? `${usd(quote.feeMicros)} fee · ${usd(quote.totalMicros)} total on web`
-            : quote.freeMicros > 0
-              ? 'No fee on your first $5'
-              : 'No fee'}
-          {'\nAvexPay.net (Crypto · Telegram Stars) in your browser'}
-        </T>
       </Animated.View>
+
+      {notice ? (
+        <Animated.View entering={FadeInDown.duration(380).delay(40)} style={styles.notice} accessibilityRole="text">
+          <Icon name="globe" size={18} color={colors.sand} />
+          <T size={13} lh={1.45} color={colors.ink2} style={styles.flex}>
+            {notice}
+          </T>
+        </Animated.View>
+      ) : null}
 
       <Animated.View entering={FadeInDown.duration(380).delay(80)} style={styles.card}>
         <View style={styles.spaceBetween}>
-          <Heading>This week</Heading>
+          <Kicker>Spend · last 7 days</Kicker>
           <T f="mono" size={14}>
             {usd(weekTotal)}
           </T>
@@ -297,7 +287,7 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
             </T>
           ) : (
             sources.map((s) => {
-              const meta = SOURCES[s.source] ?? { label: s.source, color: colors.ink2 };
+              const meta = sourceMeta(s.source, colors);
               return (
                 <View key={s.source}>
                   <View style={styles.spaceBetween}>
@@ -317,45 +307,47 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
       </Animated.View>
 
       <Animated.View entering={FadeInDown.duration(380).delay(160)} style={styles.keys}>
-        <View style={[styles.spaceBetween, styles.keysHead]}>
-          <View>
-            <Heading>API keys</Heading>
-            <T f="mono" size={11} color={colors.ink3}>
-              Base URL: https://api.vigas.ai/v1
-            </T>
-          </View>
-          <GhostButton label="New key" icon={<Icon name="plus" size={16} />} onPress={() => setKeySheet(true)} />
-        </View>
+        <SectionTitle lead="API " em="keys" />
+        <CopyRow icon="keyRound" value={API_BASE} onCopy={() => void copyText(API_BASE, 'Base URL copied')} />
         {wallet.keys.length === 0 ? (
           <T size={14} color={colors.ink3} style={styles.noKeys}>
             No keys yet. Create one to call the Vigas API from your own apps.
           </T>
         ) : (
-          wallet.keys.map((k) => {
-            const limit = k.monthlyLimitMicros ?? null;
-            return (
-              <Animated.View key={k.id} layout={LinearTransition.duration(220)} style={styles.keyRow}>
-                <View style={styles.keyIcon}>
-                  <Icon name="key" size={18} color={colors.indigo} />
-                </View>
-                <Pressable style={styles.flex} onPress={() => setLimitKey(k)} accessibilityLabel={`Set monthly limit for ${k.name}`}>
-                  <T f="sansMedium" numberOfLines={1}>
-                    {k.name}
-                  </T>
-                  <T f="mono" size={12} color={colors.ink3} numberOfLines={1}>
-                    {k.display}
-                  </T>
-                  <T f="mono" size={12} color={colors.ink2}>
-                    {usd(k.spentThisMonthMicros)}
-                    {limit ? ` / ${usd(limit)} cap` : ' · No limit'}
-                    {k.lastUsedAt ? ` · Used ${timeAgo(k.lastUsedAt)}` : ''}
-                  </T>
-                </Pressable>
-                <IconButton icon="trash" variant="tile" iconSize={17} color={colors.ink2} accessibilityLabel={`Revoke ${k.name}`} onPress={() => revoke(k)} />
-              </Animated.View>
-            );
-          })
+          <View>
+            {wallet.keys.map((k) => {
+              const limit = k.monthlyLimitMicros ?? null;
+              const used = limit ? Math.min(100, (k.spentThisMonthMicros / limit) * 100) : 0;
+              return (
+                <Animated.View key={k.id} layout={LinearTransition.duration(220)} style={styles.keyRow}>
+                  <View style={styles.keyIcon}>
+                    <Icon name="keyRound" size={18} color={colors.indigo} />
+                  </View>
+                  <Pressable style={styles.flex} onPress={() => setLimitKey(k)} accessibilityLabel={`Set monthly limit for ${k.name}`}>
+                    <T f="sansMedium" numberOfLines={1}>
+                      {k.name}
+                    </T>
+                    <T f="mono" size={12} color={colors.ink3} numberOfLines={1}>
+                      {k.display}
+                      {k.lastUsedAt ? ` · used ${timeAgo(k.lastUsedAt)}` : ' · never used'}
+                    </T>
+                    <T f="mono" size={12} color={colors.ink2}>
+                      {usd(k.spentThisMonthMicros)}
+                      {limit ? ` of ${usd(limit)} this month` : ' this month · no cap'}
+                    </T>
+                    {limit ? (
+                      <View style={styles.capTrack}>
+                        <View style={[styles.capFill, { width: `${used}%`, backgroundColor: used >= 90 ? colors.red : colors.green }]} />
+                      </View>
+                    ) : null}
+                  </Pressable>
+                  <IconButton icon="trash" variant="tile" iconSize={17} color={colors.ink2} accessibilityLabel={`Revoke ${k.name}`} onPress={() => revoke(k)} />
+                </Animated.View>
+              );
+            })}
+          </View>
         )}
+        <PillButton label="New API key" icon="plus" variant="ink" height={48} onPress={() => setKeySheet(true)} />
       </Animated.View>
 
       <Animated.View entering={FadeInDown.duration(380).delay(200)} style={[styles.pad, styles.calcWrap]}>
@@ -368,7 +360,23 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
   );
 }
 
+function Stat({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.stat}>
+      <T f="monoMedium" size={10} ls={0.12} upper color={colors.invInk2}>
+        {label}
+      </T>
+      <T f="mono" size={15} color={colors.invInk} numberOfLines={1}>
+        {value}
+      </T>
+    </View>
+  );
+}
+
 function GrowBar({ height, color, delay }: { height: number; color: string; delay: number }) {
+  const styles = useStyles();
   const h = useSharedValue(0);
   useEffect(() => {
     h.set(withDelay(delay, withTiming(height, { duration: 550, easing: Easing.out(Easing.cubic) })));
@@ -378,6 +386,7 @@ function GrowBar({ height, color, delay }: { height: number; color: string; dela
 }
 
 function GrowWidth({ pct, color }: { pct: number; color: string }) {
+  const styles = useStyles();
   const w = useSharedValue(0);
   useEffect(() => {
     w.set(withTiming(pct, { duration: 600, easing: Easing.out(Easing.cubic) }));
@@ -387,6 +396,8 @@ function GrowWidth({ pct, color }: { pct: number; color: string }) {
 }
 
 function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { expire } = useSession();
   const [name, setName] = useState('');
   const [limit, setLimit] = useState('');
@@ -408,9 +419,7 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
     }
     setBusy(true);
     try {
-      const key = await withTimeout(
-        api.createKey(name.trim() || 'Android key', parsedLimit ? Math.round(parsedLimit * 100) * 10_000 : null),
-      );
+      const key = await withTimeout(api.createKey(name.trim() || 'Mobile key', parsedLimit ? Math.round(parsedLimit * 100) * 10_000 : null));
       const { key: _secret, ...summary } = key;
       mutate<WalletResponse>(WALLET_KEY, (prev) => (prev ? { ...prev, keys: [summary, ...prev.keys] } : prev));
       setCreated(key);
@@ -430,30 +439,33 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
         {created ? (
           <>
             <View style={styles.warn}>
-              <Icon name="info" size={18} color={colors.sand} />
+              <Icon name="eyeOff" size={18} color={colors.sand} />
               <T size={14} color={colors.ink2} style={styles.flex}>
-                Copy it now — for your security Vigas never shows a key again. Long-press the key to select it.
+                Copy it now. Vigas stores only a hash, so this key can’t be shown again.
               </T>
             </View>
             <View style={styles.secretBox}>
-              <T f="mono" size={14} lh={1.5} selectable accessibilityLabel="API key">
+              <T f="mono" size={14} lh={1.5} color={colors.codeInk} selectable accessibilityLabel="API key">
                 {created.key}
               </T>
             </View>
             <View style={styles.sheetActions}>
-              <GhostButton
+              <PillButton label="Copy" icon="copy" variant="outline" height={48} flex onPress={() => void copyText(created.key, 'Key copied')} />
+              <PillButton
                 label="Share"
-                icon={<Icon name="share" size={16} />}
-                style={styles.flex}
+                icon="share"
+                variant="outline"
+                height={48}
+                flex
                 onPress={() => void Share.share({ message: created.key }).catch(() => undefined)}
               />
-              <KeyButton label="Done" style={styles.flex} onPress={close} />
             </View>
+            <KeyButton label="Done" height={50} fontSize={16} onPress={close} />
           </>
         ) : (
           <>
             <T size={14} color={colors.ink2}>
-              Keys work with any OpenAI-compatible SDK (https://api.vigas.ai/v1). Spend comes from this wallet.
+              Keys work with any OpenAI-compatible SDK ({API_BASE}). Usage is charged to this wallet.
             </T>
             <TextInput
               value={name}
@@ -490,6 +502,8 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
 }
 
 function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; onClose: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { expire } = useSession();
   const [syncedId, setSyncedId] = useState<string | null>(null);
   const [limit, setLimit] = useState('');
@@ -507,12 +521,7 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
     try {
       await withTimeout(api.updateKeyLimit(keyItem.id, nextMicros));
       mutate<WalletResponse>(WALLET_KEY, (prev) =>
-        prev
-          ? {
-              ...prev,
-              keys: prev.keys.map((x) => (x.id === keyItem.id ? { ...x, monthlyLimitMicros: nextMicros } : x)),
-            }
-          : prev,
+        prev ? { ...prev, keys: prev.keys.map((x) => (x.id === keyItem.id ? { ...x, monthlyLimitMicros: nextMicros } : x)) } : prev,
       );
       haptics.success();
       toast(nextMicros ? `Limit set to ${usd(nextMicros)}` : 'Monthly limit removed', 'success');
@@ -531,7 +540,7 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
       {keyItem ? (
         <View style={styles.sheetBody}>
           <T size={14} color={colors.ink2}>
-            Set a monthly USD cap for this key ($1 – $100,000), or leave empty for unlimited.
+            Set a monthly USD cap for this key ($1 – $100,000), or leave it empty for no cap.
           </T>
           <TextInput
             value={limit}
@@ -544,11 +553,12 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
             style={styles.input}
           />
           <View style={styles.sheetActions}>
-            <GhostButton label="No limit" style={styles.flex} onPress={() => void save(null)} />
-            <KeyButton
-              label="Save cap"
-              style={styles.flex}
-              loading={busy}
+            <PillButton label="No limit" variant="outline" height={48} flex onPress={() => void save(null)} />
+            <PillButton
+              label={busy ? 'Saving…' : 'Save cap'}
+              height={48}
+              flex
+              disabled={busy}
               onPress={() => {
                 const raw = limit.trim();
                 const parsed = raw ? Number(raw) : null;
@@ -566,43 +576,44 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
+  content: { paddingTop: 8, paddingBottom: 40 },
   flex: { flex: 1, minWidth: 0 },
   pad: { paddingHorizontal: GUTTER },
+  gap16: { gap: 16 },
+  headline: { marginTop: 10, marginBottom: 18 },
   top: { marginTop: 18 },
-  segWrap: { marginTop: 14 },
   calcWrap: { marginTop: 22 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 10, paddingRight: 12 },
   signedAs: { marginTop: 24 },
   perks: { marginTop: 18, marginHorizontal: GUTTER, gap: 4 },
-  perk: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(239,234,225,0.06)' },
-  perkIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: withAlpha(colors.indigo, 0.14),
-  },
+  perk: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.lineSoft },
+  perkIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.indigoSoft },
   balanceCard: {
     marginHorizontal: GUTTER,
-    padding: 20,
+    padding: 22,
     borderRadius: 26,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: 'rgba(239,234,225,0.1)',
+    backgroundColor: colors.invBg,
     overflow: 'hidden',
   },
   ring: { position: 'absolute', borderRadius: 999, borderWidth: 1 },
-  ringOuter: { right: -30, top: -30, width: 150, height: 150, borderColor: 'rgba(255,106,26,0.25)' },
-  ringInner: { right: -6, top: -6, width: 100, height: 100, borderColor: 'rgba(255,106,26,0.18)' },
-  balance: { marginTop: 8, marginBottom: 4 },
-  amounts: { flexDirection: 'row', gap: 6, marginTop: 18, marginBottom: 10 },
-  amount: { flex: 1, height: 48, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  amountOn: { backgroundColor: colors.orangeSoft, borderColor: colors.orange },
-  amountOff: { backgroundColor: colors.bg2, borderColor: colors.line2 },
-  fee: { marginTop: 10 },
+  ringOuter: { right: -36, top: -36, width: 160, height: 160, borderColor: 'rgba(255,90,31,0.35)' },
+  ringInner: { right: -8, top: -8, width: 104, height: 104, borderColor: 'rgba(255,90,31,0.18)' },
+  balance: { marginTop: 10, marginBottom: 4 },
+  stats: { flexDirection: 'row', alignItems: 'stretch', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: withAlpha(colors.invInk, 0.12) },
+  stat: { flex: 1, gap: 4 },
+  statRule: { width: 1, backgroundColor: withAlpha(colors.invInk, 0.12), marginHorizontal: 12 },
+  notice: {
+    marginTop: 12,
+    marginHorizontal: GUTTER,
+    flexDirection: 'row',
+    gap: 10,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: colors.sandSoft,
+    borderWidth: 1,
+    borderColor: colors.sandEdge,
+  },
   card: {
     marginTop: 16,
     marginHorizontal: GUTTER,
@@ -612,32 +623,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  spaceBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  spaceBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   weekBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, height: 110, marginTop: 16 },
   weekCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 6, height: '100%' },
   weekBar: { width: '100%', borderRadius: 6 },
   sources: { gap: 10, marginTop: 18 },
   track: { height: 6, borderRadius: 3, backgroundColor: colors.raised, marginTop: 6, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
-  keys: { marginTop: 16, marginHorizontal: GUTTER },
-  keysHead: { alignItems: 'center', marginBottom: 6 },
-  noKeys: { paddingVertical: 12 },
-  keyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(239,234,225,0.06)',
-  },
-  keyIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: withAlpha(colors.indigo, 0.14),
-  },
+  keys: { marginTop: 26, marginHorizontal: GUTTER, gap: 12 },
+  noKeys: { paddingVertical: 4 },
+  keyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.lineSoft },
+  keyIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.indigoSoft },
+  capTrack: { height: 4, borderRadius: 2, backgroundColor: colors.raised, marginTop: 6, overflow: 'hidden' },
+  capFill: { height: '100%', borderRadius: 2 },
   sheetBody: { paddingHorizontal: GUTTER, paddingTop: 6, gap: 14 },
   input: {
     height: 52,
@@ -650,15 +648,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_400Regular',
     fontSize: 16,
   },
-  warn: {
-    flexDirection: 'row',
-    gap: 10,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: withAlpha(colors.sand, 0.08),
-    borderWidth: 1,
-    borderColor: withAlpha(colors.sand, 0.3),
-  },
-  secretBox: { padding: 14, borderRadius: 14, backgroundColor: colors.code, borderWidth: 1, borderColor: colors.line2 },
-  sheetActions: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-});
+  warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.sandSoft, borderWidth: 1, borderColor: colors.sandEdge },
+  secretBox: { padding: 14, borderRadius: 14, backgroundColor: colors.code, borderWidth: 1, borderColor: colors.codeLine },
+  sheetActions: { flexDirection: 'row', gap: 10 },
+}));

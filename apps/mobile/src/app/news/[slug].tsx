@@ -2,7 +2,7 @@ import type { Article, Cover, LeaderboardEntry, ModelListItem } from '@vigas/cor
 import { formatPricePerMillion, initials } from '@vigas/core';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { Share, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -31,11 +31,13 @@ import { baseModelName, navStamp, pct, shortDate, splitTitle } from '@/lib/forma
 import { haptics } from '@/lib/haptics';
 import { useRemote } from '@/lib/remote';
 import { toggleSaved, useIsSaved } from '@/lib/saved';
-import { colors, GUTTER } from '@/theme';
+import { GUTTER, makeStyles, useTheme } from '@/theme';
 
 const HEADER_H = 60;
 
 export default function ArticleScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { slug = '' } = useLocalSearchParams<{ slug: string }>();
   const insets = useSafeAreaInsets();
   const saved = useIsSaved(slug);
@@ -173,6 +175,8 @@ function chartRows(a: Article, entries: LeaderboardEntry[]): ChartRow[] | null {
 }
 
 function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[] | null }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [main, tail] = splitTitle(a.title);
   // Chart after the first paragraph, pull quote after the second (or the last block of a short story).
   const blocks = parseBlocks(a.body);
@@ -263,6 +267,8 @@ function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[
 
 /** The design's cover art: sun discs in the story color behind the Vigas colonnade, on a dot grid. */
 function Hero({ cover }: { cover: Cover }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.hero} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <DotGrid spacing={14} opacity={0.07} />
@@ -290,6 +296,8 @@ function Hero({ cover }: { cover: Cover }) {
 }
 
 function ChartBar({ row, max, index }: { row: ChartRow; max: number; index: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const w = useSharedValue(0);
   useEffect(() => {
     w.set(withDelay(200 + index * 90, withTiming((row.value / max) * 100, { duration: 700, easing: Easing.out(Easing.cubic) })));
@@ -311,6 +319,7 @@ function ChartBar({ row, max, index }: { row: ChartRow; max: number; index: numb
 }
 
 function WinShareChart({ rows }: { rows: ChartRow[] }) {
+  const styles = useStyles();
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <Animated.View
@@ -332,6 +341,7 @@ function WinShareChart({ rows }: { rows: ChartRow[] }) {
 }
 
 function ArticleSkeleton() {
+  const styles = useStyles();
   return (
     <View style={[styles.pad, { gap: 14, paddingTop: 20 }]} accessibilityLabel="Loading story">
       <Skeleton width={120} height={14} />
@@ -346,7 +356,7 @@ function ArticleSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1, minWidth: 0 },
   pad: { paddingHorizontal: GUTTER },
@@ -361,7 +371,7 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 8,
     paddingBottom: 8,
-    backgroundColor: 'rgba(18,17,15,0.94)',
+    backgroundColor: colors.scrim,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
@@ -389,7 +399,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(239,234,225,0.1)',
+    borderColor: colors.line2,
   },
   chartRows: { gap: 6, marginTop: 12 },
   chartRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -411,13 +421,13 @@ const styles = StyleSheet.create({
     paddingRight: 8,
     paddingLeft: 16,
     borderRadius: 22,
-    backgroundColor: 'rgba(28,27,24,0.97)',
+    backgroundColor: colors.float,
     borderWidth: 1,
     borderColor: colors.line2,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOpacity: 0.7,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 20 },
     elevation: 16,
   },
-});
+}));

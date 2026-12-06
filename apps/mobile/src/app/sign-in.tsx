@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useRef, useState, type ReactNode, type Ref } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -15,7 +15,7 @@ import { apiConfigured, errorMessage, SITE_URL, SUPABASE_URL } from '@/lib/api';
 import { haptics } from '@/lib/haptics';
 import { EmailVerificationRequiredError, useSession } from '@/lib/session';
 import { toast } from '@/lib/toast';
-import { colors, GUTTER, withAlpha } from '@/theme';
+import { GUTTER, makeStyles, useTheme, withAlpha } from '@/theme';
 
 type Mode = 'signin' | 'signup';
 type AuthView = 'signin' | 'signup' | 'verify' | 'forgot' | 'recovery';
@@ -49,6 +49,8 @@ function GoogleMark({ size = 18 }: { size?: number }) {
 }
 
 export default function SignInScreen() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string }>();
   const { signIn, signUp, verifyEmailOtp, resendSignUpOtp, exchangeAccessToken, requestPasswordReset, resetPasswordWithOtp } = useSession();
@@ -652,6 +654,8 @@ export default function SignInScreen() {
 }
 
 function ErrorBox({ message }: { message: string }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeIn.duration(180)} style={styles.error} accessibilityLiveRegion="polite">
       <Icon name="info" size={16} color={colors.red} />
@@ -673,6 +677,8 @@ interface FieldProps extends TextInputProps {
 }
 
 function Field({ label, labelRight, trailing, hint, hintError, invalid, style, ref, ...input }: FieldProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
@@ -703,7 +709,7 @@ function Field({ label, labelRight, trailing, hint, hintError, invalid, style, r
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1, minWidth: 0 },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 6, paddingRight: GUTTER },
@@ -790,4 +796,4 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   linkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-});
+}));

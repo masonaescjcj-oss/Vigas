@@ -3,12 +3,13 @@ import { useId } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg';
 
-import { colors } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 import { T } from './text';
 
 /** `radial-gradient(rgba(239,234,225,.1) 1px, transparent 1.2px)` tiled every `spacing` px. */
 export function DotGrid({ spacing = 12, opacity = 0.1 }: { spacing?: number; opacity?: number }) {
+  const { colors } = useTheme();
   const id = `dots${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
@@ -30,6 +31,8 @@ export interface NewsCoverProps {
 
 /** Typographic cover: a big figure and a small caption on a dot grid — no photos. */
 export function NewsCover({ cover, variant = 'card', style }: NewsCoverProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const card = variant === 'card';
   return (
     <View
@@ -48,7 +51,7 @@ export function NewsCover({ cover, variant = 'card', style }: NewsCoverProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     height: 136,
     backgroundColor: colors.cover,
@@ -69,4 +72,4 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     overflow: 'hidden',
   },
-});
+}));

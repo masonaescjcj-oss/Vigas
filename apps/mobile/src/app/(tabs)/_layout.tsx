@@ -1,9 +1,10 @@
 import { Tabs } from 'expo-router/js-tabs';
 
 import { VigasTabBar } from '@/components/tab-bar';
-import { colors } from '@/theme';
+import { useTheme } from '@/theme';
 
 export default function TabsLayout() {
+  const { colors } = useTheme();
   return (
     <Tabs
       backBehavior="history"

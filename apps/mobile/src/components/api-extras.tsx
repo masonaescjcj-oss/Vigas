@@ -1,31 +1,16 @@
-import { formatContext, formatPricePerMillion, MODEL_TAGS, type ModelListItem, type ModelTag } from '@vigas/core';
-import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Share, View } from 'react-native';
 
-import { api } from '@/lib/api';
-import { fallbackModels } from '@/lib/fallback';
 import { haptics } from '@/lib/haptics';
-import { intl, navStamp } from '@/lib/format';
-import { useRemote } from '@/lib/remote';
-import { colors, GUTTER, orgMark, radius } from '@/theme';
+import { GUTTER, makeStyles, radius, useTheme } from '@/theme';
 
-import { CodeWell, Led, SpecStrip, Tag } from './boxes';
+import { CodeWell, Led, Tag } from './boxes';
 import { KeyButton } from './buttons';
-import { ChipRow } from './chips';
 import { CostCalculator } from './cost-calculator';
 import { Icon } from './icons';
-import { Monogram } from './monogram';
-import { IconButton, PressableScale } from './pressable';
-import { EmptyState } from './states';
 import { Label, Span, T } from './text';
 
 type ConnectClient = 'cursor' | 'cline' | 'claude' | 'n8n';
-
-const MODEL_CHIPS: { id: 'All' | ModelTag; label: string }[] = [
-  { id: 'All', label: 'All' },
-  ...MODEL_TAGS.map((t) => ({ id: t, label: t[0]!.toUpperCase() + t.slice(1) })),
-];
 
 const CONNECT_TABS: { id: ConnectClient; label: string; snippet: string; note: string }[] = [
   {
@@ -54,102 +39,10 @@ const CONNECT_TABS: { id: ConnectClient; label: string; snippet: string; note: s
   },
 ];
 
-/** Searchable 26-model catalogue with live per-1M pricing inside the API Console tab. */
-export function ModelsCatalogue() {
-  const [query, setQuery] = useState('');
-  const [tag, setTag] = useState<'All' | ModelTag>('All');
-  const models = useRemote('models', () => api.models(), { fallback: fallbackModels });
-
-  const all = models.data?.items ?? [];
-  const q = query.trim().toLowerCase();
-  const rows = all.filter(
-    (m) => (tag === 'All' || m.tags.includes(tag)) && (!q || `${m.name} ${m.id} ${m.org}`.toLowerCase().includes(q)),
-  );
-
-  return (
-    <View style={styles.section}>
-      <View style={styles.pad}>
-        <SpecStrip
-          items={[
-            { label: 'Gateway', value: 'api.vigas.ai', color: colors.orangeText },
-            { label: 'Fee', value: '0% first $5', color: colors.green },
-            { label: 'Routing', value: 'Auto-failover' },
-          ]}
-        />
-        <View style={styles.search}>
-          <Icon name="search" size={19} color={colors.ink3} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={all.length ? `Search ${intl(all.length)} models & API prices` : 'Search models'}
-            placeholderTextColor={colors.ink3}
-            accessibilityLabel="Search models"
-            returnKeyType="search"
-            autoCorrect={false}
-            selectionColor={colors.orange}
-            cursorColor={colors.orange}
-            style={styles.input}
-          />
-          {query ? (
-            <IconButton icon="close" accessibilityLabel="Clear search" size={38} iconSize={17} color={colors.ink2} onPress={() => setQuery('')} />
-          ) : null}
-        </View>
-      </View>
-
-      <ChipRow options={MODEL_CHIPS} value={tag} onChange={setTag} accessibilityLabel="Model capability" style={styles.chips} height={36} />
-
-      <View style={styles.pad}>
-        <Label style={styles.countLbl}>{`${rows.length} models · tap any model to test in Chat`}</Label>
-        {rows.length ? (
-          rows.map((m) => <ModelRow key={m.id} model={m} />)
-        ) : (
-          <EmptyState title="No matching models" body={`Nothing matched “${query.trim()}”.`} />
-        )}
-      </View>
-    </View>
-  );
-}
-
-function ModelRow({ model }: { model: ModelListItem }) {
-  const chg = model.priceChange24h;
-  const badgeColor = chg < 0 ? colors.green : chg > 0 ? colors.red : colors.ink3;
-  const badgeText = chg < 0 ? `▼ ${Math.abs(chg)}%` : chg > 0 ? `▲ ${chg}%` : '—';
-  const mark = orgMark(model.org);
-  return (
-    <PressableScale
-      accessibilityLabel={`${model.name} by ${model.org}. Open in Chat`}
-      onPress={() => {
-        haptics.select();
-        router.navigate({ pathname: '/chat', params: { model: model.id, t: navStamp() } });
-      }}
-      scaleTo={0.985}
-      style={styles.modelRow}
-    >
-      <Monogram letter={mark.letter} color={mark.color} size={44} radius={12} />
-      <View style={styles.flex}>
-        <View style={styles.modelHead}>
-          <T f="sansSemi" numberOfLines={1} style={styles.flex}>
-            {model.name}
-          </T>
-          <T f="monoSemi" size={11} color={badgeColor}>
-            {badgeText}
-          </T>
-        </View>
-        <T f="mono" size={11.5} color={colors.ink3} numberOfLines={1}>
-          {model.id}
-        </T>
-        <T f="mono" size={11.5} color={colors.ink2}>
-          {formatContext(model.contextLength)} · IN {formatPricePerMillion(model.inputPerMillionMicros)} · OUT{' '}
-          {formatPricePerMillion(model.outputPerMillionMicros)}
-        </T>
-      </View>
-      <Icon name="chevronRight" size={17} color={colors.ink3} />
-    </PressableScale>
-  );
-}
-
 /** 30-second IDE Connect LCD box + full Cost Estimator inside the API Console tab. */
 export function ConnectIdePanel({ onOpenConsole }: { onOpenConsole: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [tab, setTab] = useState<ConnectClient>('cursor');
   const active = CONNECT_TABS.find((c) => c.id === tab) ?? CONNECT_TABS[0]!;
 
@@ -186,7 +79,7 @@ export function ConnectIdePanel({ onOpenConsole }: { onOpenConsole: () => void }
           })}
         </ScrollView>
         <CodeWell caption={active.note} meta={<Tag text="OPENAI V1" color={colors.green} />}>
-          <T f="mono" size={11.5} lh={1.55} color={colors.bodySoft} selectable>
+          <T f="mono" size={11.5} lh={1.55} color={colors.codeInk} selectable>
             {active.snippet}
           </T>
         </CodeWell>
@@ -217,35 +110,10 @@ export function ConnectIdePanel({ onOpenConsole }: { onOpenConsole: () => void }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, minWidth: 0 },
   pad: { paddingHorizontal: GUTTER },
   section: { marginTop: 18 },
-  search: {
-    marginTop: 12,
-    height: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingLeft: 16,
-    paddingRight: 6,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: 'rgba(239,234,225,0.1)',
-  },
-  input: { flex: 1, minWidth: 0, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 15.5, paddingVertical: 0, height: 48 },
-  chips: { marginTop: 12 },
-  countLbl: { marginTop: 16, marginBottom: 8 },
-  modelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(239,234,225,0.06)',
-  },
-  modelHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   connectStack: { gap: 18 },
   connectBox: {
     padding: 16,
@@ -278,4 +146,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line2,
   },
-});
+}));

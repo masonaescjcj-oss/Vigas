@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-
 import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 import { IconButton } from './pressable';
 import { Heading } from './text';
@@ -19,6 +19,8 @@ export interface SheetProps {
 
 /** Bottom sheet on a dimmed backdrop. Back button and backdrop tap close it. */
 export function Sheet({ visible, onClose, title, children, maxHeight = '88%' }: SheetProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
@@ -44,9 +46,9 @@ export function Sheet({ visible, onClose, title, children, maxHeight = '88%' }: 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(5,5,4,0.62)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: colors.backdrop },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
@@ -59,4 +61,4 @@ const styles = StyleSheet.create({
   handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.line3, marginBottom: 6 },
   head: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8 },
   title: { flex: 1 },
-});
+}));
