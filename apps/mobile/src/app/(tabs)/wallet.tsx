@@ -691,6 +691,7 @@ const useStyles = makeStyles((colors) => ({
   capFill: { height: '100%', borderRadius: 2 },
   sheetBody: { paddingHorizontal: GUTTER, paddingTop: 6, gap: 14 },
   input: {
+    outlineWidth: 0,
     height: 52,
     borderRadius: 14,
     borderWidth: 1,

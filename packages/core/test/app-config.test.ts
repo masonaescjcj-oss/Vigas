@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appUpdateState, compareAppVersions, DEFAULT_APP_CONFIG, normalizeAppConfig } from '../src';
+import { appUpdateState, compareAppVersions, dealSavingsPercent, DEFAULT_APP_CONFIG, normalizeAppConfig } from '../src';
 
 describe('normalizeAppConfig', () => {
   it('fills every default from an empty value', () => {
@@ -19,6 +19,40 @@ describe('normalizeAppConfig', () => {
   it('falls back to defaults on invalid data', () => {
     expect(normalizeAppConfig({ minAppVersion: 'latest' })).toEqual(DEFAULT_APP_CONFIG);
     expect(normalizeAppConfig({ announcement: { route: 'https://evil.example' } })).toEqual(DEFAULT_APP_CONFIG);
+  });
+});
+
+describe('deals', () => {
+  it('defaults to no deals and a required sign-in', () => {
+    const c = normalizeAppConfig(null);
+    expect(c.deals).toEqual({ enabled: true, items: [] });
+    expect(c.requireSignIn).toBe(true);
+  });
+
+  it('keeps stored deals with their defaults', () => {
+    const c = normalizeAppConfig({
+      deals: {
+        items: [{ modelId: 'anthropic/claude-fable-5', listInputPerMillionMicros: 15_000_000, listOutputPerMillionMicros: 75_000_000 }],
+      },
+    });
+    expect(c.deals.items[0]).toMatchObject({ modelId: 'anthropic/claude-fable-5', label: { en: '', fa: '' } });
+  });
+
+  it('rejects fractional micro-dollar prices', () => {
+    const c = normalizeAppConfig({ deals: { items: [{ modelId: 'x', listInputPerMillionMicros: 1.5, listOutputPerMillionMicros: 1 }] } });
+    expect(c).toEqual(DEFAULT_APP_CONFIG);
+  });
+
+  it('computes the whole percent saved', () => {
+    const deal = { listInputPerMillionMicros: 10_000_000, listOutputPerMillionMicros: 30_000_000 };
+    expect(dealSavingsPercent(deal, { inputPerMillionMicros: 6_000_000, outputPerMillionMicros: 18_000_000 })).toBe(40);
+    expect(dealSavingsPercent(deal, { inputPerMillionMicros: 10_000_000, outputPerMillionMicros: 30_000_000 })).toBe(0);
+    expect(
+      dealSavingsPercent(
+        { listInputPerMillionMicros: 0, listOutputPerMillionMicros: 0 },
+        { inputPerMillionMicros: 1, outputPerMillionMicros: 1 },
+      ),
+    ).toBe(0);
   });
 });
 

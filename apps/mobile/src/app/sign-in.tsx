@@ -13,6 +13,7 @@ import { Segmented } from '@/components/segmented';
 import { Label, Span, T } from '@/components/text';
 import { tr, useI18n } from '@/i18n';
 import { apiConfigured, errorMessage, SITE_URL, SUPABASE_URL } from '@/lib/api';
+import { demoOnly, enterDemo, useAccountGate } from '@/lib/entry';
 import { haptics } from '@/lib/haptics';
 import { EmailVerificationRequiredError, useSession } from '@/lib/session';
 import { toast } from '@/lib/toast';
@@ -54,7 +55,8 @@ export default function SignInScreen() {
   const { t } = useI18n();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; from?: string }>();
+  const gate = useAccountGate();
   const { signIn, signUp, verifyEmailOtp, resendSignUpOtp, exchangeAccessToken, requestPasswordReset, resetPasswordWithOtp } = useSession();
 
   const paramMode: Mode = params.mode === 'signup' ? 'signup' : 'signin';
@@ -98,7 +100,9 @@ export default function SignInScreen() {
           : 'Strong';
   const mismatch = isSignUp && confirmPassword.length > 0 && password !== confirmPassword;
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const close = () => (router.canGoBack() ? router.back() : router.replace(gate.locked ? '/onboarding' : '/'));
+  /** After signing in: into the app when it was locked, else back to where the user was. */
+  const done = () => (gate.locked ? router.replace('/') : close());
 
   const switchMode = (next: Mode) => {
     setView(next);
@@ -132,7 +136,7 @@ export default function SignInScreen() {
       await exchangeAccessToken(accessToken);
       haptics.success();
       toast('Signed in with Google', 'success');
-      close();
+      done();
     } catch (e) {
       haptics.error();
       setError(errorMessage(e));
@@ -155,7 +159,7 @@ export default function SignInScreen() {
         await verifyEmailOtp(verifyEmail, code);
         haptics.success();
         toast('Account verified', 'success');
-        close();
+        done();
       } catch (e) {
         haptics.error();
         setError(errorMessage(e));
@@ -206,7 +210,7 @@ export default function SignInScreen() {
         await resetPasswordWithOtp(resetEmail, code, newPassword);
         haptics.success();
         toast('Password updated', 'success');
-        close();
+        done();
       } catch (e) {
         haptics.error();
         setError(errorMessage(e));
@@ -249,7 +253,7 @@ export default function SignInScreen() {
       else await signIn(trimmedEmail, password);
       haptics.success();
       toast(isSignUp ? 'Welcome to Vigas' : 'Signed in', 'success');
-      close();
+      done();
     } catch (e) {
       if (e instanceof EmailVerificationRequiredError) {
         setVerifyEmail(e.email);
@@ -305,12 +309,12 @@ export default function SignInScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.top}>
-        <IconButton icon="close" accessibilityLabel={t('Close')} onPress={close} />
+        <IconButton icon={gate.locked ? 'back' : 'close'} accessibilityLabel={gate.locked ? t('Back') : t('Close')} onPress={close} />
         <View style={styles.flex} />
         <View style={styles.brandBadge}>
           <LogoMark size={18} />
-          <T f="monoMedium" size={12} color={colors.ink2}>
-            vigas · retro
+          <T f="sansSemi" size={13}>
+            Vigas
           </T>
         </View>
       </View>
@@ -322,6 +326,11 @@ export default function SignInScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Animated.View entering={FadeInDown.duration(320)} style={styles.brand}>
+            {params.from === 'onboarding' && isSignUp ? (
+              <T f="monoMedium" size={11} ls={0.14} upper color={colors.orangeText}>
+                {t('Last step · 4 of 4')}
+              </T>
+            ) : null}
             <T f="serif" size={38} lh={1.06} ls={-0.02} accessibilityRole="header">
               {heading}
               <Span f="serifItalic" color={colors.orange}>
@@ -331,6 +340,24 @@ export default function SignInScreen() {
             <T size={15} color={colors.ink2} lh={1.45}>
               {subtitle}
             </T>
+            {view === 'signup' ? (
+              <View style={styles.perks}>
+                {[
+                  { icon: 'gift' as const, text: t('Welcome credit for selected models') },
+                  { icon: 'keyRound' as const, text: t('One API key for every model') },
+                  { icon: 'chat' as const, text: t('Chats, keys and usage synced to the web') },
+                ].map((p) => (
+                  <View key={p.icon} style={styles.perk}>
+                    <View style={styles.perkIcon}>
+                      <Icon name={p.icon} size={15} color={colors.green} />
+                    </View>
+                    <T size={14} style={styles.flex}>
+                      {p.text}
+                    </T>
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </Animated.View>
 
           {!apiConfigured ? (
@@ -344,6 +371,17 @@ export default function SignInScreen() {
                 {t('and restart to sign in.')}
               </T>
             </Animated.View>
+          ) : null}
+          {demoOnly && gate.locked ? (
+            <KeyButton
+              label={t('Continue to the demo')}
+              height={48}
+              style={styles.demo}
+              onPress={() => {
+                enterDemo();
+                router.replace('/');
+              }}
+            />
           ) : null}
 
           {view === 'signin' || view === 'signup' ? (
@@ -727,6 +765,17 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.surface,
   },
   content: { paddingHorizontal: GUTTER, paddingTop: 10 },
+  perks: { gap: 8, marginTop: 6 },
+  perk: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  perkIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: colors.greenSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  demo: { marginTop: 12 },
   brand: { gap: 10 },
   notice: {
     flexDirection: 'row',
@@ -755,7 +804,7 @@ const useStyles = makeStyles((colors) => ({
   },
   inputFocused: { borderColor: colors.orange },
   inputInvalid: { borderColor: colors.red },
-  input: { flex: 1, minWidth: 0, height: 50, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16 },
+  input: { outlineWidth: 0, flex: 1, minWidth: 0, height: 50, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16 },
   otpInput: { fontFamily: 'JetBrainsMono_500Medium', fontSize: 20, letterSpacing: 4, textAlign: 'center' },
   show: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   termsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },

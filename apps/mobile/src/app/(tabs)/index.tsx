@@ -4,7 +4,8 @@ import { useRef } from 'react';
 import { Pressable, ScrollView, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { BrandTile, CopyRow, Headline, IconPill, Kicker, MakerTile, PillButton, PillIcon, SectionTitle, TopBar } from '@/components/chrome';
+import { CopyRow, Headline, IconPill, Kicker, MakerTile, PillButton, PillIcon, SectionTitle, TopBar } from '@/components/chrome';
+import { DealPriceLine, DealsShowcase } from '@/components/deal-price';
 import { Icon } from '@/components/icons';
 import { PressableScale } from '@/components/pressable';
 import { Refresher } from '@/components/screen';
@@ -15,6 +16,7 @@ import { useI18n } from '@/i18n';
 import { api } from '@/lib/api';
 import { useAppConfig, useUpdateState } from '@/lib/app-config';
 import { copyText } from '@/lib/copy';
+import { useDealFor, useDeals } from '@/lib/deals';
 import { dismiss, useDismissed } from '@/lib/dismissed';
 import { fallbackHome } from '@/lib/fallback';
 import { navStamp, pct, priceLine, usd, welcomeCreditWorks } from '@/lib/format';
@@ -41,20 +43,11 @@ export default function HomeScreen() {
 
   const count = models.data?.items.length ?? 0;
   const leader = home.data?.topAgents[0];
+  const deals = useDeals();
 
   return (
     <View style={styles.root}>
       <TopBar
-        title={
-          <View style={styles.brand}>
-            <BrandTile size={42} />
-            <View style={styles.brandTag}>
-              <T f="sansSemi" size={12} lh={1.2}>
-                vigas
-              </T>
-            </View>
-          </View>
-        }
         right={
           <IconPill>
             <PillIcon
@@ -100,13 +93,20 @@ export default function HomeScreen() {
           <CreditsCard />
         </Animated.View>
 
-        <Animated.View entering={enter(3)} style={styles.block}>
+        {deals.length > 0 ? (
+          <Animated.View entering={enter(3)} style={styles.block}>
+            <SectionTitle lead={t('Today’s ')} em={t('deals')} action={t('See all')} onAction={() => router.push('/deals')} />
+            <DealsShowcase deals={deals} />
+          </Animated.View>
+        ) : null}
+
+        <Animated.View entering={enter(4)} style={styles.block}>
           <SectionTitle lead={t('Most used ')} em={t('on the API')} action={t('All prices')} onAction={() => router.push('/models')} />
           <PopularRow />
         </Animated.View>
 
         {config.features.ranks ? (
-          <Animated.View entering={enter(4)}>
+          <Animated.View entering={enter(5)}>
             {leader ? <LeaderTeaser leader={leader} /> : home.pending ? <Skeleton height={68} radius={20} /> : null}
           </Animated.View>
         ) : null}
@@ -285,8 +285,9 @@ function PopularCard({ model }: { model: ModelListItem }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useI18n();
+  const deal = useDealFor(model.id);
   const welcome = welcomeCreditWorks(model.id);
-  const tag = welcome ? t('Welcome OK') : model.priceChange24h < 0 ? t('Price drop') : '';
+  const tag = deal ? t('−{n}%', { n: deal.pct }) : welcome ? t('Welcome OK') : model.priceChange24h < 0 ? t('Price drop') : '';
   return (
     <PressableScale
       accessibilityLabel={t('{name}, {price} per million tokens', { name: model.name, price: priceLine(model) })}
@@ -296,7 +297,7 @@ function PopularCard({ model }: { model: ModelListItem }) {
       <View style={styles.rowBetween}>
         <MakerTile org={model.org} size={32} />
         {tag ? (
-          <T size={11} color={welcome ? colors.green : colors.orangeText}>
+          <T size={11} color={welcome || deal ? colors.green : colors.orangeText}>
             {tag}
           </T>
         ) : null}
@@ -304,9 +305,13 @@ function PopularCard({ model }: { model: ModelListItem }) {
       <T f="sansSemi" size={14} lh={1.2} numberOfLines={2}>
         {model.name}
       </T>
-      <T f="mono" size={12} color={colors.ink2} numberOfLines={1}>
-        {priceLine(model)}
-      </T>
+      {deal ? (
+        <DealPriceLine deal={deal} size={11} />
+      ) : (
+        <T f="mono" size={12} color={colors.ink2} numberOfLines={1}>
+          {priceLine(model)}
+        </T>
+      )}
     </PressableScale>
   );
 }
@@ -341,15 +346,6 @@ const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   scroll: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 32, gap: 16 },
   flex: { flex: 1, minWidth: 0 },
-  brand: { alignItems: 'center' },
-  brandTag: {
-    marginTop: -8,
-    height: 22,
-    paddingHorizontal: 10,
-    borderRadius: 11,
-    backgroundColor: colors.strong,
-    justifyContent: 'center',
-  },
   hero: { gap: 10 },
   block: { gap: 10 },
   ask: {

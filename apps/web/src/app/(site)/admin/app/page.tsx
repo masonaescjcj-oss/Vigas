@@ -8,7 +8,7 @@ import { pageMetadata } from '@/lib/seo';
 
 export const metadata = pageMetadata({
   title: 'Mobile app — Admin',
-  description: 'Remote config for the Vigas Android and iOS apps: notices, featured models, versions and feature switches.',
+  description: 'Remote config for the Vigas Android and iOS apps: notices, featured models, deals, versions and feature switches.',
   path: '/admin/app',
   noindex: true,
 });
@@ -41,7 +41,13 @@ async function AppConfigLoader() {
   return (
     <AppConfigManager
       initial={current}
-      models={models.map((m) => ({ id: m.id, name: m.name, org: m.org }))}
+      models={models.map((m) => ({
+        id: m.id,
+        name: m.name,
+        org: m.org,
+        inputPerMillionMicros: m.inputPerMillionMicros,
+        outputPerMillionMicros: m.outputPerMillionMicros,
+      }))}
     />
   );
 }

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton, Headline, IconPill, Kicker, PillButton, PillIcon, SectionTitle, TopBar } from '@/components/chrome';
 import { Icon } from '@/components/icons';
-import { Monogram } from '@/components/monogram';
+import { ToolMark } from '@/components/monogram';
 import { PressableScale } from '@/components/pressable';
 import { Refresher } from '@/components/screen';
 import { SkeletonRow } from '@/components/skeleton';
@@ -89,7 +89,7 @@ export default function ToolsScreen() {
                 <T f="serif" size={22} lh={1} color={colors.sand}>
                   {roman(i + 2)}
                 </T>
-                <Monogram letter={t.letter} color={t.color} size={36} radius={11} />
+                <ToolMark tool={t} size={36} radius={11} />
                 <T f="sansSemi" size={13} lh={1.2} numberOfLines={1}>
                   {t.name}
                 </T>
@@ -133,7 +133,7 @@ export default function ToolsScreen() {
                 style={styles.freshCard}
               >
                 <View style={styles.rowBetween}>
-                  <Monogram letter={t.letter} color={t.color} size={34} radius={10} />
+                  <ToolMark tool={t} size={34} radius={10} />
                   <View style={styles.newTag}>
                     <T f="monoMedium" size={9} ls={0.1} color={colors.green}>
                       {i18n.t('NEW')}
@@ -274,7 +274,7 @@ function ToolRow({ tool, index, onVote }: { tool: ToolItem; index: number; onVot
           style={styles.rowMain}
           scaleTo={0.985}
         >
-          <Monogram letter={tool.letter} color={tool.color} size={48} radius={14} />
+          <ToolMark tool={tool} size={48} radius={14} />
           <View style={styles.flex}>
             <T f="sansSemi" numberOfLines={1}>
               {tool.name}
@@ -355,13 +355,7 @@ const useStyles = makeStyles((colors) => ({
     gap: 10,
     paddingHorizontal: 14,
   },
-  searchInput: {
-    flex: 1,
-    minWidth: 0,
-    height: 46,
-    color: colors.ink,
-    fontSize: 15,
-  },
+  searchInput: { outlineWidth: 0, flex: 1, minWidth: 0, height: 46, color: colors.ink, fontSize: 15 },
   leader: {
     backgroundColor: colors.orange,
     borderRadius: 26,

@@ -1,7 +1,8 @@
 import { appUpdateState, DEFAULT_APP_CONFIG, type AppRemoteConfig, type AppUpdateState } from '@vigas/core';
 import Constants from 'expo-constants';
 
-import { api } from './api';
+import { api, apiConfigured } from './api';
+import { demoAppConfig } from './fallback';
 import { useRemote } from './remote';
 
 export const APP_CONFIG_KEY = 'app-config';
@@ -15,7 +16,7 @@ export const APP_VERSION = Constants.expoConfig?.version ?? '0.0.0';
  */
 export function useAppConfig(): AppRemoteConfig {
   const remote = useRemote(APP_CONFIG_KEY, () => api.config(), {
-    fallback: () => ({ config: DEFAULT_APP_CONFIG, updatedAt: null }),
+    fallback: () => ({ config: apiConfigured ? DEFAULT_APP_CONFIG : demoAppConfig(), updatedAt: null }),
   });
   return remote.data?.config ?? DEFAULT_APP_CONFIG;
 }

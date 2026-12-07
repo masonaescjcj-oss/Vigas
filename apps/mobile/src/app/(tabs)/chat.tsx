@@ -517,6 +517,7 @@ const useStyles = makeStyles((colors) => ({
     shadowOffset: { width: 0, height: 6 },
   },
   input: {
+    outlineWidth: 0,
     minHeight: 44,
     maxHeight: 160,
     color: colors.ink,

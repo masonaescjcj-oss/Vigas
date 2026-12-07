@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton, CopyRow, IconPill, Kicker, MakerTile, PillButton, PillIcon, SectionTitle, TopBar } from '@/components/chrome';
 import { Icon } from '@/components/icons';
-import { Monogram } from '@/components/monogram';
+import { ToolMark } from '@/components/monogram';
 import { PressableScale } from '@/components/pressable';
 import { Skeleton } from '@/components/skeleton';
 import { EmptyState } from '@/components/states';
@@ -93,7 +93,7 @@ function Hero({ tool, onVote }: { tool: ToolItem; onVote: () => void }) {
   return (
     <Animated.View entering={FadeInDown.duration(360)} style={styles.hero}>
       <View style={styles.heroTop}>
-        <Monogram letter={tool.letter} color={tool.color} size={72} radius={22} />
+        <ToolMark tool={tool} size={72} radius={22} />
         <View style={styles.flex}>
           <Kicker live={tool.isNew}>{tool.isNew ? t('New this week') : t(tool.category)}</Kicker>
           <T f="serif" size={38} lh={1.02} accessibilityRole="header" numberOfLines={2}>

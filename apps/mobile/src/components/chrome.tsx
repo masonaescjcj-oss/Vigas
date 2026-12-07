@@ -6,10 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useI18n } from '@/i18n';
 import { haptics } from '@/lib/haptics';
+import { orgIcon } from '@/lib/media';
 import { GUTTER, makeStyles, useTheme } from '@/theme';
 
 import { Icon, type IconName } from './icons';
 import { openMenu } from './menu-drawer';
+import { LogoTile } from './monogram';
 import { Span, T } from './text';
 
 /**
@@ -140,6 +142,8 @@ export function BrandTile({ size = 46 }: { size?: number }) {
 
 /** Solid brand-colored tile with the maker's monogram, as on the design's model rows. */
 export function MakerTile({ org, size = 32, letter, color }: { org?: string; size?: number; letter?: string; color?: string }) {
+  const icon = org && !letter ? orgIcon(org) : null;
+  if (icon) return <LogoTile source={icon} size={size} radius={Math.round(size * 0.31)} />;
   const mark = org ? orgMark(org) : { color: color ?? '#A6A5AB', letter: letter ?? '?' };
   const text = letter ?? mark.letter;
   return (

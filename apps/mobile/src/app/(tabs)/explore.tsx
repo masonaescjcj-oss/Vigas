@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChipRow } from '@/components/chips';
 import { Icon } from '@/components/icons';
 import { IconPill, PillIcon, TopBar } from '@/components/chrome';
-import { Monogram } from '@/components/monogram';
+import { ToolMark } from '@/components/monogram';
 import { NewsCover } from '@/components/news-cover';
 import { IconButton, PressableScale } from '@/components/pressable';
 import { Refresher, StatusScrim } from '@/components/screen';
@@ -190,7 +190,7 @@ export default function ExploreScreen() {
                 style={[styles.trendCard, k === 0 && styles.trendFirst]}
               >
                 <View style={styles.trendTop}>
-                  <Monogram letter={t.letter} color={t.color} size={46} radius={13} />
+                  <ToolMark tool={t} size={46} radius={13} />
                   <T f="serif" size={34} lh={1} color={k === 0 ? colors.orange : colors.pillar}>
                     {`0${k + 1}`}
                   </T>
@@ -285,7 +285,7 @@ function ToolRow({
     <Animated.View entering={index < 10 ? FadeInDown.duration(320).delay(index * 35) : undefined} style={styles.pad}>
       <View style={styles.toolRow}>
         <PressableScale accessibilityLabel={`${tool.name}: ${tool.tagline}`} onPress={onOpen} style={styles.toolMain} scaleTo={0.985}>
-          <Monogram letter={tool.letter} color={tool.color} size={48} radius={14} />
+          <ToolMark tool={tool} size={48} radius={14} />
           <View style={styles.flex}>
             <T f="sansSemi">{tool.name}</T>
             <T size={13} lh={1.35} color={colors.ink2}>
@@ -373,7 +373,16 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.line2,
   },
-  input: { flex: 1, minWidth: 0, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16, paddingVertical: 0, height: 50 },
+  input: {
+    outlineWidth: 0,
+    flex: 1,
+    minWidth: 0,
+    color: colors.ink,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 16,
+    paddingVertical: 0,
+    height: 50,
+  },
   chips: { marginTop: 14 },
   offline: { marginTop: 14 },
   trendHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 22, paddingBottom: 12, paddingHorizontal: GUTTER },

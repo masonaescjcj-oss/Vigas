@@ -13,12 +13,14 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useI18n } from '@/i18n';
+import { useDeals } from '@/lib/deals';
 import { haptics } from '@/lib/haptics';
-import { GUTTER, makeStyles, orgMark, useTheme, withAlpha } from '@/theme';
+import { GUTTER, makeStyles, useTheme, withAlpha } from '@/theme';
 
+import { DealPriceLine, SavingsBadge } from './deal-price';
 import { Icon, LogoMark } from './icons';
 import { Markdown } from './markdown';
-import { Monogram } from './monogram';
+import { OrgMonogram } from './monogram';
 import { IconButton } from './pressable';
 import { Sheet } from './sheet';
 import { Span, T } from './text';
@@ -175,6 +177,8 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
   const { colors } = useTheme();
   const { t } = useI18n();
   const styles = useStyles();
+  const deals = useDeals();
+  const dealById = new Map(deals.map((d) => [d.model.id, d]));
   const data: (ModelListItem | null)[] = [null, ...models];
   return (
     <Sheet visible={visible} onClose={onClose} title={t('Choose a model')} maxHeight="80%">
@@ -185,6 +189,7 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
         renderItem={({ item }) => {
           const id = item?.id ?? AUTO_MODEL_ID;
           const selected = id === value;
+          const deal = item ? dealById.get(item.id) : undefined;
           return (
             <Pressable
               accessibilityRole="radio"
@@ -197,7 +202,7 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
               style={styles.pickRow}
             >
               {item ? (
-                <Monogram letter={orgMark(item.org).letter} color={orgMark(item.org).color} size={38} radius={11} />
+                <OrgMonogram org={item.org} size={38} radius={11} />
               ) : (
                 <View style={styles.autoTile}>
                   <LogoMark size={18} />
@@ -205,16 +210,21 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
               )}
               <View style={styles.flex}>
                 <T f="sansMedium">{item ? item.name : t('Auto')}</T>
-                <T f="mono" size={12} color={colors.ink3} numberOfLines={1}>
-                  {item
-                    ? t('{in} / {out} per 1M · {ctx}', {
-                        in: formatPricePerMillion(item.inputPerMillionMicros),
-                        out: formatPricePerMillion(item.outputPerMillionMicros),
-                        ctx: formatContext(item.contextLength),
-                      })
-                    : t('vigas/auto · best price-quality for each message')}
-                </T>
+                {deal ? (
+                  <DealPriceLine deal={deal} size={12} />
+                ) : (
+                  <T f="mono" size={12} color={colors.ink3} numberOfLines={1}>
+                    {item
+                      ? t('{in} / {out} per 1M · {ctx}', {
+                          in: formatPricePerMillion(item.inputPerMillionMicros),
+                          out: formatPricePerMillion(item.outputPerMillionMicros),
+                          ctx: formatContext(item.contextLength),
+                        })
+                      : t('vigas/auto · best price-quality for each message')}
+                  </T>
+                )}
               </View>
+              {deal ? <SavingsBadge pct={deal.pct} size={11} /> : null}
               {selected ? <Icon name="check" size={20} color={colors.orange} /> : null}
             </Pressable>
           );

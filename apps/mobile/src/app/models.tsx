@@ -5,6 +5,7 @@ import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton, Headline, Kicker, MakerTile, PillButton } from '@/components/chrome';
+import { DealPriceLine, SavingsBadge } from '@/components/deal-price';
 import { Icon } from '@/components/icons';
 import { Refresher } from '@/components/screen';
 import { SkeletonRow } from '@/components/skeleton';
@@ -12,6 +13,7 @@ import { EmptyState, OfflineNote } from '@/components/states';
 import { T } from '@/components/text';
 import { useI18n } from '@/i18n';
 import { copyText } from '@/lib/copy';
+import { useDealFor } from '@/lib/deals';
 import { contextLabel, navStamp, perMillion, welcomeCreditWorks } from '@/lib/format';
 import { useFeaturedModels, useModels } from '@/lib/models';
 import { makeStyles, useTheme } from '@/theme';
@@ -165,6 +167,7 @@ export default function ModelsScreen() {
 function PickCard({ model, label }: { model: ModelListItem; label: string }) {
   const { colors } = useTheme();
   const { t } = useI18n();
+  const deal = useDealFor(model.id);
   const styles = useStyles();
   const stats = [
     { v: perMillion(model.inputPerMillionMicros), k: t('input · 1M') },
@@ -196,6 +199,17 @@ function PickCard({ model, label }: { model: ModelListItem; label: string }) {
           </View>
         ))}
       </View>
+      {deal ? (
+        <View style={styles.dealStrip}>
+          <View style={styles.flex}>
+            <T size={12} color={colors.ink2}>
+              {t('List price elsewhere → on Vigas')}
+            </T>
+            <DealPriceLine deal={deal} size={13} />
+          </View>
+          <SavingsBadge pct={deal.pct} size={13} />
+        </View>
+      ) : null}
       {welcomeCreditWorks(model.id) ? (
         <View style={styles.welcome}>
           <Icon name="check" size={16} color={colors.green} strokeWidth={2} />
@@ -221,6 +235,7 @@ function ModelRow({ model, first, last }: { model: ModelListItem; first: boolean
   const { t, isRTL } = useI18n();
   const end = isRTL ? 'left' : 'right';
   const styles = useStyles();
+  const deal = useDealFor(model.id);
   const free = model.inputPerMillionMicros === 0 && model.outputPerMillionMicros === 0;
   return (
     <Pressable
@@ -232,9 +247,12 @@ function ModelRow({ model, first, last }: { model: ModelListItem; first: boolean
     >
       <MakerTile org={model.org} size={30} />
       <View style={styles.flex}>
-        <T f="sansSemi" size={14} numberOfLines={1}>
-          {model.name}
-        </T>
+        <View style={styles.nameRow}>
+          <T f="sansSemi" size={14} numberOfLines={1} style={styles.shrink}>
+            {model.name}
+          </T>
+          {deal ? <SavingsBadge pct={deal.pct} size={10} /> : null}
+        </View>
         <T f="mono" size={11} color={colors.ink3} numberOfLines={1}>
           {model.id} · {contextLabel(model.contextLength)}
         </T>
@@ -246,7 +264,12 @@ function ModelRow({ model, first, last }: { model: ModelListItem; first: boolean
           </T>
         ) : (
           <>
-            <T f="mono" size={12} align={end}>
+            {deal ? (
+              <T f="mono" size={10} color={colors.ink3} align={end} style={styles.struck}>
+                {perMillion(deal.deal.listInputPerMillionMicros)}
+              </T>
+            ) : null}
+            <T f="mono" size={12} color={deal ? colors.green : colors.ink} align={end}>
               {perMillion(model.inputPerMillionMicros)}
             </T>
             <T f="mono" size={12} color={colors.ink2} align={end}>
@@ -307,7 +330,7 @@ const useStyles = makeStyles((colors) => ({
     gap: 10,
     paddingHorizontal: 14,
   },
-  searchInput: { flex: 1, minWidth: 0, height: 46, color: colors.ink, fontSize: 15 },
+  searchInput: { outlineWidth: 0, flex: 1, minWidth: 0, height: 46, color: colors.ink, fontSize: 15 },
   bleed: { marginHorizontal: -16, flexGrow: 0 },
   filters: { paddingHorizontal: 16, gap: 6 },
   filter: { height: 38, paddingHorizontal: 13, borderRadius: 11, justifyContent: 'center' },
@@ -317,6 +340,17 @@ const useStyles = makeStyles((colors) => ({
   stats: { flexDirection: 'row', gap: 8 },
   stat: { flex: 1, borderRadius: 14, backgroundColor: colors.bg, padding: 10, gap: 2 },
   welcome: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dealStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 14,
+    padding: 10,
+    backgroundColor: colors.greenSoft,
+  },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  shrink: { flexShrink: 1 },
+  struck: { textDecorationLine: 'line-through' },
   pickActions: { flexDirection: 'row', gap: 8 },
   tableHead: {
     flexDirection: 'row',

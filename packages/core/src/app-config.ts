@@ -18,6 +18,24 @@ const versionString = z
   .trim()
   .regex(/^\d+(\.\d+){0,2}$/, 'Use a version like 1.2.0');
 
+const micros = z.number().int().min(0).max(1_000_000_000_000);
+
+/**
+ * A model sold below the price people pay elsewhere. The app shows the list price struck through
+ * next to the live Vigas price from the catalogue, so only the list price is stored here.
+ */
+export const modelDealSchema = z.object({
+  modelId: z.string().trim().min(1).max(120),
+  /** List price elsewhere (usually the maker's own API), per million input tokens. */
+  listInputPerMillionMicros: micros,
+  /** List price elsewhere, per million output tokens. */
+  listOutputPerMillionMicros: micros,
+  /** Optional short tag such as "Launch week". */
+  label: z.object({ en: z.string().max(40).default(''), fa: z.string().max(40).default('') }).prefault({}),
+});
+
+export type ModelDeal = z.infer<typeof modelDealSchema>;
+
 export const appRemoteConfigSchema = z.object({
   /** Builds older than this must update before they can be used. Empty = no forced update. */
   minAppVersion: z.union([versionString, z.literal('')]).default(''),
@@ -61,6 +79,18 @@ export const appRemoteConfigSchema = z.object({
     .prefault({}),
   /** Models shown as "Most used on Vigas API" on the ranks screen (best sellers, not only top rated). */
   featuredModelIds: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
+  /** Discounted models: a "Deals" row on the home screen, a deals page and struck list prices. */
+  deals: z
+    .object({
+      enabled: z.boolean().default(true),
+      items: z.array(modelDealSchema).max(24).default([]),
+    })
+    .prefault({}),
+  /**
+   * Show the welcome screens and ask for an account before the app opens. Turn it off to let
+   * people browse first (App Store guideline 5.1.1 prefers that for non-account features).
+   */
+  requireSignIn: z.boolean().default(true),
   /** Model a new chat starts with. Empty = the server's default. */
   defaultChatModel: z.string().trim().max(120).default(''),
   /** Hide whole sections without shipping a build. */
@@ -88,6 +118,20 @@ export const DEFAULT_APP_CONFIG: AppRemoteConfig = appRemoteConfigSchema.parse({
 export function normalizeAppConfig(raw: unknown): AppRemoteConfig {
   const parsed = appRemoteConfigSchema.safeParse(raw ?? {});
   return parsed.success ? parsed.data : DEFAULT_APP_CONFIG;
+}
+
+/**
+ * Whole percent saved against the list price, comparing input + output per million tokens.
+ * 0 when there is no saving (or no list price), so callers can hide the deal.
+ */
+export function dealSavingsPercent(
+  deal: Pick<ModelDeal, 'listInputPerMillionMicros' | 'listOutputPerMillionMicros'>,
+  ours: { inputPerMillionMicros: number; outputPerMillionMicros: number },
+): number {
+  const list = deal.listInputPerMillionMicros + deal.listOutputPerMillionMicros;
+  const price = ours.inputPerMillionMicros + ours.outputPerMillionMicros;
+  if (list <= 0 || price >= list) return 0;
+  return Math.floor(((list - price) * 100) / list);
 }
 
 /** -1 when a < b, 0 when equal, 1 when a > b. Missing parts count as 0 ("1.2" == "1.2.0"). */

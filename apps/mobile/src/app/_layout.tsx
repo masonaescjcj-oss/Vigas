@@ -10,16 +10,26 @@ import { Vazirmatn_400Regular } from '@expo-google-fonts/vazirmatn/400Regular';
 import { Vazirmatn_500Medium } from '@expo-google-fonts/vazirmatn/500Medium';
 import { Vazirmatn_600SemiBold } from '@expo-google-fonts/vazirmatn/600SemiBold';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavThemeProvider, type Theme } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  router,
+  Stack,
+  ThemeProvider as NavThemeProvider,
+  useRootNavigationState,
+  useSegments,
+  type Theme,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AppGate } from '@/components/app-gate';
 import { MenuDrawer } from '@/components/menu-drawer';
 import { ToastHost } from '@/components/toast-host';
 import { dirProps, I18nProvider, useI18n } from '@/i18n';
+import { useAccountGate } from '@/lib/entry';
 import { SessionProvider } from '@/lib/session';
 import { palettes, ThemeProvider, useTheme } from '@/theme';
 
@@ -61,6 +71,7 @@ export default function RootLayout() {
 function ThemedApp() {
   const { colors, scheme } = useTheme();
   const { dir } = useI18n();
+  const gate = useAccountGate();
   const navTheme = useMemo<Theme>(() => {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
     return {
@@ -78,6 +89,9 @@ function ThemedApp() {
     };
   }, [colors, scheme]);
 
+  // Wait for the stored session so a signed-in user never sees the welcome screens flash by.
+  if (!gate.ready) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+
   return (
     <NavThemeProvider value={navTheme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -92,8 +106,10 @@ function ThemedApp() {
             }}
           >
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
             <Stack.Screen name="news/[slug]" />
             <Stack.Screen name="models" />
+            <Stack.Screen name="deals" />
             <Stack.Screen name="tools/index" />
             <Stack.Screen name="tools/[slug]" />
             <Stack.Screen
@@ -104,10 +120,33 @@ function ThemedApp() {
               }}
             />
           </Stack>
-          <MenuDrawer />
+          {gate.locked ? null : <MenuDrawer />}
+          <AccountLock locked={gate.locked} />
         </AppGate>
         <ToastHost />
       </View>
     </NavThemeProvider>
   );
+}
+
+/**
+ * While the app is locked (see useAccountGate) only the onboarding and sign-in screens may show:
+ * any other route, the home screen included, is replaced by /onboarding and covered until then.
+ * Once signed in, /onboarding sends the user into the app.
+ */
+function AccountLock({ locked }: { locked: boolean }) {
+  const { colors } = useTheme();
+  const segments = useSegments();
+  const navReady = !!useRootNavigationState()?.key;
+  const first = segments[0] as string | undefined;
+  const allowed = first === 'onboarding' || first === 'sign-in';
+
+  useEffect(() => {
+    if (!navReady) return;
+    if (locked && !allowed) router.replace('/onboarding');
+    else if (!locked && first === 'onboarding') router.replace('/');
+  }, [navReady, locked, allowed, first]);
+
+  if (!locked || allowed) return null;
+  return <View pointerEvents="auto" style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} />;
 }

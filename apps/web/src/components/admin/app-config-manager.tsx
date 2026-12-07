@@ -1,13 +1,43 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { DEFAULT_APP_CONFIG, type AppConfigResponse, type AppRemoteConfig } from '@vigas/core';
+import {
+  dealSavingsPercent,
+  DEFAULT_APP_CONFIG,
+  formatPricePerMillion,
+  microsToUsd,
+  usdToMicros,
+  type AppConfigResponse,
+  type AppRemoteConfig,
+  type ModelDeal,
+} from '@vigas/core';
 import { adminFetch } from '@/lib/client/admin-fetch';
 
 interface ModelOption {
   id: string;
   name: string;
   org: string;
+  inputPerMillionMicros: number;
+  outputPerMillionMicros: number;
+}
+
+/** Dollars per million tokens as typed by the admin; the config stores integer micro-dollars. */
+function PriceInput({ micros, onChange, label }: { micros: number; onChange: (micros: number) => void; label: string }) {
+  const [text, setText] = useState(() => String(microsToUsd(micros)));
+  return (
+    <input
+      className="adm-input mn"
+      inputMode="decimal"
+      aria-label={label}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const usd = Number.parseFloat(e.target.value);
+        if (Number.isFinite(usd) && usd >= 0) onChange(usdToMicros(usd));
+      }}
+      style={{ width: 96 }}
+    />
+  );
 }
 
 const FEATURE_LABELS: Array<{ key: keyof AppRemoteConfig['features']; label: string }> = [
@@ -49,11 +79,13 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pick, setPick] = useState('');
+  const [dealPick, setDealPick] = useState('');
 
-  const patch = <K extends keyof AppRemoteConfig>(key: K, value: AppRemoteConfig[K]) =>
-    setConfig((c) => ({ ...c, [key]: value }));
+  const patch = <K extends keyof AppRemoteConfig>(key: K, value: AppRemoteConfig[K]) => setConfig((c) => ({ ...c, [key]: value }));
 
   const modelName = (id: string) => models.find((m) => m.id === id)?.name ?? id;
+  const setDeal = (i: number, next: Partial<ModelDeal>) =>
+    patch('deals', { ...config.deals, items: config.deals.items.map((d, k) => (k === i ? { ...d, ...next } : d)) });
 
   async function save() {
     setBusy(true);
@@ -142,7 +174,9 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
           ) : (
             config.featuredModelIds.map((id, i) => (
               <span key={id} className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span className="mn" style={{ fontSize: 11, color: 'var(--vg-ink3)' }}>{i + 1}</span>
+                <span className="mn" style={{ fontSize: 11, color: 'var(--vg-ink3)' }}>
+                  {i + 1}
+                </span>
                 {modelName(id)}
                 <button
                   type="button"
@@ -160,7 +194,12 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
                 <button
                   type="button"
                   aria-label={`Remove ${modelName(id)}`}
-                  onClick={() => patch('featuredModelIds', config.featuredModelIds.filter((x) => x !== id))}
+                  onClick={() =>
+                    patch(
+                      'featuredModelIds',
+                      config.featuredModelIds.filter((x) => x !== id),
+                    )
+                  }
                   style={{ border: 0, background: 'transparent', color: 'inherit', padding: 0 }}
                 >
                   ×
@@ -205,6 +244,144 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
         </label>
       </Section>
 
+      <Section
+        title="Deals"
+        hint="Models you sell below their usual price. Enter the price people pay elsewhere (usually the maker's own API) per million tokens. The app shows it struck through next to your live Vigas price, with the percent saved, on the home screen, a Deals page and the model screens. A deal with no saving is hidden."
+      >
+        <Check checked={config.deals.enabled} onChange={(v) => patch('deals', { ...config.deals, enabled: v })}>
+          Show deals in the app
+        </Check>
+        {config.deals.items.length === 0 ? (
+          <span style={{ fontSize: 13, color: 'var(--vg-ink3)' }}>No deals yet.</span>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {config.deals.items.map((d, i) => {
+              const m = models.find((x) => x.id === d.modelId);
+              const pct = m ? dealSavingsPercent(d, m) : 0;
+              return (
+                <div
+                  key={d.modelId}
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 12,
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    border: '1px solid var(--vg-line)',
+                  }}
+                >
+                  <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                    <div style={{ fontSize: 14 }}>{modelName(d.modelId)}</div>
+                    <div className="mn" style={{ fontSize: 12, color: m ? 'var(--vg-ink3)' : 'var(--vg-orange-text)' }}>
+                      {m
+                        ? `Vigas ${formatPricePerMillion(m.inputPerMillionMicros)} / ${formatPricePerMillion(m.outputPerMillionMicros)}`
+                        : 'Not in the catalogue'}
+                    </div>
+                  </div>
+                  <label className="adm-field" style={{ gap: 4 }}>
+                    <span>List $ in / out · 1M</span>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <PriceInput
+                        label={`${modelName(d.modelId)} list input price`}
+                        micros={d.listInputPerMillionMicros}
+                        onChange={(v) => setDeal(i, { listInputPerMillionMicros: v })}
+                      />
+                      /
+                      <PriceInput
+                        label={`${modelName(d.modelId)} list output price`}
+                        micros={d.listOutputPerMillionMicros}
+                        onChange={(v) => setDeal(i, { listOutputPerMillionMicros: v })}
+                      />
+                    </div>
+                  </label>
+                  <label className="adm-field" style={{ gap: 4 }}>
+                    <span>Tag (EN / FA)</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        className="adm-input"
+                        aria-label={`${modelName(d.modelId)} tag in English`}
+                        maxLength={40}
+                        value={d.label.en}
+                        onChange={(e) => setDeal(i, { label: { ...d.label, en: e.target.value } })}
+                        placeholder="Launch week"
+                        style={{ width: 120 }}
+                      />
+                      <input
+                        className="adm-input"
+                        aria-label={`${modelName(d.modelId)} tag in Persian`}
+                        dir="rtl"
+                        maxLength={40}
+                        value={d.label.fa}
+                        onChange={(e) => setDeal(i, { label: { ...d.label, fa: e.target.value } })}
+                        style={{ width: 120 }}
+                      />
+                    </div>
+                  </label>
+                  <span className="mn" style={{ fontSize: 13, color: pct > 0 ? 'var(--vg-green, #3EE39B)' : 'var(--vg-ink3)' }}>
+                    {pct > 0 ? `−${pct}%` : 'No saving: hidden'}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn gh"
+                    aria-label={`Remove deal for ${modelName(d.modelId)}`}
+                    onClick={() => patch('deals', { ...config.deals, items: config.deals.items.filter((_, k) => k !== i) })}
+                  >
+                    Remove
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <select className="adm-input" style={{ flex: 1, minWidth: 220 }} value={dealPick} onChange={(e) => setDealPick(e.target.value)}>
+            <option value="">Choose a model…</option>
+            {models
+              .filter((m) => !config.deals.items.some((d) => d.modelId === m.id))
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} · {m.org} · {formatPricePerMillion(m.inputPerMillionMicros)} / {formatPricePerMillion(m.outputPerMillionMicros)}
+                </option>
+              ))}
+          </select>
+          <button
+            type="button"
+            className="btn gh"
+            disabled={!dealPick || config.deals.items.length >= 24}
+            onClick={() => {
+              const m = models.find((x) => x.id === dealPick);
+              if (!m) return;
+              // Start from the Vigas price; the admin raises it to the real list price.
+              patch('deals', {
+                ...config.deals,
+                items: [
+                  ...config.deals.items,
+                  {
+                    modelId: m.id,
+                    listInputPerMillionMicros: m.inputPerMillionMicros,
+                    listOutputPerMillionMicros: m.outputPerMillionMicros,
+                    label: { en: '', fa: '' },
+                  },
+                ],
+              });
+              setDealPick('');
+            }}
+          >
+            Add deal
+          </button>
+        </div>
+      </Section>
+
+      <Section
+        title="Account"
+        hint="When on, the app opens with the welcome screens and asks people to create an account or sign in before they can use it."
+      >
+        <Check checked={config.requireSignIn} onChange={(v) => patch('requireSignIn', v)}>
+          Require an account to use the app
+        </Check>
+      </Section>
+
       <Section title="Announcement" hint="A banner on the home screen. Change the id to show it again to people who dismissed it.">
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
           <Check checked={config.announcement.enabled} onChange={(v) => patch('announcement', { ...config.announcement, enabled: v })}>
@@ -225,7 +402,9 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
             <select
               className="adm-input"
               value={config.announcement.tone}
-              onChange={(e) => patch('announcement', { ...config.announcement, tone: e.target.value as AppRemoteConfig['announcement']['tone'] })}
+              onChange={(e) =>
+                patch('announcement', { ...config.announcement, tone: e.target.value as AppRemoteConfig['announcement']['tone'] })
+              }
             >
               <option value="info">Info</option>
               <option value="success">Success</option>
@@ -275,11 +454,21 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
         <div className="adm-form-grid">
           <label className="adm-field">
             <span>Minimum version</span>
-            <input className="adm-input mn" value={config.minAppVersion} onChange={(e) => patch('minAppVersion', e.target.value)} placeholder="1.0.0" />
+            <input
+              className="adm-input mn"
+              value={config.minAppVersion}
+              onChange={(e) => patch('minAppVersion', e.target.value)}
+              placeholder="1.0.0"
+            />
           </label>
           <label className="adm-field">
             <span>Latest version</span>
-            <input className="adm-input mn" value={config.latestAppVersion} onChange={(e) => patch('latestAppVersion', e.target.value)} placeholder="1.2.0" />
+            <input
+              className="adm-input mn"
+              value={config.latestAppVersion}
+              onChange={(e) => patch('latestAppVersion', e.target.value)}
+              placeholder="1.2.0"
+            />
           </label>
           <label className="adm-field">
             <span>Google Play URL</span>
@@ -312,7 +501,9 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
             <input
               className="adm-input"
               value={config.maintenance.message.en}
-              onChange={(e) => patch('maintenance', { ...config.maintenance, message: { ...config.maintenance.message, en: e.target.value } })}
+              onChange={(e) =>
+                patch('maintenance', { ...config.maintenance, message: { ...config.maintenance.message, en: e.target.value } })
+              }
             />
           </label>
           <label className="adm-field">
@@ -321,7 +512,9 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
               className="adm-input"
               dir="rtl"
               value={config.maintenance.message.fa}
-              onChange={(e) => patch('maintenance', { ...config.maintenance, message: { ...config.maintenance.message, fa: e.target.value } })}
+              onChange={(e) =>
+                patch('maintenance', { ...config.maintenance, message: { ...config.maintenance.message, fa: e.target.value } })
+              }
             />
           </label>
         </div>
