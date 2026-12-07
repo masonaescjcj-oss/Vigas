@@ -2,7 +2,9 @@
 
 import { useState, type ReactNode } from 'react';
 import {
+  dealListPricesForPercent,
   dealSavingsPercent,
+  MAX_DEAL_PERCENT,
   DEFAULT_APP_CONFIG,
   formatPricePerMillion,
   microsToUsd,
@@ -24,18 +26,53 @@ interface ModelOption {
 /** Dollars per million tokens as typed by the admin; the config stores integer micro-dollars. */
 function PriceInput({ micros, onChange, label }: { micros: number; onChange: (micros: number) => void; label: string }) {
   const [text, setText] = useState(() => String(microsToUsd(micros)));
+  const [focused, setFocused] = useState(false);
+  // Follow the value when the "% off" field changes it, but never while someone is typing here.
+  const shown = focused ? text : String(microsToUsd(micros));
   return (
     <input
       className="adm-input mn"
       inputMode="decimal"
       aria-label={label}
-      value={text}
+      value={shown}
+      onFocus={() => {
+        setText(String(microsToUsd(micros)));
+        setFocused(true);
+      }}
+      onBlur={() => setFocused(false)}
       onChange={(e) => {
         setText(e.target.value);
         const usd = Number.parseFloat(e.target.value);
         if (Number.isFinite(usd) && usd >= 0) onChange(usdToMicros(usd));
       }}
       style={{ width: 96 }}
+    />
+  );
+}
+
+/** "% off" for a deal: sets both list prices so the live Vigas price reads that much cheaper. */
+function PercentInput({ pct, onChange, label }: { pct: number; onChange: (pct: number) => void; label: string }) {
+  const [text, setText] = useState('');
+  const [focused, setFocused] = useState(false);
+  return (
+    <input
+      className="adm-input mn"
+      inputMode="numeric"
+      aria-label={label}
+      value={focused ? text : pct > 0 ? String(pct) : ''}
+      placeholder="0"
+      onFocus={() => {
+        setText(pct > 0 ? String(pct) : '');
+        setFocused(true);
+      }}
+      onBlur={() => setFocused(false)}
+      onChange={(e) => {
+        const digits = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
+        setText(digits);
+        const n = Number.parseInt(digits, 10);
+        if (n >= 1 && n <= MAX_DEAL_PERCENT) onChange(n);
+      }}
+      style={{ width: 56, textAlign: 'center' }}
     />
   );
 }
@@ -246,7 +283,7 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
 
       <Section
         title="Deals"
-        hint="Models you sell below their usual price. Enter the price people pay elsewhere (usually the maker's own API) per million tokens. The app shows it struck through next to your live Vigas price, with the percent saved, on the home screen, a Deals page and the model screens. A deal with no saving is hidden."
+        hint="Models you sell below their usual price. Enter the price people pay elsewhere (usually the maker's own API) per million tokens, or type a percent off (up to 90%) and the list prices are worked out from your live price. The app shows it struck through next to your live Vigas price, with the percent saved, on the home screen, a Deals page and the model screens. A deal with no saving is hidden."
       >
         <Check checked={config.deals.enabled} onChange={(v) => patch('deals', { ...config.deals, enabled: v })}>
           Show deals in the app
@@ -318,9 +355,19 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
                       />
                     </div>
                   </label>
-                  <span className="mn" style={{ fontSize: 13, color: pct > 0 ? 'var(--vg-green, #3EE39B)' : 'var(--vg-ink3)' }}>
-                    {pct > 0 ? `−${pct}%` : 'No saving: hidden'}
-                  </span>
+                  <label className="adm-field" style={{ gap: 4 }}>
+                    <span>% off (max {MAX_DEAL_PERCENT})</span>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <PercentInput
+                        label={`${modelName(d.modelId)} percent off`}
+                        pct={pct}
+                        onChange={(n) => (m ? setDeal(i, dealListPricesForPercent(m, n)) : undefined)}
+                      />
+                      <span className="mn" style={{ fontSize: 12, color: pct > 0 ? 'var(--vg-green, #3EE39B)' : 'var(--vg-ink3)' }}>
+                        {pct > 0 ? 'off' : 'hidden'}
+                      </span>
+                    </div>
+                  </label>
                   <button
                     type="button"
                     className="btn gh"

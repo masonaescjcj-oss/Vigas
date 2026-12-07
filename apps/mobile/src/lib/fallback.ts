@@ -1,4 +1,5 @@
 import {
+  dealListPricesForPercent,
   DEFAULT_APP_CONFIG,
   type AppRemoteConfig,
   type Article,
@@ -68,6 +69,9 @@ export function fallbackModels(): { items: ModelListItem[] } {
  * Config for a build with no server (EXPO_PUBLIC_API_URL empty), so the demo shows every screen.
  * The deals use made-up list prices and appear only in that demo; real builds read /api/app/config.
  */
+/** Sample savings for the demo deals, up to the 90% the admin allows. */
+const DEMO_DEAL_PERCENTS = [60, 90, 75, 45, 35];
+
 export function demoAppConfig(): AppRemoteConfig {
   const picks = ['Anthropic', 'OpenAI', 'Google', 'DeepSeek', 'xAI']
     .map((org) => seedModels.find((m) => m.org === org && m.inputPerMillionMicros > 0))
@@ -78,8 +82,7 @@ export function demoAppConfig(): AppRemoteConfig {
       enabled: true,
       items: picks.map((m, i) => ({
         modelId: m.id,
-        listInputPerMillionMicros: Math.round((m.inputPerMillionMicros * (16 + i)) / 10),
-        listOutputPerMillionMicros: Math.round((m.outputPerMillionMicros * (16 + i)) / 10),
+        ...dealListPricesForPercent(m, DEMO_DEAL_PERCENTS[i] ?? 30),
         label: i === 0 ? { en: 'Launch week', fa: 'هفتهٔ عرضه' } : { en: '', fa: '' },
       })),
     },

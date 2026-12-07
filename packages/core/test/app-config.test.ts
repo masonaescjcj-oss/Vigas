@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { appUpdateState, compareAppVersions, dealSavingsPercent, DEFAULT_APP_CONFIG, normalizeAppConfig } from '../src';
+import {
+  appUpdateState,
+  compareAppVersions,
+  dealListPricesForPercent,
+  dealSavingsPercent,
+  DEFAULT_APP_CONFIG,
+  MAX_DEAL_PERCENT,
+  normalizeAppConfig,
+} from '../src';
 
 describe('normalizeAppConfig', () => {
   it('fills every default from an empty value', () => {
@@ -68,5 +76,14 @@ describe('app versions', () => {
     expect(appUpdateState(c, '1.0.5')).toBe('required');
     expect(appUpdateState(c, '1.2.0')).toBe('available');
     expect(appUpdateState(c, '1.3.0')).toBe('ok');
+  });
+
+  it('turns a percent off into list prices, capped at 90%', () => {
+    const ours = { inputPerMillionMicros: 1_800_000, outputPerMillionMicros: 9_000_000 };
+    for (const pct of [1, 7, 37, 44, 66, 89, 90]) {
+      expect(dealSavingsPercent(dealListPricesForPercent(ours, pct), ours)).toBe(pct);
+    }
+    expect(dealSavingsPercent(dealListPricesForPercent(ours, 99), ours)).toBe(MAX_DEAL_PERCENT);
+    expect(dealListPricesForPercent(ours, 50)).toEqual({ listInputPerMillionMicros: 3_600_000, listOutputPerMillionMicros: 18_000_000 });
   });
 });

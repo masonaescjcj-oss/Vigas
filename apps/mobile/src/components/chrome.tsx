@@ -183,18 +183,30 @@ export function Headline({
   em,
   tail,
   size = 42,
+  oneLine = false,
   style,
 }: {
   lead: string;
   em: string;
   tail?: string;
   size?: number;
+  /** Keep it on one line, shrinking the type on narrow screens rather than wrapping. */
+  oneLine?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
   return (
     <View style={style}>
-      <T f="serif" size={size} lh={1} ls={-0.02} accessibilityRole="header">
+      <T
+        f="serif"
+        size={size}
+        lh={1}
+        ls={-0.02}
+        accessibilityRole="header"
+        numberOfLines={oneLine ? 1 : undefined}
+        adjustsFontSizeToFit={oneLine}
+        minimumFontScale={0.7}
+      >
         {lead}
         <Span f="serifItalic" color={colors.sand}>
           {em}

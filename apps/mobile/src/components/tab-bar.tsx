@@ -11,8 +11,9 @@ import { makeStyles, useTheme } from '@/theme';
 import { Icon, type IconName } from './icons';
 
 /**
- * Compact icon-only dock (Muse-style, from the approved design): five thin icons, the active one
- * in full ink with a small orange dot underneath. No labels, so it takes little of the screen.
+ * Compact icon-only dock (Muse-style, from the approved design): five thin icons grouped in the
+ * middle with open space at the sides, the active one in full ink with a small orange dot
+ * underneath. No labels, so it takes little of the screen.
  */
 const TABS: Record<string, { label: string; icon: IconName }> = {
   index: { label: 'Home', icon: 'dockHome' },
@@ -108,9 +109,10 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.nav,
+    justifyContent: 'center',
     paddingTop: 8,
     paddingHorizontal: 14,
   },
-  item: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  item: { width: 62, height: 48, alignItems: 'center', justifyContent: 'center', gap: 6 },
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.orange },
 }));

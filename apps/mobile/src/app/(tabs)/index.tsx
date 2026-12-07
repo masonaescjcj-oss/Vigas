@@ -77,7 +77,7 @@ export default function HomeScreen() {
       >
         <Animated.View entering={enter(0)} style={styles.hero}>
           <Kicker live>{count > 0 ? t('Vigas API · {n} models', { n: count }) : t('Vigas API')}</Kicker>
-          <Headline lead={t('Every model,') + '\n'} em={t('one key.')} size={40} />
+          <Headline lead={t('Every model,') + ' '} em={t('one key.')} size={30} oneLine />
         </Animated.View>
 
         {config.features.chat ? (

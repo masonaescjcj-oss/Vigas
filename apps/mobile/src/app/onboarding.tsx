@@ -6,13 +6,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyButton } from '@/components/buttons';
 import { BrandTile, Kicker } from '@/components/chrome';
-import { SavingsBadge } from '@/components/deal-price';
 import { Icon, type IconName } from '@/components/icons';
 import { LogoTile, OrgMonogram } from '@/components/monogram';
 import { Span, T } from '@/components/text';
 import { LANGS, useI18n } from '@/i18n';
 import { useDeals } from '@/lib/deals';
-import { perMillion } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { orgIcon, toolIcon } from '@/lib/media';
 import { useModels } from '@/lib/models';
@@ -131,27 +129,29 @@ function StepModels() {
   const count = useModels().data?.items.length ?? 0;
   return (
     <View style={styles.step}>
-      <View style={styles.cloud} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {CLOUD.map((org, i) => {
-          const icon = org === 'vigas' ? null : orgIcon(org);
-          return (
-            <Animated.View
-              key={org}
-              entering={ZoomIn.duration(360).delay(org === 'vigas' ? 0 : 80 + i * 40)}
-              style={[styles.cloudCell, i % 2 === 1 && styles.cloudLow]}
-            >
-              {org === 'vigas' ? (
-                <View style={styles.brandRing}>
-                  <BrandTile size={54} />
-                </View>
-              ) : icon ? (
-                <LogoTile source={icon} size={54} radius={17} />
-              ) : (
-                <OrgMonogram org={org} size={54} radius={17} />
-              )}
-            </Animated.View>
-          );
-        })}
+      <View style={styles.stage}>
+        <View style={styles.cloud} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {CLOUD.map((org, i) => {
+            const icon = org === 'vigas' ? null : orgIcon(org);
+            return (
+              <Animated.View
+                key={org}
+                entering={ZoomIn.duration(360).delay(org === 'vigas' ? 0 : 80 + i * 40)}
+                style={[styles.cloudCell, i % 2 === 1 && styles.cloudLow]}
+              >
+                {org === 'vigas' ? (
+                  <View style={styles.brandRing}>
+                    <BrandTile size={54} />
+                  </View>
+                ) : icon ? (
+                  <LogoTile source={icon} size={54} radius={17} />
+                ) : (
+                  <OrgMonogram org={org} size={54} radius={17} />
+                )}
+              </Animated.View>
+            );
+          })}
+        </View>
       </View>
       <Kicker live>{count > 0 ? t('Vigas API · {n} models', { n: count }) : t('Vigas API')}</Kicker>
       <T f="serif" size={44} lh={1.04} accessibilityRole="header">
@@ -177,7 +177,7 @@ function StepDeals() {
   const best = deals.reduce((m, d) => Math.max(m, d.pct), 0);
   return (
     <View style={styles.step}>
-      <View style={styles.dealStack}>
+      <View style={[styles.stage, styles.dealStack]}>
         {deals.length > 0 ? (
           deals.map((d, i) => (
             <Animated.View
@@ -190,21 +190,15 @@ function StepDeals() {
                 <T f="sansSemi" size={15} numberOfLines={1}>
                   {d.model.name}
                 </T>
-                <T f="mono" size={12} numberOfLines={1}>
-                  <Span f="mono" color={colors.ink3} style={styles.struck}>
-                    {perMillion(d.deal.listInputPerMillionMicros)}
-                  </Span>
-                  {'  '}
-                  <Span f="monoSemi" color={colors.green}>
-                    {perMillion(d.model.inputPerMillionMicros)}
-                  </Span>
-                  <Span f="mono" color={colors.ink3}>
-                    {' '}
-                    {t('/ 1M in')}
-                  </Span>
+                <T size={12} color={colors.ink3} numberOfLines={1}>
+                  {d.model.org}
                 </T>
               </View>
-              <SavingsBadge pct={d.pct} size={13} />
+              <View style={styles.offBadge}>
+                <T f="monoSemi" size={15} lh={1.2} color={colors.green}>
+                  {t('{n}% OFF', { n: d.pct })}
+                </T>
+              </View>
             </Animated.View>
           ))
         ) : (
@@ -262,7 +256,7 @@ function StepBuild() {
   ];
   return (
     <View style={styles.step}>
-      <View style={styles.features}>
+      <View style={[styles.stage, styles.features]}>
         {features.map((f, i) => (
           <Animated.View key={f.icon} entering={FadeInDown.duration(360).delay(60 + i * 80)} style={styles.feature}>
             <View style={styles.featureIcon}>
@@ -321,7 +315,9 @@ const useStyles = makeStyles((colors) => ({
   dotDone: { backgroundColor: colors.ink3 },
   body: { flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: 8 },
   stepWrap: { flex: 1 },
-  step: { flex: 1, gap: 14, justifyContent: 'flex-end', paddingBottom: 8 },
+  step: { flex: 1, gap: 14, paddingBottom: 8 },
+  /** The picture above each step's text: fills the free height and sits in its middle. */
+  stage: { flex: 1, justifyContent: 'center', paddingVertical: 12 },
   cloud: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -331,7 +327,6 @@ const useStyles = makeStyles((colors) => ({
     maxWidth: 338,
     alignSelf: 'center',
     paddingBottom: 18,
-    marginBottom: 8,
   },
   cloudCell: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
   cloudLow: { marginTop: 18 },
@@ -341,7 +336,8 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 2,
     borderColor: colors.orange,
   },
-  dealStack: { gap: 10, marginBottom: 14 },
+  dealStack: { gap: 10 },
+  offBadge: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.greenSoft },
   dealCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -353,9 +349,8 @@ const useStyles = makeStyles((colors) => ({
     borderColor: colors.line,
   },
   dealCardTop: { borderColor: colors.green },
-  struck: { textDecorationLine: 'line-through' },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  features: { gap: 10, marginBottom: 14 },
+  features: { gap: 10 },
   feature: {
     flexDirection: 'row',
     gap: 12,

@@ -134,6 +134,22 @@ export function dealSavingsPercent(
   return Math.floor(((list - price) * 100) / list);
 }
 
+/** The deepest discount the admin's "% off" field accepts. */
+export const MAX_DEAL_PERCENT = 90;
+
+/**
+ * List prices that make `ours` read as `pct` percent off (1 to MAX_DEAL_PERCENT). Rounded up to the
+ * micro-dollar, so dealSavingsPercent gives back `pct` exactly.
+ */
+export function dealListPricesForPercent(
+  ours: { inputPerMillionMicros: number; outputPerMillionMicros: number },
+  pct: number,
+): Pick<ModelDeal, 'listInputPerMillionMicros' | 'listOutputPerMillionMicros'> {
+  const p = Math.min(MAX_DEAL_PERCENT, Math.max(1, Math.round(pct)));
+  const list = (micros: number) => Math.ceil((micros * 100) / (100 - p));
+  return { listInputPerMillionMicros: list(ours.inputPerMillionMicros), listOutputPerMillionMicros: list(ours.outputPerMillionMicros) };
+}
+
 /** -1 when a < b, 0 when equal, 1 when a > b. Missing parts count as 0 ("1.2" == "1.2.0"). */
 export function compareAppVersions(a: string, b: string): number {
   const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
