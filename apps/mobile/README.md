@@ -33,7 +33,34 @@ and `production` (Play Store AAB, version code auto-incremented remotely). Run f
 npx eas-cli@latest build --platform android --profile preview
 ```
 
-`preview` and `production` point `EXPO_PUBLIC_API_URL` at `https://vigas.ai`; change it in `eas.json` if the API lives elsewhere.
+`preview` and `production` point `EXPO_PUBLIC_API_URL` at `https://vigas.app`; change it in `eas.json` if the API lives elsewhere.
+
+## Over-the-air updates (EAS Update)
+
+`expo-updates` is installed. Builds check for an update on launch (`runtimeVersion` follows the app
+version, so a JS update only reaches builds with the same `version`). Each build profile has a
+channel of the same name (`development`, `preview`, `production`).
+
+One-time setup, from this folder, with the Expo account that owns the app:
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest init            # writes extra.eas.projectId and owner to app.json
+npx eas-cli@latest update:configure  # writes updates.url to app.json
+```
+
+Then build once with `eas build` (a build made before `init` has no update URL and never updates).
+After that, ship JS and asset changes without a store release:
+
+```bash
+pnpm update:preview      # testers on preview builds
+pnpm update:production   # everyone on production builds
+```
+
+Native changes (a new native package, permissions, icons, `app.json` native fields) still need a
+new build and a `version` bump. Server data (models, prices, deals, rankings, news, tools, app
+config) never needs either: the app refetches it on launch, on return to the foreground and every
+two minutes.
 
 ## Layout
 
