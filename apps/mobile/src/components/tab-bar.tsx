@@ -1,5 +1,8 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Pressable, View } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useI18n } from '@/i18n';
 import { useAppConfig } from '@/lib/app-config';
@@ -8,8 +11,11 @@ import { makeStyles, useTheme } from '@/theme';
 
 import { Icon, type IconName } from './icons';
 
+/** iOS 26+ draws the dock with the system's Liquid Glass; elsewhere it is frosted with a blur. */
+const LIQUID_GLASS = isLiquidGlassAvailable();
+
 /**
- * Floating icon-only dock: a small pill in the middle of the bottom edge, five thin icons, the
+ * Floating icon-only dock: a small glass pill in the middle of the bottom edge, five thin icons, the
  * active one in full ink. It floats over the screen, so the page shows around it and scrolls
  * behind it; tab screens leave DOCK_CLEARANCE free at the bottom of their content.
  */
@@ -29,6 +35,7 @@ const FULLSCREEN = new Set(['chat']);
 
 export function VigasTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const styles = useStyles();
+  const { scheme } = useTheme();
   const { features } = useAppConfig();
   const { t } = useI18n();
   const focusedName = state.routes[state.index]?.name ?? '';
@@ -42,7 +49,7 @@ export function VigasTabBar({ state, descriptors, emitter, navigateToTab, insets
 
   return (
     <View pointerEvents="box-none" style={[styles.float, { bottom: Math.max(insets.bottom, 10) }]}>
-      <View accessibilityRole="tablist" style={styles.pill}>
+      <Glass scheme={scheme}>
         {state.routes.map((route, index) => {
           const meta = TABS[route.name];
           if (!meta || hidden(route.name)) return null;
@@ -65,7 +72,32 @@ export function VigasTabBar({ state, descriptors, emitter, navigateToTab, insets
             />
           );
         })}
-      </View>
+      </Glass>
+    </View>
+  );
+}
+
+/** The dock's pill: Liquid Glass where the system has it, otherwise a blurred, tinted pane. */
+function Glass({ scheme, children }: { scheme: 'light' | 'dark'; children: ReactNode }) {
+  const styles = useStyles();
+  if (LIQUID_GLASS) {
+    return (
+      <GlassView accessibilityRole="tablist" glassEffectStyle="regular" colorScheme={scheme} isInteractive style={styles.pill}>
+        {children}
+      </GlassView>
+    );
+  }
+  return (
+    <View style={styles.shadow}>
+      <BlurView
+        accessibilityRole="tablist"
+        intensity={scheme === 'dark' ? 70 : 80}
+        tint={scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
+        blurMethod="none"
+        style={[styles.pill, styles.frost, scheme === 'dark' ? styles.frostDark : styles.frostLight]}
+      >
+        {children}
+      </BlurView>
     </View>
   );
 }
@@ -108,14 +140,18 @@ const useStyles = makeStyles((colors) => ({
     height: 50,
     paddingHorizontal: 6,
     borderRadius: 25,
-    backgroundColor: colors.nav,
-    borderWidth: 1,
-    borderColor: colors.line2,
+  },
+  shadow: {
+    borderRadius: 25,
     shadowColor: '#000',
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.22,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
   },
+  frost: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  // A thin bright rim and a light wash keep the pane readable where the blur is not available
+  // (Android draws the tint alone).
+  frostDark: { borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(22,22,24,0.55)' },
+  frostLight: { borderColor: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(255,255,255,0.45)' },
   item: { width: 50, height: 48, alignItems: 'center', justifyContent: 'center' },
 }));
