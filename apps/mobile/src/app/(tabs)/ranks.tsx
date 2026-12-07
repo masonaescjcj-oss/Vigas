@@ -13,6 +13,7 @@ import { Sheet } from '@/components/sheet';
 import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { OfflineNote } from '@/components/states';
 import { Span, T } from '@/components/text';
+import { DOCK_CLEARANCE } from '@/components/tab-bar';
 import { useI18n } from '@/i18n';
 import { api, SITE_URL } from '@/lib/api';
 import { agoLabel, intl, navStamp, pct, priceLine, roman, welcomeCreditWorks } from '@/lib/format';
@@ -330,7 +331,7 @@ function SellerRow({ model, rank }: { model: ModelListItem; rank?: number }) {
 
 const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
-  scroll: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32, gap: 16 },
+  scroll: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: DOCK_CLEARANCE, gap: 16 },
   flex: { flex: 1, minWidth: 0 },
   hero: { gap: 10 },
   bleed: { marginHorizontal: -16, flexGrow: 0 },

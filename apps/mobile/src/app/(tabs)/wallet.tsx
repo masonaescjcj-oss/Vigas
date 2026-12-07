@@ -25,6 +25,7 @@ import { Sheet } from '@/components/sheet';
 import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { ErrorCard, SignInCard } from '@/components/states';
 import { T } from '@/components/text';
+import { DOCK_CLEARANCE } from '@/components/tab-bar';
 import { useI18n } from '@/i18n';
 import { api, errorMessage, isUnauthorized, withTimeout } from '@/lib/api';
 import { useAppConfig } from '@/lib/app-config';
@@ -624,7 +625,7 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
 
 const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingTop: 8, paddingBottom: 40 },
+  content: { paddingTop: 8, paddingBottom: DOCK_CLEARANCE },
   flex: { flex: 1, minWidth: 0 },
   pad: { paddingHorizontal: GUTTER },
   gap16: { gap: 16 },

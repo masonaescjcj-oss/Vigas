@@ -12,6 +12,7 @@ import { Refresher } from '@/components/screen';
 import { Skeleton } from '@/components/skeleton';
 import { OfflineNote } from '@/components/states';
 import { T } from '@/components/text';
+import { DOCK_CLEARANCE } from '@/components/tab-bar';
 import { useI18n } from '@/i18n';
 import { api } from '@/lib/api';
 import { useAppConfig, useUpdateState } from '@/lib/app-config';
@@ -344,7 +345,7 @@ function LeaderTeaser({ leader }: { leader: LeaderboardEntry }) {
 
 const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
-  scroll: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 32, gap: 16 },
+  scroll: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: DOCK_CLEARANCE, gap: 16 },
   flex: { flex: 1, minWidth: 0 },
   hero: { gap: 10 },
   block: { gap: 10 },

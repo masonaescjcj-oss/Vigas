@@ -16,6 +16,7 @@ import { Segmented } from '@/components/segmented';
 import { SkeletonRow } from '@/components/skeleton';
 import { EmptyState, OfflineNote } from '@/components/states';
 import { Heading, Span, T } from '@/components/text';
+import { DOCK_CLEARANCE } from '@/components/tab-bar';
 import { useI18n } from '@/i18n';
 import { api } from '@/lib/api';
 import { fallbackNews } from '@/lib/fallback';
@@ -357,7 +358,7 @@ const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1, minWidth: 0 },
   pad: { paddingHorizontal: GUTTER },
-  listContent: { paddingBottom: 32, flexGrow: 1 },
+  listContent: { paddingBottom: DOCK_CLEARANCE, flexGrow: 1 },
   head: { paddingHorizontal: GUTTER },
   segments: { marginTop: 8 },
   search: {
