@@ -108,7 +108,7 @@ const useStyles = makeStyles((colors) => ({
     height: 50,
     paddingHorizontal: 6,
     borderRadius: 25,
-    backgroundColor: colors.raised,
+    backgroundColor: colors.nav,
     borderWidth: 1,
     borderColor: colors.line2,
     shadowColor: '#000',
