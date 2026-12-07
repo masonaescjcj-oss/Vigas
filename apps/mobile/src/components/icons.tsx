@@ -1,4 +1,4 @@
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 
 import { useI18n } from '@/i18n';
 import { colors, useTheme } from '@/theme';
@@ -116,17 +116,23 @@ export function StopGlyph({ size = 14, color = colors.onOrange }: { size?: numbe
   );
 }
 
-/** The Vigas colonnade mark. */
-export function LogoMark({ size = 22, color = colors.orange }: { size?: number; color?: string }) {
-  useTheme();
+/**
+ * The Vigas mark: two cassette reels on a baseline, the left hub orange. Same drawing as the
+ * website's LogoMark and the app icon. `size` sets the height (× 0.75) like on the website;
+ * the mark is 1.8 times as wide as it is tall.
+ */
+export function LogoMark({ size = 22, color = colors.orange, ink }: { size?: number; color?: string; ink?: string }) {
+  const { colors: c } = useTheme();
+  const stroke = ink ?? c.ink;
+  const height = Math.round(size * 0.75);
+  const width = Math.round(height * 1.8);
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Rect x={2.5} y={3} width={19} height={2.6} rx={0.6} fill={color} />
-      <Path d="M4 6.4h16l-1 1.6H5z" fill={color} />
-      <Rect x={5.2} y={9} width={2.4} height={9} rx={0.3} fill={color} />
-      <Rect x={10.8} y={9} width={2.4} height={9} rx={0.3} fill={color} />
-      <Rect x={16.4} y={9} width={2.4} height={9} rx={0.3} fill={color} />
-      <Rect x={3.5} y={18.6} width={17} height={2.4} rx={0.6} fill={color} />
+    <Svg width={width} height={height} viewBox="5 26 90 50" fill="none">
+      <Circle cx={29} cy={50} r={17} stroke={stroke} strokeWidth={6.5} />
+      <Circle cx={71} cy={50} r={17} stroke={stroke} strokeWidth={6.5} />
+      <Line x1={29} y1={67} x2={71} y2={67} stroke={stroke} strokeWidth={6.5} strokeLinecap="round" />
+      <Circle cx={29} cy={50} r={6.2} fill={color} />
+      <Circle cx={71} cy={50} r={3.4} fill={stroke} />
     </Svg>
   );
 }

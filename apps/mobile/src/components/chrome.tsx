@@ -9,7 +9,7 @@ import { haptics } from '@/lib/haptics';
 import { orgIcon } from '@/lib/media';
 import { GUTTER, makeStyles, useTheme } from '@/theme';
 
-import { Icon, type IconName } from './icons';
+import { Icon, LogoMark, type IconName } from './icons';
 import { openMenu } from './menu-drawer';
 import { LogoTile } from './monogram';
 import { Span, T } from './text';
@@ -119,23 +119,22 @@ export function BackButton({ fallback = '/' }: { fallback?: '/' | '/chat' | '/ra
   );
 }
 
-/** The orange "V" brand tile. */
+/** The app icon as a tile: the Vigas mark on its dark ground, the same in both themes. */
 export function BrandTile({ size = 46 }: { size?: number }) {
-  const { colors } = useTheme();
   return (
     <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
       style={{
         width: size,
         height: size,
-        borderRadius: size / 3,
-        backgroundColor: colors.orange,
+        borderRadius: size * 0.3,
+        backgroundColor: '#171614',
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <T f="serif" size={size * 0.65} lh={1} color={colors.onOrange}>
-        V
-      </T>
+      <LogoMark size={size * 0.58} ink="#EFEAE1" />
     </View>
   );
 }

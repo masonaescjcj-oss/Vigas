@@ -102,7 +102,7 @@ export function EmptyState({ title, body }: { title: string; body?: string }) {
   const styles = useStyles();
   return (
     <View style={styles.empty}>
-      <LogoMark size={28} color={colors.pillar} />
+      <LogoMark size={28} color={colors.pillar} ink={colors.pillar} />
       <Label>{title}</Label>
       {body ? (
         <T size={14} color={colors.ink3} align="center">
