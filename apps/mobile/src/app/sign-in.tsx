@@ -302,15 +302,19 @@ export default function SignInScreen() {
         ? t('Enter your email and we will send you a 6-digit recovery code.')
         : view === 'recovery'
           ? t('Enter the 6-digit code sent to {email} and choose a new password.', { email: resetEmail })
-          : isSignUp
-            ? t('One account for Vigas AI Chat, Studio builds, API keys & prepaid credits.')
-            : t('Your projects, AI chats, API keys, and credits in one place.');
+          : null;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.top}>
         <IconButton icon={gate.locked ? 'back' : 'close'} accessibilityLabel={gate.locked ? t('Back') : t('Close')} onPress={close} />
-        <View style={styles.flex} />
+        <View style={styles.flex}>
+          {params.from === 'onboarding' && isSignUp ? (
+            <T f="monoMedium" size={11} ls={0.14} upper align="center" color={colors.orangeText}>
+              {t('Last step · 4 of 4')}
+            </T>
+          ) : null}
+        </View>
         <View style={styles.brandBadge}>
           <LogoMark size={18} />
           <T f="sansSemi" size={13}>
@@ -326,41 +330,20 @@ export default function SignInScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Animated.View entering={FadeInDown.duration(320)} style={styles.brand}>
-            {params.from === 'onboarding' && isSignUp ? (
-              <T f="monoMedium" size={11} ls={0.14} upper color={colors.orangeText}>
-                {t('Last step · 4 of 4')}
-              </T>
-            ) : null}
-            <T f="serif" size={38} lh={1.06} ls={-0.02} accessibilityRole="header">
+            <T f="serif" size={34} lh={1.06} ls={-0.02} accessibilityRole="header">
               {heading}
               <Span f="serifItalic" color={colors.orange}>
                 .
               </Span>
             </T>
-            <T size={15} color={colors.ink2} lh={1.45}>
-              {subtitle}
-            </T>
-            {view === 'signup' ? (
-              <View style={styles.perks}>
-                {[
-                  { icon: 'gift' as const, text: t('Welcome credit for selected models') },
-                  { icon: 'keyRound' as const, text: t('One API key for every model') },
-                  { icon: 'chat' as const, text: t('Chats, keys and usage synced to the web') },
-                ].map((p) => (
-                  <View key={p.icon} style={styles.perk}>
-                    <View style={styles.perkIcon}>
-                      <Icon name={p.icon} size={15} color={colors.green} />
-                    </View>
-                    <T size={14} style={styles.flex}>
-                      {p.text}
-                    </T>
-                  </View>
-                ))}
-              </View>
+            {subtitle ? (
+              <T size={15} color={colors.ink2} lh={1.45}>
+                {subtitle}
+              </T>
             ) : null}
           </Animated.View>
 
-          {!apiConfigured ? (
+          {!apiConfigured && !(demoOnly && gate.locked) ? (
             <Animated.View entering={FadeIn} style={styles.notice}>
               <Icon name="info" size={18} color={colors.sand} />
               <T size={13} color={colors.ink2} style={styles.flex}>
@@ -375,7 +358,7 @@ export default function SignInScreen() {
           {demoOnly && gate.locked ? (
             <KeyButton
               label={t('Continue to the demo')}
-              height={48}
+              height={46}
               style={styles.demo}
               onPress={() => {
                 enterDemo();
@@ -764,18 +747,8 @@ const useStyles = makeStyles((colors) => ({
     borderColor: colors.line,
     backgroundColor: colors.surface,
   },
-  content: { paddingHorizontal: GUTTER, paddingTop: 10 },
-  perks: { gap: 8, marginTop: 6 },
-  perk: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  perkIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    backgroundColor: colors.greenSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  demo: { marginTop: 12 },
+  content: { paddingHorizontal: GUTTER, paddingTop: 14 },
+  demo: { marginTop: 16 },
   brand: { gap: 10 },
   notice: {
     flexDirection: 'row',
@@ -787,14 +760,14 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1,
     borderColor: withAlpha(colors.sand, 0.3),
   },
-  modes: { marginTop: 22 },
-  form: { marginTop: 18, gap: 15 },
-  field: { gap: 7 },
+  modes: { marginTop: 16 },
+  form: { marginTop: 14, gap: 12 },
+  field: { gap: 6 },
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 52,
+    height: 48,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.line2,
@@ -804,7 +777,7 @@ const useStyles = makeStyles((colors) => ({
   },
   inputFocused: { borderColor: colors.orange },
   inputInvalid: { borderColor: colors.red },
-  input: { outlineWidth: 0, flex: 1, minWidth: 0, height: 50, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16 },
+  input: { outlineWidth: 0, flex: 1, minWidth: 0, height: 46, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16 },
   otpInput: { fontFamily: 'JetBrainsMono_500Medium', fontSize: 20, letterSpacing: 4, textAlign: 'center' },
   show: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   termsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },
@@ -836,7 +809,7 @@ const useStyles = makeStyles((colors) => ({
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 4 },
   dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
   googleBtn: {
-    height: 50,
+    height: 48,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.line2,
