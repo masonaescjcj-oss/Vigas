@@ -33,6 +33,8 @@ const EMPTY: RemoteEntry<never> = {
 const entries = new Map<string, RemoteEntry<unknown>>();
 const listeners = new Map<string, Set<() => void>>();
 const inflight = new Map<string, Promise<void>>();
+/** The last fetcher and fallback each key was loaded with, so it can be refreshed in the background. */
+const loaders = new Map<string, { fetcher: () => Promise<unknown>; fallback?: () => unknown }>();
 
 /** Data younger than this isn't refetched when a screen mounts. */
 const FRESH_MS = 60_000;
@@ -66,6 +68,7 @@ export interface LoadOptions<T> {
 export function load<T>(key: string, fetcher: () => Promise<T>, opts: LoadOptions<T> = {}): Promise<void> {
   const running = inflight.get(key);
   if (running) return running;
+  loaders.set(key, { fetcher, fallback: opts.fallback });
 
   const current = read<T>(key);
   if (!apiConfigured && opts.fallback) {
@@ -98,6 +101,22 @@ export function load<T>(key: string, fetcher: () => Promise<T>, opts: LoadOption
   return p;
 }
 
+/**
+ * Refetches, quietly, every cached entry that a screen is showing and that is older than `maxAgeMs`.
+ * Called when the app comes back to the foreground and on a timer while it is open, so what the
+ * admin changes on the server (models, prices, deals, rankings, news, tools, app config) reaches
+ * the app without a new build or a manual refresh.
+ */
+export function revalidate(maxAgeMs = FRESH_MS): void {
+  if (!apiConfigured) return;
+  const now = Date.now();
+  for (const [key, entry] of entries) {
+    const loader = loaders.get(key);
+    if (!loader || !listeners.get(key)?.size || now - entry.updatedAt < maxAgeMs) continue;
+    void load(key, loader.fetcher, { fallback: loader.fallback });
+  }
+}
+
 /** Updates cached data in place (optimistic updates, top-ups) and notifies every screen using it. */
 export function mutate<T>(key: string, updater: (prev: T | null) => T | null) {
   write<T>(key, { data: updater(read<T>(key).data) });
@@ -108,6 +127,7 @@ export function invalidate(prefix: string) {
   for (const key of [...entries.keys()]) {
     if (key.startsWith(prefix)) {
       entries.delete(key);
+      loaders.delete(key);
       listeners.get(key)?.forEach((l) => l());
     }
   }

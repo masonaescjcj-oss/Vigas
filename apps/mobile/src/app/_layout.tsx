@@ -23,17 +23,26 @@ import {
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { AppGate } from '@/components/app-gate';
 import { MenuDrawer } from '@/components/menu-drawer';
 import { ToastHost } from '@/components/toast-host';
 import { dirProps, I18nProvider, useI18n } from '@/i18n';
 import { useAccountGate } from '@/lib/entry';
+import { useLiveData } from '@/lib/live-data';
 import { SessionProvider } from '@/lib/session';
 import { palettes, ThemeProvider, useTheme } from '@/theme';
 
 void SplashScreen.preventAutoHideAsync();
+
+// Browsers draw their own focus box around text fields; the app marks focus on the field's border.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const style = document.createElement('style');
+  style.textContent =
+    'input:focus,input:focus-visible,textarea:focus,textarea:focus-visible{outline:none!important;box-shadow:none!important}';
+  document.head.appendChild(style);
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -72,6 +81,7 @@ function ThemedApp() {
   const { colors, scheme } = useTheme();
   const { dir } = useI18n();
   const gate = useAccountGate();
+  useLiveData();
   const navTheme = useMemo<Theme>(() => {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
     return {
