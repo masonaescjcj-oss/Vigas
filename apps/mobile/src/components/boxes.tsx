@@ -73,7 +73,15 @@ export function SectionHead({
 }
 
 /** Bento card: surface panel with an hairline border and a numbered mono label. */
-export function Bento({ children, style, tone = 'surface' }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: 'surface' | 'cover' }) {
+export function Bento({
+  children,
+  style,
+  tone = 'surface',
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  tone?: 'surface' | 'cover';
+}) {
   const styles = useStyles();
   return (
     <View style={[styles.bento, tone === 'cover' && styles.bentoCover, style]}>
@@ -158,13 +166,20 @@ export function FlutedBar({
   const styles = useStyles();
   const w = useSharedValue(0);
   useEffect(() => {
-    const t = setTimeout(() => w.set(withTiming(Math.max(0, Math.min(100, pct)), { duration: 650, easing: Easing.out(Easing.cubic) })), delay);
+    const t = setTimeout(
+      () => w.set(withTiming(Math.max(0, Math.min(100, pct)), { duration: 650, easing: Easing.out(Easing.cubic) })),
+      delay,
+    );
     return () => clearTimeout(t);
   }, [pct, delay, w]);
   const bar = useAnimatedStyle(() => ({ width: `${w.get()}%` }));
   const flutes = 28;
   return (
-    <View style={[styles.track, { height, borderRadius: height / 3 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View
+      style={[styles.track, { height, borderRadius: height / 3 }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <Animated.View style={[styles.fill, { backgroundColor: groove, borderRadius: height / 3 }, bar]}>
         {Array.from({ length: flutes }, (_, i) => (
           <View key={i} style={[styles.flute, { backgroundColor: fill }]} />
@@ -235,7 +250,7 @@ const useStyles = makeStyles((colors) => ({
   },
   dots: { flexDirection: 'row', gap: 5 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  wellBody: { paddingHorizontal: 14, paddingVertical: 12 },
+  wellBody: { paddingHorizontal: 14, paddingVertical: 12, direction: 'ltr' },
   track: { width: '100%', backgroundColor: colors.raised, overflow: 'hidden' },
   fill: { height: '100%', flexDirection: 'row', gap: 1, overflow: 'hidden' },
   flute: { flex: 1 },
@@ -243,5 +258,5 @@ const useStyles = makeStyles((colors) => ({
   ruleFlute: { flex: 1, borderRadius: 1 },
   spec: { flexDirection: 'row', borderWidth: 1, borderColor: colors.line, borderRadius: 12, backgroundColor: colors.bg2 },
   specCell: { flex: 1, minWidth: 0, paddingVertical: 9, paddingHorizontal: 10, gap: 2 },
-  specSep: { borderLeftWidth: 1, borderLeftColor: colors.line },
+  specSep: { borderStartWidth: 1, borderStartColor: colors.line },
 }));

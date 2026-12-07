@@ -6,6 +6,9 @@ import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { JetBrainsMono_400Regular } from '@expo-google-fonts/jetbrains-mono/400Regular';
 import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono/500Medium';
 import { JetBrainsMono_600SemiBold } from '@expo-google-fonts/jetbrains-mono/600SemiBold';
+import { Vazirmatn_400Regular } from '@expo-google-fonts/vazirmatn/400Regular';
+import { Vazirmatn_500Medium } from '@expo-google-fonts/vazirmatn/500Medium';
+import { Vazirmatn_600SemiBold } from '@expo-google-fonts/vazirmatn/600SemiBold';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavThemeProvider, type Theme } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -16,6 +19,7 @@ import { View } from 'react-native';
 import { AppGate } from '@/components/app-gate';
 import { MenuDrawer } from '@/components/menu-drawer';
 import { ToastHost } from '@/components/toast-host';
+import { dirProps, I18nProvider, useI18n } from '@/i18n';
 import { SessionProvider } from '@/lib/session';
 import { palettes, ThemeProvider, useTheme } from '@/theme';
 
@@ -31,6 +35,9 @@ export default function RootLayout() {
     JetBrainsMono_400Regular,
     JetBrainsMono_500Medium,
     JetBrainsMono_600SemiBold,
+    Vazirmatn_400Regular,
+    Vazirmatn_500Medium,
+    Vazirmatn_600SemiBold,
   });
   const ready = loaded || !!error;
 
@@ -42,15 +49,18 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <SessionProvider>
-        <ThemedApp />
-      </SessionProvider>
+      <I18nProvider>
+        <SessionProvider>
+          <ThemedApp />
+        </SessionProvider>
+      </I18nProvider>
     </ThemeProvider>
   );
 }
 
 function ThemedApp() {
   const { colors, scheme } = useTheme();
+  const { dir } = useI18n();
   const navTheme = useMemo<Theme>(() => {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
     return {
@@ -71,24 +81,33 @@ function ThemedApp() {
   return (
     <NavThemeProvider value={navTheme}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <AppGate>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: colors.bg },
-            animation: 'slide_from_right',
-          }}
-        >
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="news/[slug]" />
-          <Stack.Screen name="models" />
-          <Stack.Screen name="tools/index" />
-          <Stack.Screen name="tools/[slug]" />
-          <Stack.Screen name="sign-in" options={{ animation: 'slide_from_bottom', presentation: 'modal' }} />
-        </Stack>
-        <MenuDrawer />
-      </AppGate>
-      <ToastHost />
+      {/* `direction` mirrors the whole layout at once when the language is Persian. */}
+      <View {...dirProps(dir)} style={{ flex: 1, direction: dir }}>
+        <AppGate>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.bg },
+              animation: 'slide_from_right',
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="news/[slug]" />
+            <Stack.Screen name="models" />
+            <Stack.Screen name="tools/index" />
+            <Stack.Screen name="tools/[slug]" />
+            <Stack.Screen
+              name="sign-in"
+              options={{
+                animation: 'slide_from_bottom',
+                presentation: 'modal',
+              }}
+            />
+          </Stack>
+          <MenuDrawer />
+        </AppGate>
+        <ToastHost />
+      </View>
     </NavThemeProvider>
   );
 }

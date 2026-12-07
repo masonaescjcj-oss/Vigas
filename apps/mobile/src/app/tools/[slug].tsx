@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/skeleton';
 import { EmptyState } from '@/components/states';
 import { T } from '@/components/text';
 import { SITE_URL } from '@/lib/api';
+import { useI18n } from '@/i18n';
 import { copyText } from '@/lib/copy';
 import { intl, priceLine } from '@/lib/format';
 import { useFeaturedModels } from '@/lib/models';
@@ -24,6 +25,7 @@ const API_BASE = 'https://api.vigas.ai/v1';
 /** One tool: facts, upvote, visit, and how to run it on a Vigas key. */
 export default function ToolDetailScreen() {
   const { colors } = useTheme();
+  const i18n = useI18n();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const { slug } = useLocalSearchParams<{ slug: string }>();
@@ -43,7 +45,7 @@ export default function ToolDetailScreen() {
         right={
           tool ? (
             <IconPill>
-              <PillIcon icon="share" accessibilityLabel={`Share ${tool.name}`} onPress={share} />
+              <PillIcon icon="share" accessibilityLabel={i18n.t('Share {name}', { name: tool.name })} onPress={share} />
             </IconPill>
           ) : undefined
         }
@@ -54,7 +56,7 @@ export default function ToolDetailScreen() {
             <Skeleton height={220} radius={26} />
           </View>
         ) : (
-          <EmptyState title="Tool not found" body="It may have been removed from the directory." />
+          <EmptyState title={i18n.t('Tool not found')} body={i18n.t('It may have been removed from the directory.')} />
         )
       ) : (
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]} showsVerticalScrollIndicator={false}>
@@ -62,7 +64,7 @@ export default function ToolDetailScreen() {
           <Facts tool={tool} />
           {tool.highlights?.length ? (
             <Animated.View entering={FadeInDown.duration(360).delay(80)} style={styles.card}>
-              <Kicker>Highlights</Kicker>
+              <Kicker>{i18n.t('Highlights')}</Kicker>
               {tool.highlights.map((h) => (
                 <View key={h} style={styles.highlight}>
                   <View style={styles.bullet} />
@@ -86,13 +88,14 @@ export default function ToolDetailScreen() {
 
 function Hero({ tool, onVote }: { tool: ToolItem; onVote: () => void }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   return (
     <Animated.View entering={FadeInDown.duration(360)} style={styles.hero}>
       <View style={styles.heroTop}>
         <Monogram letter={tool.letter} color={tool.color} size={72} radius={22} />
         <View style={styles.flex}>
-          <Kicker live={tool.isNew}>{tool.isNew ? 'New this week' : tool.category}</Kicker>
+          <Kicker live={tool.isNew}>{tool.isNew ? t('New this week') : t(tool.category)}</Kicker>
           <T f="serif" size={38} lh={1.02} accessibilityRole="header" numberOfLines={2}>
             {tool.name}
           </T>
@@ -102,9 +105,16 @@ function Hero({ tool, onVote }: { tool: ToolItem; onVote: () => void }) {
         {tool.tagline}
       </T>
       <View style={styles.actions}>
-        <PillButton label={`Visit ${toolHost(tool.url)}`} icon="arrowUpRight" variant="ink" height={48} flex onPress={() => void visitTool(tool, colors.bg, colors.orange)} />
+        <PillButton
+          label={t('Visit {host}', { host: toolHost(tool.url) })}
+          icon="arrowUpRight"
+          variant="ink"
+          height={48}
+          flex
+          onPress={() => void visitTool(tool, colors.bg, colors.orange)}
+        />
         <PressableScale
-          accessibilityLabel={`Upvote ${tool.name}`}
+          accessibilityLabel={t('Upvote {name}', { name: tool.name })}
           accessibilityState={{ selected: !!tool.voted }}
           onPress={onVote}
           scaleTo={0.92}
@@ -122,11 +132,12 @@ function Hero({ tool, onVote }: { tool: ToolItem; onVote: () => void }) {
 
 function Facts({ tool }: { tool: ToolItem }) {
   const styles = useStyles();
+  const { t } = useI18n();
   const facts = [
-    { label: 'Category', value: tool.category },
-    { label: 'Pricing', value: tool.pricing },
-    { label: 'Rating', value: `★ ${tool.rating.toFixed(1)}` },
-    { label: 'Upvotes', value: intl(tool.votes) },
+    { label: t('Category'), value: t(tool.category) },
+    { label: t('Pricing'), value: t(tool.pricing) },
+    { label: t('Rating'), value: `★ ${tool.rating.toFixed(1)}` },
+    { label: t('Upvotes'), value: intl(tool.votes) },
   ];
   return (
     <View style={styles.facts}>
@@ -150,16 +161,17 @@ function UseWithVigas({ tool }: { tool: ToolItem }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { token } = useSession();
+  const { t } = useI18n();
   const steps = [
-    { title: 'Create a key', body: 'Wallet → API keys → New API key.' },
-    { title: 'Set the base URL', body: `In ${tool.name}, choose an OpenAI-compatible provider.` },
-    { title: 'Pick any model', body: 'Use a model ID from Models & prices. Usage comes out of your credits.' },
+    { title: t('Create a key'), body: t('Wallet → API keys → New API key.') },
+    { title: t('Set the base URL'), body: t('In {name}, choose an OpenAI-compatible provider.', { name: tool.name }) },
+    { title: t('Pick any model'), body: t('Use a model ID from Models & prices. Usage comes out of your credits.') },
   ];
   return (
     <Animated.View entering={FadeInDown.duration(360).delay(120)} style={styles.useCard}>
-      <Kicker color={colors.invInk2}>Use with Vigas</Kicker>
+      <Kicker color={colors.invInk2}>{t('Use with Vigas')}</Kicker>
       <T f="serif" size={28} lh={1.1} color={colors.invInk}>
-        Three steps, one key.
+        {t('Three steps, one key.')}
       </T>
       {steps.map((s, i) => (
         <View key={s.title} style={styles.step}>
@@ -179,7 +191,11 @@ function UseWithVigas({ tool }: { tool: ToolItem }) {
         </View>
       ))}
       <CopyRow icon="keyRound" value={API_BASE} onCopy={() => void copyText(API_BASE, 'Base URL copied')} />
-      <PillButton label={token ? 'Open API keys' : 'Sign in for a key'} icon="keyRound" onPress={() => (token ? router.navigate('/wallet') : router.push('/sign-in'))} />
+      <PillButton
+        label={token ? t('Open API keys') : t('Sign in for a key')}
+        icon="keyRound"
+        onPress={() => (token ? router.navigate('/wallet') : router.push('/sign-in'))}
+      />
     </Animated.View>
   );
 }
@@ -188,12 +204,18 @@ function BestModels() {
   const { colors } = useTheme();
   const styles = useStyles();
   const models = useFeaturedModels(3);
+  const { t } = useI18n();
   if (models.length === 0) return null;
   return (
     <View style={styles.best}>
-      <SectionTitle lead="Best models " em="for it" action="All prices" onAction={() => router.push('/models')} />
+      <SectionTitle lead={t('Best models') + ' '} em={t('for it')} action={t('All prices')} onAction={() => router.push('/models')} />
       {models.map((m) => (
-        <PressableScale key={m.id} accessibilityLabel={`${m.name}, ${priceLine(m)}`} onPress={() => router.push({ pathname: '/models', params: { focus: m.id } })} style={styles.model}>
+        <PressableScale
+          key={m.id}
+          accessibilityLabel={`${m.name}, ${priceLine(m)}`}
+          onPress={() => router.push({ pathname: '/models', params: { focus: m.id } })}
+          style={styles.model}
+        >
           <MakerTile org={m.org} size={34} />
           <View style={styles.flex}>
             <T f="sansSemi" size={14} numberOfLines={1}>
@@ -227,7 +249,7 @@ const useStyles = makeStyles((colors) => ({
   factRow: { flexDirection: 'row' },
   factRowTop: { borderBottomWidth: 1, borderBottomColor: colors.line },
   fact: { flex: 1, padding: 14, gap: 6 },
-  factLeft: { borderRightWidth: 1, borderRightColor: colors.line },
+  factLeft: { borderEndWidth: 1, borderEndColor: colors.line },
   card: { padding: 16, gap: 10, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   highlight: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   bullet: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.orange, marginTop: 8 },
@@ -235,5 +257,14 @@ const useStyles = makeStyles((colors) => ({
   step: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   stepNum: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.orange, alignItems: 'center', justifyContent: 'center' },
   best: { gap: 10 },
-  model: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  model: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
 }));

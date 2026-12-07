@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { useI18n } from '@/i18n';
 import { apiConfigured } from '@/lib/api';
 import { GUTTER, makeStyles, useTheme } from '@/theme';
 
@@ -13,15 +14,16 @@ import { Heading, Label, Span, T } from './text';
 export function OfflineNote({ onRetry, style }: { onRetry?: () => void; style?: StyleProp<ViewStyle> }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   return (
     <Animated.View entering={FadeIn.duration(250)} style={[styles.offline, style]}>
       <Icon name="wifiOff" size={16} color={colors.ink3} />
       <T f="mono" size={12} color={colors.ink3} style={styles.flex}>
-        {apiConfigured ? 'Offline · showing demo data' : 'Demo mode · sample data'}
+        {apiConfigured ? t('Offline · showing demo data') : t('Demo mode · sample data')}
       </T>
       {onRetry && apiConfigured ? (
         <T f="sansMedium" size={13} color={colors.indigo} onPress={onRetry} accessibilityRole="button" style={styles.retry}>
-          Retry
+          {t('Retry')}
         </T>
       ) : null}
     </Animated.View>
@@ -32,13 +34,14 @@ export function OfflineNote({ onRetry, style }: { onRetry?: () => void; style?: 
 export function ErrorCard({ message, onRetry, style }: { message: string; onRetry?: () => void; style?: StyleProp<ViewStyle> }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   return (
     <Animated.View entering={FadeIn.duration(250)} style={[styles.card, style]}>
       <Icon name="wifiOff" size={22} color={colors.ink2} />
       <T size={15} color={colors.ink2} style={styles.cardText}>
         {message}
       </T>
-      {onRetry ? <GhostButton label="Try again" onPress={onRetry} icon={<Icon name="regenerate" size={16} />} /> : null}
+      {onRetry ? <GhostButton label={t('Try again')} onPress={onRetry} icon={<Icon name="regenerate" size={16} />} /> : null}
     </Animated.View>
   );
 }
@@ -55,6 +58,7 @@ export interface SignInCardProps {
 export function SignInCard({ title, italic, body, icon = 'lock', style }: SignInCardProps) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   return (
     <Animated.View entering={FadeIn.duration(300)} style={[styles.signIn, style]}>
       <View style={styles.rings} pointerEvents="none">
@@ -76,11 +80,16 @@ export function SignInCard({ title, italic, body, icon = 'lock', style }: SignIn
       <T size={15} color={colors.ink2}>
         {body}
       </T>
-      <KeyButton label="Sign in" height={50} fontSize={16} onPress={() => router.push('/sign-in')} style={styles.signInBtn} />
+      <KeyButton label={t('Sign in')} height={50} fontSize={16} onPress={() => router.push('/sign-in')} style={styles.signInBtn} />
       <T size={13} color={colors.ink3} align="center">
-        New to Vigas?{' '}
-        <Span f="sansMedium" color={colors.indigo} onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'signup' } })} accessibilityRole="link">
-          Create an account
+        {t('New to Vigas?')}{' '}
+        <Span
+          f="sansMedium"
+          color={colors.indigo}
+          onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'signup' } })}
+          accessibilityRole="link"
+        >
+          {t('Create an account')}
         </Span>
       </T>
     </Animated.View>
@@ -140,10 +149,10 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.surface,
     overflow: 'hidden',
   },
-  rings: { position: 'absolute', right: -30, top: -30, width: 150, height: 150 },
+  rings: { position: 'absolute', end: -30, top: -30, width: 150, height: 150 },
   ring: { position: 'absolute', borderRadius: 999, borderWidth: 1 },
   ringOuter: { width: 150, height: 150, borderColor: colors.orangeEdgeSoft },
-  ringInner: { width: 100, height: 100, right: -6 + 30, top: -6 + 30, borderColor: colors.orangeSoft },
+  ringInner: { width: 100, height: 100, end: -6 + 30, top: -6 + 30, borderColor: colors.orangeSoft },
   signInIcon: {
     width: 44,
     height: 44,

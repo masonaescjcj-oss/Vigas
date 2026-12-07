@@ -1,6 +1,8 @@
 import { ApiError, VigasApi } from '@vigas/api-client';
 import { fetch as expoFetch } from 'expo/fetch';
 
+import { tr } from '@/i18n';
+
 import { getToken } from './token';
 
 /** Base URL of the Vigas website/API, e.g. `http://10.0.2.2:3000` for the Android emulator. */
@@ -13,13 +15,9 @@ export const apiConfigured = API_URL.length > 0;
 export const SITE_URL = (process.env.EXPO_PUBLIC_SITE_URL || API_URL || 'https://vigas.app').trim().replace(/\/+$/, '');
 
 /** Shared Supabase project for one-account SSO across web, /chat, and mobile. */
-export const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://jasgepmskcsyvqoesocc.supabase.co')
-  .trim()
-  .replace(/\/+$/, '');
+export const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://jasgepmskcsyvqoesocc.supabase.co').trim().replace(/\/+$/, '');
 
-export const SUPABASE_ANON_KEY = (
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_m-HAN3dCgDJpgQ_L3WO1hQ_y1CWihK9'
-).trim();
+export const SUPABASE_ANON_KEY = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_m-HAN3dCgDJpgQ_L3WO1hQ_y1CWihK9').trim();
 
 /**
  * `expo/fetch` streams response bodies, which `api.chat` needs for token-by-token output. It's wrapped
@@ -58,14 +56,14 @@ export function isUnauthorized(e: unknown): boolean {
 
 /** Human-readable message for any error thrown by the API layer. */
 export function errorMessage(e: unknown): string {
-  if (!apiConfigured) return 'No server configured. Set EXPO_PUBLIC_API_URL to connect to Vigas.';
+  if (!apiConfigured) return tr('No server configured. Set EXPO_PUBLIC_API_URL to connect to Vigas.');
   if (e instanceof ApiError) {
-    if (e.status === 401) return 'Your session has expired. Sign in again.';
-    if (e.status === 402 || e.code === 'insufficient_credits') return 'Not enough credits for this request.';
-    if (e.status === 429) return 'Slow down a little — too many requests.';
-    return e.message || `Request failed (${e.status}).`;
+    if (e.status === 401) return tr('Your session has expired. Sign in again.');
+    if (e.status === 402 || e.code === 'insufficient_credits') return tr('Not enough credits for this request.');
+    if (e.status === 429) return tr('Slow down a little — too many requests.');
+    return e.message || tr('Request failed ({status}).', { status: e.status });
   }
-  if (e instanceof OfflineError) return e.message;
+  if (e instanceof OfflineError) return tr(e.message);
   if (e instanceof Error && e.message) return e.message;
-  return 'Couldn’t reach Vigas. Check your connection and try again.';
+  return tr('Couldn’t reach Vigas. Check your connection and try again.');
 }

@@ -1,9 +1,17 @@
-import { blendedCost, formatCompact, timeAgo, type ApiKeySummary, type CreatedApiKey, type WalletResponse } from '@vigas/core';
+import { blendedCost, formatCompact, type ApiKeySummary, type CreatedApiKey, type WalletResponse } from '@vigas/core';
 import { seedModels } from '@vigas/core/seed';
 import { useLocalSearchParams, useScrollToTop } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, TextInput, View, type ScrollViewInstance } from 'react-native';
-import Animated, { Easing, FadeInDown, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  FadeInDown,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { ConnectIdePanel } from '@/components/api-extras';
 import { KeyButton } from '@/components/buttons';
@@ -17,10 +25,11 @@ import { Sheet } from '@/components/sheet';
 import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { ErrorCard, SignInCard } from '@/components/states';
 import { T } from '@/components/text';
+import { useI18n } from '@/i18n';
 import { api, errorMessage, isUnauthorized, withTimeout } from '@/lib/api';
 import { useAppConfig } from '@/lib/app-config';
 import { copyText } from '@/lib/copy';
-import { usd, weekdayLetter } from '@/lib/format';
+import { ago, usd, weekdayLetter } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { mutate } from '@/lib/remote';
 import { useSession } from '@/lib/session';
@@ -64,6 +73,7 @@ const MICROS_PER_TOKEN = SONNET ? blendedCost(SONNET) / 3500 : 5;
 export default function WalletScreen() {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   const params = useLocalSearchParams<{ seg?: string; t?: string }>();
   const { token, user, signOut } = useSession();
   const wallet = useWallet();
@@ -80,17 +90,17 @@ export default function WalletScreen() {
   return (
     <View style={styles.root}>
       <TopBar
-        title="Wallet"
+        title={t('Wallet')}
         right={
           token ? (
             <IconPill>
               <PillIcon
                 icon="logout"
-                accessibilityLabel="Sign out"
+                accessibilityLabel={t('Sign out')}
                 onPress={() =>
-                  Alert.alert('Sign out?', user?.email ? `You’re signed in as ${user.email}.` : undefined, [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+                  Alert.alert(t('Sign out?'), user?.email ? t('You’re signed in as {email}.', { email: user.email }) : undefined, [
+                    { text: t('Cancel'), style: 'cancel' },
+                    { text: t('Sign out'), style: 'destructive', onPress: () => void signOut() },
                   ])
                 }
               />
@@ -108,9 +118,15 @@ export default function WalletScreen() {
         }
       >
         <View style={styles.pad}>
-          <Kicker live>Synced with your Vigas account</Kicker>
-          <Headline lead="One balance, " em="every model." size={38} style={styles.headline} />
-          <Segmented options={SEGMENTS} value={seg} onChange={setSeg} accessibilityLabel="Wallet section" pad={4} />
+          <Kicker live>{t('Synced with your Vigas account')}</Kicker>
+          <Headline lead={t('One balance, ')} em={t('every model.')} size={38} style={styles.headline} />
+          <Segmented
+            options={SEGMENTS.map((s) => ({ ...s, label: t(s.label) }))}
+            value={seg}
+            onChange={setSeg}
+            accessibilityLabel={t('Wallet section')}
+            pad={4}
+          />
         </View>
 
         {seg === 'connect' ? (
@@ -124,7 +140,7 @@ export default function WalletScreen() {
         ) : wallet.pending ? (
           <WalletSkeleton />
         ) : (
-          <ErrorCard style={styles.top} message={wallet.error ?? 'Couldn’t load your wallet.'} onRetry={() => void wallet.refresh()} />
+          <ErrorCard style={styles.top} message={wallet.error ?? t('Couldn’t load your wallet.')} onRetry={() => void wallet.refresh()} />
         )}
 
         {seg === 'console' && token && user?.email ? (
@@ -141,6 +157,7 @@ export default function WalletScreen() {
 function SignedOut() {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   const perks = [
     ['wallet', 'One balance for the API, Chat and RetroBuild'],
     ['key', 'OpenAI-compatible API keys with monthly caps'],
@@ -150,9 +167,9 @@ function SignedOut() {
     <View style={styles.top}>
       <SignInCard
         icon="wallet"
-        title="One balance,"
-        italic="every model."
-        body="Sign in to see your credits, check your spend and manage your API keys."
+        title={t('One balance,')}
+        italic={t('every model.')}
+        body={t('Sign in to see your credits, check your spend and manage your API keys.')}
       />
       <View style={styles.perks}>
         {perks.map(([icon, text], i) => (
@@ -161,7 +178,7 @@ function SignedOut() {
               <Icon name={icon} size={18} color={colors.indigo} />
             </View>
             <T size={15} color={colors.ink2} style={styles.flex}>
-              {text}
+              {t(text)}
             </T>
           </Animated.View>
         ))}
@@ -172,8 +189,9 @@ function SignedOut() {
 
 function WalletSkeleton() {
   const styles = useStyles();
+  const { t } = useI18n();
   return (
-    <View style={[styles.top, styles.pad, styles.gap16]} accessibilityLabel="Loading wallet">
+    <View style={[styles.top, styles.pad, styles.gap16]} accessibilityLabel={t('Loading wallet')}>
       <Skeleton height={230} radius={26} />
       <Skeleton height={250} radius={22} />
       <SkeletonRow square={40} />
@@ -186,6 +204,7 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const config = useAppConfig();
+  const { t, lang } = useI18n();
   const { expire } = useSession();
   const [keySheet, setKeySheet] = useState(false);
   const [limitKey, setLimitKey] = useState<ApiKeySummary | null>(null);
@@ -200,13 +219,13 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
     sources.reduce((s, x) => s + x.costMicros, 0),
     1,
   );
-  const notice = config.billingNotice.en.trim();
+  const notice = (config.billingNotice[lang] || config.billingNotice.en).trim();
 
   const revoke = (k: ApiKeySummary) => {
-    Alert.alert(`Revoke “${k.name}”?`, 'Apps using this key stop working immediately.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('Revoke “{name}”?', { name: k.name }), t('Apps using this key stop working immediately.'), [
+      { text: t('Cancel'), style: 'cancel' },
       {
-        text: 'Revoke',
+        text: t('Revoke'),
         style: 'destructive',
         onPress: async () => {
           try {
@@ -228,7 +247,7 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
       <Animated.View entering={FadeInDown.duration(380)} style={styles.balanceCard}>
         <View pointerEvents="none" style={[styles.ring, styles.ringOuter]} />
         <View pointerEvents="none" style={[styles.ring, styles.ringInner]} />
-        <Kicker color={colors.invInk2}>Available credits</Kicker>
+        <Kicker color={colors.invInk2}>{t('Available credits')}</Kicker>
         <T
           f="serif"
           size={60}
@@ -238,19 +257,19 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
           style={styles.balance}
           numberOfLines={1}
           adjustsFontSizeToFit
-          accessibilityLabel={`Balance ${usd(wallet.balanceMicros)}`}
+          accessibilityLabel={t('Balance {amount}', { amount: usd(wallet.balanceMicros) })}
         >
           {usd(wallet.balanceMicros)}
         </T>
         <T f="mono" size={12} color={colors.invInk2}>
-          ≈ {formatCompact(Math.round(tokens))} tokens on a typical model
+          {t('≈ {n} tokens on a typical model', { n: formatCompact(Math.round(tokens)) })}
         </T>
         <View style={styles.stats}>
-          <Stat label="This month" value={usd(monthSpend)} />
+          <Stat label={t('This month')} value={usd(monthSpend)} />
           <View style={styles.statRule} />
-          <Stat label="Last 7 days" value={usd(weekTotal)} />
+          <Stat label={t('Last 7 days')} value={usd(weekTotal)} />
           <View style={styles.statRule} />
-          <Stat label="API keys" value={String(wallet.keys.length)} />
+          <Stat label={t('API keys')} value={String(wallet.keys.length)} />
         </View>
       </Animated.View>
 
@@ -265,15 +284,19 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
 
       <Animated.View entering={FadeInDown.duration(380).delay(80)} style={styles.card}>
         <View style={styles.spaceBetween}>
-          <Kicker>Spend · last 7 days</Kicker>
+          <Kicker>{t('Spend · last 7 days')}</Kicker>
           <T f="mono" size={14}>
             {usd(weekTotal)}
           </T>
         </View>
-        <View style={styles.weekBars} accessibilityLabel={`Spent ${usd(weekTotal)} in the last 7 days`}>
+        <View style={styles.weekBars} accessibilityLabel={t('Spent {amount} in the last 7 days', { amount: usd(weekTotal) })}>
           {week.map((d, i) => (
             <View key={d.date} style={styles.weekCol}>
-              <GrowBar height={Math.max(4, Math.round((d.costMicros / weekMax) * 80))} color={i === week.length - 1 ? colors.orange : colors.pillar} delay={i * 45} />
+              <GrowBar
+                height={Math.max(4, Math.round((d.costMicros / weekMax) * 80))}
+                color={i === week.length - 1 ? colors.orange : colors.pillar}
+                delay={i * 45}
+              />
               <T f="mono" size={12} color={i === week.length - 1 ? colors.ink : colors.ink3}>
                 {weekdayLetter(d.date)}
               </T>
@@ -283,7 +306,7 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
         <View style={styles.sources}>
           {sources.length === 0 ? (
             <T size={14} color={colors.ink3}>
-              No spend yet this week.
+              {t('No spend yet this week.')}
             </T>
           ) : (
             sources.map((s) => {
@@ -291,7 +314,7 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
               return (
                 <View key={s.source}>
                   <View style={styles.spaceBetween}>
-                    <T size={14}>{meta.label}</T>
+                    <T size={14}>{t(meta.label)}</T>
                     <T f="mono" size={13}>
                       {usd(s.costMicros)}
                     </T>
@@ -307,11 +330,11 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
       </Animated.View>
 
       <Animated.View entering={FadeInDown.duration(380).delay(160)} style={styles.keys}>
-        <SectionTitle lead="API " em="keys" />
+        <SectionTitle lead={t('API ')} em={t('keys')} />
         <CopyRow icon="keyRound" value={API_BASE} onCopy={() => void copyText(API_BASE, 'Base URL copied')} />
         {wallet.keys.length === 0 ? (
           <T size={14} color={colors.ink3} style={styles.noKeys}>
-            No keys yet. Create one to call the Vigas API from your own apps.
+            {t('No keys yet. Create one to call the Vigas API from your own apps.')}
           </T>
         ) : (
           <View>
@@ -323,17 +346,22 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
                   <View style={styles.keyIcon}>
                     <Icon name="keyRound" size={18} color={colors.indigo} />
                   </View>
-                  <Pressable style={styles.flex} onPress={() => setLimitKey(k)} accessibilityLabel={`Set monthly limit for ${k.name}`}>
+                  <Pressable
+                    style={styles.flex}
+                    onPress={() => setLimitKey(k)}
+                    accessibilityLabel={t('Set monthly limit for {name}', { name: k.name })}
+                  >
                     <T f="sansMedium" numberOfLines={1}>
                       {k.name}
                     </T>
                     <T f="mono" size={12} color={colors.ink3} numberOfLines={1}>
                       {k.display}
-                      {k.lastUsedAt ? ` · used ${timeAgo(k.lastUsedAt)}` : ' · never used'}
+                      {k.lastUsedAt ? ` · ${t('used {ago}', { ago: ago(k.lastUsedAt) })}` : ` · ${t('never used')}`}
                     </T>
                     <T f="mono" size={12} color={colors.ink2}>
-                      {usd(k.spentThisMonthMicros)}
-                      {limit ? ` of ${usd(limit)} this month` : ' this month · no cap'}
+                      {limit
+                        ? t('{spent} of {cap} this month', { spent: usd(k.spentThisMonthMicros), cap: usd(limit) })
+                        : t('{spent} this month · no cap', { spent: usd(k.spentThisMonthMicros) })}
                     </T>
                     {limit ? (
                       <View style={styles.capTrack}>
@@ -341,13 +369,20 @@ function Loaded({ wallet }: { wallet: WalletResponse }) {
                       </View>
                     ) : null}
                   </Pressable>
-                  <IconButton icon="trash" variant="tile" iconSize={17} color={colors.ink2} accessibilityLabel={`Revoke ${k.name}`} onPress={() => revoke(k)} />
+                  <IconButton
+                    icon="trash"
+                    variant="tile"
+                    iconSize={17}
+                    color={colors.ink2}
+                    accessibilityLabel={t('Revoke {name}', { name: k.name })}
+                    onPress={() => revoke(k)}
+                  />
                 </Animated.View>
               );
             })}
           </View>
         )}
-        <PillButton label="New API key" icon="plus" variant="ink" height={48} onPress={() => setKeySheet(true)} />
+        <PillButton label={t('New API key')} icon="plus" variant="ink" height={48} onPress={() => setKeySheet(true)} />
       </Animated.View>
 
       <Animated.View entering={FadeInDown.duration(380).delay(200)} style={[styles.pad, styles.calcWrap]}>
@@ -397,6 +432,7 @@ function GrowWidth({ pct, color }: { pct: number; color: string }) {
 
 function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   const { expire } = useSession();
   const [name, setName] = useState('');
@@ -419,7 +455,9 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
     }
     setBusy(true);
     try {
-      const key = await withTimeout(api.createKey(name.trim() || 'Mobile key', parsedLimit ? Math.round(parsedLimit * 100) * 10_000 : null));
+      const key = await withTimeout(
+        api.createKey(name.trim() || t('Mobile key'), parsedLimit ? Math.round(parsedLimit * 100) * 10_000 : null),
+      );
       const { key: _secret, ...summary } = key;
       mutate<WalletResponse>(WALLET_KEY, (prev) => (prev ? { ...prev, keys: [summary, ...prev.keys] } : prev));
       setCreated(key);
@@ -434,25 +472,32 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
   };
 
   return (
-    <Sheet visible={visible} onClose={close} title={created ? 'Your new key' : 'New API key'}>
+    <Sheet visible={visible} onClose={close} title={created ? t('Your new key') : t('New API key')}>
       <View style={styles.sheetBody}>
         {created ? (
           <>
             <View style={styles.warn}>
               <Icon name="eyeOff" size={18} color={colors.sand} />
               <T size={14} color={colors.ink2} style={styles.flex}>
-                Copy it now. Vigas stores only a hash, so this key can’t be shown again.
+                {t('Copy it now. Vigas stores only a hash, so this key can’t be shown again.')}
               </T>
             </View>
             <View style={styles.secretBox}>
-              <T f="mono" size={14} lh={1.5} color={colors.codeInk} selectable accessibilityLabel="API key">
+              <T f="mono" size={14} lh={1.5} color={colors.codeInk} selectable accessibilityLabel={t('API key')}>
                 {created.key}
               </T>
             </View>
             <View style={styles.sheetActions}>
-              <PillButton label="Copy" icon="copy" variant="outline" height={48} flex onPress={() => void copyText(created.key, 'Key copied')} />
               <PillButton
-                label="Share"
+                label={t('Copy')}
+                icon="copy"
+                variant="outline"
+                height={48}
+                flex
+                onPress={() => void copyText(created.key, 'Key copied')}
+              />
+              <PillButton
+                label={t('Share')}
                 icon="share"
                 variant="outline"
                 height={48}
@@ -460,19 +505,19 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
                 onPress={() => void Share.share({ message: created.key }).catch(() => undefined)}
               />
             </View>
-            <KeyButton label="Done" height={50} fontSize={16} onPress={close} />
+            <KeyButton label={t('Done')} height={50} fontSize={16} onPress={close} />
           </>
         ) : (
           <>
             <T size={14} color={colors.ink2}>
-              Keys work with any OpenAI-compatible SDK ({API_BASE}). Usage is charged to this wallet.
+              {t('Keys work with any OpenAI-compatible SDK ({url}). Usage is charged to this wallet.', { url: API_BASE })}
             </T>
             <TextInput
               value={name}
               onChangeText={setName}
-              placeholder="Key name, e.g. Production gateway"
+              placeholder={t('Key name, e.g. Production gateway')}
               placeholderTextColor={colors.ink3}
-              accessibilityLabel="Key name"
+              accessibilityLabel={t('Key name')}
               autoFocus
               maxLength={60}
               returnKeyType="next"
@@ -483,9 +528,9 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
             <TextInput
               value={limit}
               onChangeText={setLimit}
-              placeholder="Monthly spend cap in $ (optional, e.g. 25)"
+              placeholder={t('Monthly spend cap in $ (optional, e.g. 25)')}
               placeholderTextColor={colors.ink3}
-              accessibilityLabel="Monthly limit in US dollars"
+              accessibilityLabel={t('Monthly limit in US dollars')}
               keyboardType="decimal-pad"
               returnKeyType="done"
               onSubmitEditing={() => void create()}
@@ -493,7 +538,7 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
               cursorColor={colors.orange}
               style={styles.input}
             />
-            <KeyButton label="Create key" height={50} fontSize={16} loading={busy} onPress={() => void create()} />
+            <KeyButton label={t('Create key')} height={50} fontSize={16} loading={busy} onPress={() => void create()} />
           </>
         )}
       </View>
@@ -503,6 +548,7 @@ function NewKeySheet({ visible, onClose }: { visible: boolean; onClose: () => vo
 
 function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; onClose: () => void }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   const { expire } = useSession();
   const [syncedId, setSyncedId] = useState<string | null>(null);
@@ -524,7 +570,7 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
         prev ? { ...prev, keys: prev.keys.map((x) => (x.id === keyItem.id ? { ...x, monthlyLimitMicros: nextMicros } : x)) } : prev,
       );
       haptics.success();
-      toast(nextMicros ? `Limit set to ${usd(nextMicros)}` : 'Monthly limit removed', 'success');
+      toast(nextMicros ? t('Limit set to {amount}', { amount: usd(nextMicros) }) : 'Monthly limit removed', 'success');
       onClose();
     } catch (e) {
       haptics.error();
@@ -536,16 +582,16 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
   };
 
   return (
-    <Sheet visible={!!keyItem} onClose={onClose} title={keyItem ? `Limit · ${keyItem.name}` : 'Monthly limit'}>
+    <Sheet visible={!!keyItem} onClose={onClose} title={keyItem ? t('Limit · {name}', { name: keyItem.name }) : t('Monthly limit')}>
       {keyItem ? (
         <View style={styles.sheetBody}>
           <T size={14} color={colors.ink2}>
-            Set a monthly USD cap for this key ($1 – $100,000), or leave it empty for no cap.
+            {t('Set a monthly USD cap for this key ($1 – $100,000), or leave it empty for no cap.')}
           </T>
           <TextInput
             value={limit}
             onChangeText={setLimit}
-            placeholder="e.g. 50 (empty for no limit)"
+            placeholder={t('e.g. 50 (empty for no limit)')}
             placeholderTextColor={colors.ink3}
             keyboardType="decimal-pad"
             selectionColor={colors.orange}
@@ -553,9 +599,9 @@ function EditLimitSheet({ keyItem, onClose }: { keyItem: ApiKeySummary | null; o
             style={styles.input}
           />
           <View style={styles.sheetActions}>
-            <PillButton label="No limit" variant="outline" height={48} flex onPress={() => void save(null)} />
+            <PillButton label={t('No limit')} variant="outline" height={48} flex onPress={() => void save(null)} />
             <PillButton
-              label={busy ? 'Saving…' : 'Save cap'}
+              label={busy ? t('Saving…') : t('Save cap')}
               height={48}
               flex
               disabled={busy}
@@ -597,10 +643,17 @@ const useStyles = makeStyles((colors) => ({
     overflow: 'hidden',
   },
   ring: { position: 'absolute', borderRadius: 999, borderWidth: 1 },
-  ringOuter: { right: -36, top: -36, width: 160, height: 160, borderColor: 'rgba(255,90,31,0.35)' },
-  ringInner: { right: -8, top: -8, width: 104, height: 104, borderColor: 'rgba(255,90,31,0.18)' },
+  ringOuter: { end: -36, top: -36, width: 160, height: 160, borderColor: 'rgba(255,90,31,0.35)' },
+  ringInner: { end: -8, top: -8, width: 104, height: 104, borderColor: 'rgba(255,90,31,0.18)' },
   balance: { marginTop: 10, marginBottom: 4 },
-  stats: { flexDirection: 'row', alignItems: 'stretch', marginTop: 20, paddingTop: 16, borderTopWidth: 1, borderTopColor: withAlpha(colors.invInk, 0.12) },
+  stats: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    marginTop: 20,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: withAlpha(colors.invInk, 0.12),
+  },
   stat: { flex: 1, gap: 4 },
   statRule: { width: 1, backgroundColor: withAlpha(colors.invInk, 0.12), marginHorizontal: 12 },
   notice: {
@@ -648,7 +701,15 @@ const useStyles = makeStyles((colors) => ({
     fontFamily: 'Inter_400Regular',
     fontSize: 16,
   },
-  warn: { flexDirection: 'row', gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.sandSoft, borderWidth: 1, borderColor: colors.sandEdge },
+  warn: {
+    flexDirection: 'row',
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: colors.sandSoft,
+    borderWidth: 1,
+    borderColor: colors.sandEdge,
+  },
   secretBox: { padding: 14, borderRadius: 14, backgroundColor: colors.code, borderWidth: 1, borderColor: colors.codeLine },
   sheetActions: { flexDirection: 'row', gap: 10 },
 }));

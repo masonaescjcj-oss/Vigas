@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react';
 import { Text, type TextProps, type TextStyle } from 'react-native';
 
-import { colors, type FontName, fonts, makeStyles, useTheme } from '@/theme';
+import { hasRtlText } from '@/i18n';
+
+import { colors, faFonts, type FontName, fonts, makeStyles, useTheme } from '@/theme';
 
 export interface TProps extends TextProps {
   /** Font face. Defaults to Inter regular. */
@@ -26,10 +29,34 @@ const DEFAULT_LH: Record<FontName, number> = {
   monoSemi: 1.35,
 };
 
-/** Base text. Every string in the app goes through this so fonts and colors stay on-token. */
-export function T({ f = 'sans', size = 15, color = colors.ink, lh, ls, align, upper, style, ...rest }: TProps) {
+/** True when any direct string child is Persian. */
+function isRtlChildren(children: ReactNode): boolean {
+  if (typeof children === 'string') return hasRtlText(children);
+  if (Array.isArray(children)) return children.some((c) => typeof c === 'string' && hasRtlText(c));
+  return false;
+}
+
+/** Persian needs more line height than the Latin display faces (descenders and dots). */
+const FA_MIN_LH: Record<FontName, number> = {
+  serif: 1.4,
+  serifItalic: 1.4,
+  sans: 1.7,
+  sansMedium: 1.7,
+  sansSemi: 1.7,
+  mono: 1.6,
+  monoMedium: 1.6,
+  monoSemi: 1.6,
+};
+
+/**
+ * Base text. Every string in the app goes through this so fonts and colors stay on-token. Persian
+ * strings switch to Vazirmatn and drop letter spacing and uppercase, which break joined letters.
+ */
+export function T({ f = 'sans', size = 15, color = colors.ink, lh, ls, align, upper, style, children, ...rest }: TProps) {
   useTheme();
   const styles = useStyles();
+  const rtl = isRtlChildren(children);
+  const lineHeight = rtl ? Math.max(lh ?? DEFAULT_LH[f], FA_MIN_LH[f]) : (lh ?? DEFAULT_LH[f]);
   return (
     <Text
       maxFontSizeMultiplier={1.35}
@@ -37,25 +64,32 @@ export function T({ f = 'sans', size = 15, color = colors.ink, lh, ls, align, up
       style={[
         styles.base,
         {
-          fontFamily: fonts[f],
-          fontSize: size,
-          lineHeight: Math.round(size * (lh ?? DEFAULT_LH[f])),
+          fontFamily: rtl ? faFonts[f] : fonts[f],
+          fontSize: rtl && (f === 'mono' || f === 'monoMedium' || f === 'monoSemi') ? size + 1 : size,
+          lineHeight: Math.round(size * lineHeight),
           color,
-          letterSpacing: ls ? ls * size : undefined,
+          letterSpacing: ls && !rtl ? ls * size : undefined,
           textAlign: align,
-          textTransform: upper ? 'uppercase' : undefined,
+          textTransform: upper && !rtl ? 'uppercase' : undefined,
         },
         style,
       ]}
-    />
+    >
+      {children}
+    </Text>
   );
 }
 
 /**
  * Inline span inside a `T`: changes face/color but inherits size and line height from its parent.
  */
-export function Span({ f, color, style, ...rest }: TextProps & { f?: FontName; color?: string }) {
-  return <Text {...rest} style={[f ? { fontFamily: fonts[f] } : null, color ? { color } : null, style]} />;
+export function Span({ f, color, style, children, ...rest }: TextProps & { f?: FontName; color?: string }) {
+  const family = f ? (isRtlChildren(children) ? faFonts[f] : fonts[f]) : null;
+  return (
+    <Text {...rest} style={[family ? { fontFamily: family } : null, color ? { color } : null, style]}>
+      {children}
+    </Text>
+  );
 }
 
 /** Small uppercase mono label (`.lbl` in the design). */

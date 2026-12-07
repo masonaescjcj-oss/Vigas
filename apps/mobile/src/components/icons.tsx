@@ -1,5 +1,6 @@
 import Svg, { Path, Rect } from 'react-native-svg';
 
+import { useI18n } from '@/i18n';
 import { colors, useTheme } from '@/theme';
 
 /**
@@ -33,7 +34,8 @@ export const ICONS = {
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
-  wifiOff: 'M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2.2-1.6M2 9.5a15 15 0 0 1 4.3-2.8M22 9.5A15 15 0 0 0 11 5.1M12 20h.01',
+  wifiOff:
+    'M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2.2-1.6M2 9.5a15 15 0 0 1 4.3-2.8M22 9.5A15 15 0 0 0 11 5.1M12 20h.01',
   menu: 'M4 7h16M4 12h16M4 17h10',
   code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
@@ -89,21 +91,20 @@ export interface IconProps {
   strokeWidth?: number;
 }
 
+/** Icons that point along the reading direction and mirror in Persian. */
+const DIRECTIONAL = new Set<string>(['back', 'chevronRight', 'arrowUpRight', 'logout']);
+
 export function Icon({ name, size = 22, color = colors.ink, fill = 'none', strokeWidth = 1.8 }: IconProps) {
   useTheme();
+  const { isRTL } = useI18n();
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path
-        d={ICONS[name]}
-        fill={fill}
-        stroke={color}
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <Svg width={size} height={size} viewBox="0 0 24 24" style={isRTL && DIRECTIONAL.has(name) ? MIRROR : undefined}>
+      <Path d={ICONS[name]} fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
+
+const MIRROR = { transform: [{ scaleX: -1 }] };
 
 /** Filled square used by the "stop generating" button. */
 export function StopGlyph({ size = 14, color = colors.onOrange }: { size?: number; color?: string }) {

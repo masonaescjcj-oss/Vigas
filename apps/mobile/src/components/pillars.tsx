@@ -71,7 +71,15 @@ export interface ColonnadeItem {
 }
 
 /** Home "Top agents": five pillars scaled to the leader. */
-export function Colonnade({ items, onPress, maxHeight = 110 }: { items: ColonnadeItem[]; onPress?: (item: ColonnadeItem) => void; maxHeight?: number }) {
+export function Colonnade({
+  items,
+  onPress,
+  maxHeight = 110,
+}: {
+  items: ColonnadeItem[];
+  onPress?: (item: ColonnadeItem) => void;
+  maxHeight?: number;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   const max = Math.max(...items.map((i) => i.value), 1);
@@ -89,7 +97,13 @@ export function Colonnade({ items, onPress, maxHeight = 110 }: { items: Colonnad
             <T f="mono" size={12} color={tone.value}>
               {item.valueLabel}
             </T>
-            <FlutedPillar height={Math.max(8, Math.round((item.value / max) * maxHeight))} fill={tone.fill} groove={tone.groove} flutes={6} delay={i * 70} />
+            <FlutedPillar
+              height={Math.max(8, Math.round((item.value / max) * maxHeight))}
+              fill={tone.fill}
+              groove={tone.groove}
+              flutes={6}
+              delay={i * 70}
+            />
             <T size={12} lh={1.2} color={colors.ink2} align="center" numberOfLines={2} style={styles.colName}>
               {item.label}
             </T>
@@ -178,7 +192,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.raised,
     borderTopWidth: 1,
     borderTopColor: colors.line2,
-    borderTopLeftRadius: 5,
-    borderTopRightRadius: 5,
+    borderTopStartRadius: 5,
+    borderTopEndRadius: 5,
   },
 }));

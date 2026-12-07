@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { useI18n } from '@/i18n';
 import { useAppConfig } from '@/lib/app-config';
 import { haptics } from '@/lib/haptics';
 import { makeStyles, useTheme } from '@/theme';
@@ -27,6 +28,7 @@ const FULLSCREEN = new Set(['chat']);
 export function VigasTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const styles = useStyles();
   const { features } = useAppConfig();
+  const { t } = useI18n();
   const focusedName = state.routes[state.index]?.name ?? '';
   if (FULLSCREEN.has(focusedName)) return null;
 
@@ -42,7 +44,7 @@ export function VigasTabBar({ state, descriptors, emitter, navigateToTab, insets
         const meta = TABS[route.name];
         if (!meta || hidden(route.name)) return null;
         const focused = index === state.index;
-        const label = descriptors[route.key]?.options.tabBarAccessibilityLabel ?? meta.label;
+        const label = descriptors[route.key]?.options.tabBarAccessibilityLabel ?? t(meta.label);
         return (
           <DockItem
             key={route.key}

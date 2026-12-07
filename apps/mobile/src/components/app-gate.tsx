@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Linking, Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useI18n } from '@/i18n';
 import { useAppConfig, useUpdateState } from '@/lib/app-config';
 import { makeStyles, useTheme } from '@/theme';
 
@@ -16,12 +17,17 @@ import { T } from './text';
 export function AppGate({ children }: { children: ReactNode }) {
   const config = useAppConfig();
   const update = useUpdateState();
+  const { t, lang } = useI18n();
 
   if (config.maintenance.enabled) {
     return (
       <Notice
-        title="Back soon"
-        body={config.maintenance.message.en || 'Vigas is down for a short upgrade. Please try again in a few minutes.'}
+        title={t('Back soon')}
+        body={
+          config.maintenance.message[lang] ||
+          config.maintenance.message.en ||
+          t('Vigas is down for a short upgrade. Please try again in a few minutes.')
+        }
       />
     );
   }
@@ -29,9 +35,9 @@ export function AppGate({ children }: { children: ReactNode }) {
     const url = Platform.OS === 'ios' ? config.storeUrls.ios : config.storeUrls.android;
     return (
       <Notice
-        title="Update Vigas"
-        body="This version is no longer supported. Install the latest version to keep using Vigas."
-        action={url ? { label: 'Update', onPress: () => void Linking.openURL(url).catch(() => undefined) } : undefined}
+        title={t('Update Vigas')}
+        body={t('This version is no longer supported. Install the latest version to keep using Vigas.')}
+        action={url ? { label: t('Update'), onPress: () => void Linking.openURL(url).catch(() => undefined) } : undefined}
       />
     );
   }

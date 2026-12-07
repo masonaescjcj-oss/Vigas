@@ -10,6 +10,7 @@ import { Refresher } from '@/components/screen';
 import { SkeletonRow } from '@/components/skeleton';
 import { EmptyState, OfflineNote } from '@/components/states';
 import { T } from '@/components/text';
+import { useI18n } from '@/i18n';
 import { copyText } from '@/lib/copy';
 import { contextLabel, navStamp, perMillion, welcomeCreditWorks } from '@/lib/format';
 import { useFeaturedModels, useModels } from '@/lib/models';
@@ -30,6 +31,7 @@ const blended = (m: ModelListItem) => m.inputPerMillionMicros + m.outputPerMilli
 /** Models & API prices: every model on the Vigas API with its per-token price. */
 export default function ModelsScreen() {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ focus?: string }>();
@@ -47,7 +49,13 @@ export default function ModelsScreen() {
   const list = all
     .filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.org.toLowerCase().includes(q))
     .filter((m) =>
-      filter === 'coding' ? m.tags.includes('coding') : filter === 'vision' ? m.tags.includes('vision') : filter === 'free' ? !!m.isFree || m.tags.includes('free') : true,
+      filter === 'coding'
+        ? m.tags.includes('coding')
+        : filter === 'vision'
+          ? m.tags.includes('vision')
+          : filter === 'free'
+            ? !!m.isFree || m.tags.includes('free')
+            : true,
     )
     .sort((a, b) => {
       if (filter === 'cheapest') return blended(a) - blended(b);
@@ -58,10 +66,10 @@ export default function ModelsScreen() {
   const header = (
     <View style={styles.header}>
       <View style={styles.hero}>
-        <Kicker>{`API · OpenAI-compatible · ${all.length} models`}</Kicker>
-        <Headline lead={'Pay per token,\n'} em="nothing more." size={42} />
+        <Kicker>{t('API · OpenAI-compatible · {n} models', { n: all.length })}</Kicker>
+        <Headline lead={t('Pay per token,') + '\n'} em={t('nothing more.')} size={42} />
         <T size={14} lh={1.5} color={colors.ink2}>
-          One key works with every model below. Prices are per million input / output tokens.
+          {t('One key works with every model below. Prices are per million input / output tokens.')}
         </T>
       </View>
 
@@ -70,9 +78,9 @@ export default function ModelsScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder={`Search ${all.length || ''} models or IDs`}
+          placeholder={t('Search {n} models or IDs', { n: all.length || '' })}
           placeholderTextColor={colors.ink3}
-          accessibilityLabel="Search models"
+          accessibilityLabel={t('Search models')}
           autoCapitalize="none"
           autoCorrect={false}
           selectionColor={colors.orange}
@@ -92,21 +100,21 @@ export default function ModelsScreen() {
               style={[styles.filter, on && styles.filterOn]}
             >
               <T f="sansMedium" size={14} lh={1.2} color={on ? colors.ink : colors.ink2}>
-                {f.label}
+                {t(f.label)}
               </T>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      {pick && !q ? <PickCard model={pick} label={focusModel ? 'Selected model' : 'Vigas pick · most used'} /> : null}
+      {pick && !q ? <PickCard model={pick} label={focusModel ? t('Selected model') : t('Vigas pick · most used')} /> : null}
 
       <View style={styles.tableHead}>
         <T f="monoMedium" size={10} ls={0.1} color={colors.ink3} style={styles.flex}>
-          MODEL
+          {t('MODEL')}
         </T>
         <T f="monoMedium" size={10} ls={0.1} color={colors.ink3} style={styles.priceCol}>
-          IN / OUT · 1M
+          {t('IN / OUT · 1M')}
         </T>
       </View>
     </View>
@@ -117,7 +125,7 @@ export default function ModelsScreen() {
       <View style={styles.top}>
         <BackButton />
         <T f="serif" size={22} lh={1.1}>
-          Models
+          {t('Models')}
         </T>
         <View style={styles.topSpacer} />
       </View>
@@ -140,7 +148,7 @@ export default function ModelsScreen() {
               ))}
             </View>
           ) : (
-            <EmptyState title="No models match" body="Try another name, ID or filter." />
+            <EmptyState title={t('No models match')} body={t('Try another name, ID or filter.')} />
           )
         }
         ListFooterComponent={
@@ -156,11 +164,12 @@ export default function ModelsScreen() {
 
 function PickCard({ model, label }: { model: ModelListItem; label: string }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   const stats = [
-    { v: perMillion(model.inputPerMillionMicros), k: 'input · 1M' },
-    { v: perMillion(model.outputPerMillionMicros), k: 'output · 1M' },
-    { v: contextLabel(model.contextLength), k: 'context' },
+    { v: perMillion(model.inputPerMillionMicros), k: t('input · 1M') },
+    { v: perMillion(model.outputPerMillionMicros), k: t('output · 1M') },
+    { v: contextLabel(model.contextLength), k: t('context') },
   ];
   return (
     <View style={styles.pick}>
@@ -191,14 +200,14 @@ function PickCard({ model, label }: { model: ModelListItem; label: string }) {
         <View style={styles.welcome}>
           <Icon name="check" size={16} color={colors.green} strokeWidth={2} />
           <T size={13} color={colors.green}>
-            Your welcome credit works here
+            {t('Your welcome credit works here')}
           </T>
         </View>
       ) : null}
       <View style={styles.pickActions}>
-        <PillButton label="Copy ID" variant="outline" mono flex onPress={() => void copyText(model.id, 'Model ID copied')} />
+        <PillButton label={t('Copy ID')} variant="outline" mono flex onPress={() => void copyText(model.id, 'Model ID copied')} />
         <PillButton
-          label="Try in chat"
+          label={t('Try in chat')}
           flex
           onPress={() => router.navigate({ pathname: '/chat', params: { model: model.id, t: navStamp() } })}
         />
@@ -209,13 +218,15 @@ function PickCard({ model, label }: { model: ModelListItem; label: string }) {
 
 function ModelRow({ model, first, last }: { model: ModelListItem; first: boolean; last: boolean }) {
   const { colors } = useTheme();
+  const { t, isRTL } = useI18n();
+  const end = isRTL ? 'left' : 'right';
   const styles = useStyles();
   const free = model.inputPerMillionMicros === 0 && model.outputPerMillionMicros === 0;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${model.name}. ${free ? 'Free' : `${perMillion(model.inputPerMillionMicros)} input, ${perMillion(model.outputPerMillionMicros)} output per million tokens`}. Copy model ID`}
-      onPress={() => void copyText(model.id, `${model.id} copied`)}
+      accessibilityLabel={`${model.name}. ${free ? t('Free') : t('{in} input, {out} output per million tokens', { in: perMillion(model.inputPerMillionMicros), out: perMillion(model.outputPerMillionMicros) })}. ${t('Copy model ID')}`}
+      onPress={() => void copyText(model.id, t('{id} copied', { id: model.id }))}
       android_ripple={{ color: colors.ripple }}
       style={[styles.row, first && styles.rowFirst, last && styles.rowLast]}
     >
@@ -230,15 +241,15 @@ function ModelRow({ model, first, last }: { model: ModelListItem; first: boolean
       </View>
       <View style={styles.priceCol}>
         {free ? (
-          <T f="mono" size={12} color={colors.green} align="right">
-            Free
+          <T f="mono" size={12} color={colors.green} align={end}>
+            {t('Free')}
           </T>
         ) : (
           <>
-            <T f="mono" size={12} align="right">
+            <T f="mono" size={12} align={end}>
               {perMillion(model.inputPerMillionMicros)}
             </T>
-            <T f="mono" size={12} color={colors.ink2} align="right">
+            <T f="mono" size={12} color={colors.ink2} align={end}>
               {perMillion(model.outputPerMillionMicros)}
             </T>
           </>
@@ -250,6 +261,7 @@ function ModelRow({ model, first, last }: { model: ModelListItem; first: boolean
 
 function CodeSample({ modelId }: { modelId: string }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   const code = `client = OpenAI(\n  base_url="https://api.vigas.ai/v1",\n  api_key="sk-vg-v1-…")\nclient.chat.completions.create(\n  model="${modelId}", …)`;
   return (
@@ -258,9 +270,14 @@ function CodeSample({ modelId }: { modelId: string }) {
         <T f="mono" size={12} color={colors.codeMuted}>
           python · openai sdk
         </T>
-        <Pressable accessibilityRole="button" accessibilityLabel="Copy code" onPress={() => void copyText(code, 'Code copied')} style={styles.codeCopy}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('Copy code')}
+          onPress={() => void copyText(code, 'Code copied')}
+          style={styles.codeCopy}
+        >
           <T size={12} color={colors.codeInk}>
-            Copy
+            {t('Copy')}
           </T>
         </Pressable>
       </View>
@@ -306,8 +323,8 @@ const useStyles = makeStyles((colors) => ({
     paddingVertical: 10,
     paddingHorizontal: 14,
     backgroundColor: colors.bg2,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopStartRadius: 22,
+    borderTopEndRadius: 22,
     borderWidth: 1,
     borderBottomWidth: 0,
     borderColor: colors.line,
@@ -322,13 +339,13 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderLeftColor: colors.line,
-    borderRightColor: colors.line,
+    borderStartWidth: 1,
+    borderEndWidth: 1,
+    borderStartColor: colors.line,
+    borderEndColor: colors.line,
   },
   rowFirst: {},
-  rowLast: { borderBottomWidth: 1, borderBottomColor: colors.line, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+  rowLast: { borderBottomWidth: 1, borderBottomColor: colors.line, borderBottomStartRadius: 22, borderBottomEndRadius: 22 },
   rowsCard: { borderRadius: 22, backgroundColor: colors.surface, overflow: 'hidden' },
   pad: { padding: 12 },
   footer: { gap: 16, paddingTop: 16 },
@@ -338,11 +355,11 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 6,
-    paddingRight: 6,
-    paddingLeft: 14,
+    paddingEnd: 6,
+    paddingStart: 14,
     borderBottomWidth: 1,
     borderBottomColor: colors.codeLine,
   },
   codeCopy: { height: 30, paddingHorizontal: 10, borderRadius: 8, backgroundColor: colors.codeRaised, justifyContent: 'center' },
-  codeBody: { paddingVertical: 12, paddingHorizontal: 14 },
+  codeBody: { paddingVertical: 12, paddingHorizontal: 14, writingDirection: 'ltr', textAlign: 'left' },
 }));

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Share, View } from 'react-native';
 
+import { useI18n } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { GUTTER, makeStyles, radius, useTheme } from '@/theme';
 
@@ -43,6 +44,7 @@ const CONNECT_TABS: { id: ConnectClient; label: string; snippet: string; note: s
 export function ConnectIdePanel({ onOpenConsole }: { onOpenConsole: () => void }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   const [tab, setTab] = useState<ConnectClient>('cursor');
   const active = CONNECT_TABS.find((c) => c.id === tab) ?? CONNECT_TABS[0]!;
 
@@ -51,9 +53,12 @@ export function ConnectIdePanel({ onOpenConsole }: { onOpenConsole: () => void }
       <View style={styles.connectBox}>
         <View style={styles.connectHead}>
           <View style={styles.flex}>
-            <Label color={colors.sand}>§ Connect in 30 seconds</Label>
+            <Label color={colors.sand}>{t('§ Connect in 30 seconds')}</Label>
             <T f="serif" size={26} lh={1.08} style={styles.connectTitle}>
-              Use your Vigas key in <Span f="serifItalic" color={colors.sand}>any IDE.</Span>
+              {t('Use your Vigas key in')}{' '}
+              <Span f="serifItalic" color={colors.sand}>
+                {t('any IDE.')}
+              </Span>
             </T>
           </View>
           <Led color={colors.green} size={7} />
@@ -78,7 +83,7 @@ export function ConnectIdePanel({ onOpenConsole }: { onOpenConsole: () => void }
             );
           })}
         </ScrollView>
-        <CodeWell caption={active.note} meta={<Tag text="OPENAI V1" color={colors.green} />}>
+        <CodeWell caption={t(active.note)} meta={<Tag text="OPENAI V1" color={colors.green} />}>
           <T f="mono" size={11.5} lh={1.55} color={colors.codeInk} selectable>
             {active.snippet}
           </T>
@@ -91,11 +96,11 @@ export function ConnectIdePanel({ onOpenConsole }: { onOpenConsole: () => void }
           >
             <Icon name="share" size={15} color={colors.ink} />
             <T f="monoMedium" size={12} color={colors.ink}>
-              Share config
+              {t('Share config')}
             </T>
           </Pressable>
           <KeyButton
-            label="Manage API keys"
+            label={t('Manage API keys')}
             height={38}
             radius={11}
             fontSize={13}

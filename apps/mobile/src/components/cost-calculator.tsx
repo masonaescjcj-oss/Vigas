@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Share, View } from 'react-native';
 
+import { useI18n } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { navStamp } from '@/lib/format';
 import { makeStyles, radius, useTheme } from '@/theme';
@@ -30,12 +31,7 @@ const PRESETS: Preset[] = [
   { id: 'agents', label: 'Agent Fleet', sub: '40M in · 10M out / mo', inM: 40, outM: 10 },
 ];
 
-const COMPARE_IDS = [
-  'deepseek/v4.1-flash',
-  'google/gemini-4-carbon',
-  'openai/gpt-6.1-terra',
-  'anthropic/claude-fable-5.2',
-] as const;
+const COMPARE_IDS = ['deepseek/v4.1-flash', 'google/gemini-4-carbon', 'openai/gpt-6.1-terra', 'anthropic/claude-fable-5.2'] as const;
 
 const BASELINE_ID = 'anthropic/claude-opus-5.5';
 
@@ -54,6 +50,7 @@ function monthlyMicros(modelId: string, inM: number, outM: number): number {
 export function CostCalculator({ compact = false }: { compact?: boolean }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   const [presetId, setPresetId] = useState<string>('dev');
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0]!;
 
@@ -80,12 +77,15 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
     <View style={styles.card}>
       <View style={styles.head}>
         <View style={styles.flex}>
-          <Label color={colors.sand}>§ API Cost Estimator</Label>
+          <Label color={colors.sand}>{t('§ API Cost Estimator')}</Label>
           <T f="serif" size={compact ? 25 : 28} lh={1.08} style={styles.title}>
-            Pay wholesale, <Span f="serifItalic" color={colors.sand}>save up to {savingsPct}%.</Span>
+            {t('Pay wholesale,')}{' '}
+            <Span f="serifItalic" color={colors.sand}>
+              {t('save up to {n}%.', { n: savingsPct })}
+            </Span>
           </T>
         </View>
-        <Tag text="Pay per token" color={colors.green} />
+        <Tag text={t('Pay per token')} color={colors.green} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets}>
@@ -103,7 +103,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
               style={[styles.preset, on && styles.presetOn]}
             >
               <T f="monoMedium" size={12} color={on ? colors.onOrange : colors.ink}>
-                {p.label}
+                {t(p.label)}
               </T>
             </Pressable>
           );
@@ -113,7 +113,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
       <View style={styles.subRow}>
         <Led color={colors.green} size={6} still />
         <T f="mono" size={11.5} color={colors.ink3}>
-          {preset.sub} · vs Opus ({formatUsd(baseline)}/mo)
+          {t(preset.sub)} · {t('vs Opus ({amount}/mo)', { amount: formatUsd(baseline) })}
         </T>
       </View>
 
@@ -124,7 +124,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
           return (
             <PressableScale
               key={model.id}
-              accessibilityLabel={`${model.name}: ${formatUsd(cost)} per month. Open in Chat.`}
+              accessibilityLabel={t('{name}: {amount} per month. Open in Chat.', { name: model.name, amount: formatUsd(cost) })}
               onPress={() => router.navigate({ pathname: '/chat', params: { model: model.id, t: navStamp() } })}
               scaleTo={0.985}
               style={styles.row}
@@ -135,7 +135,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
                   <T f="sansSemi" size={13.5} numberOfLines={1} style={styles.shrink}>
                     {model.name}
                   </T>
-                  {isBest ? <Tag text="LOWEST" color={colors.green} /> : null}
+                  {isBest ? <Tag text={t('LOWEST')} color={colors.green} /> : null}
                   <T f="monoSemi" size={13} color={isBest ? colors.green : colors.ink} style={styles.price}>
                     {formatUsd(cost)}/mo
                   </T>
@@ -154,7 +154,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
       </View>
 
       {!compact ? (
-        <CodeWell caption="Drop-in OpenAI SDK endpoint" meta={<Led color={colors.green} size={6} />}>
+        <CodeWell caption={t('Drop-in OpenAI SDK endpoint')} meta={<Led color={colors.green} size={6} />}>
           <T f="mono" size={11} lh={1.5} color={colors.codeInk} selectable>
             {snippet}
           </T>
@@ -169,11 +169,11 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
         >
           <Icon name="code" size={15} color={colors.ink} />
           <T f="monoMedium" size={12} color={colors.ink}>
-            Share cURL
+            {t('Share cURL')}
           </T>
         </Pressable>
         <KeyButton
-          label={compact ? 'Full API Console' : 'Connect IDE'}
+          label={compact ? t('Full API Console') : t('Connect IDE')}
           height={38}
           radius={11}
           fontSize={13}
@@ -215,7 +215,7 @@ const useStyles = makeStyles((colors) => ({
   rows: { gap: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  price: { marginLeft: 'auto' },
+  price: { marginStart: 'auto' },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 4 },
   ghost: {
     flexDirection: 'row',

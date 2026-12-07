@@ -13,6 +13,7 @@ import { Sheet } from '@/components/sheet';
 import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { OfflineNote } from '@/components/states';
 import { Span, T } from '@/components/text';
+import { useI18n } from '@/i18n';
 import { api, SITE_URL } from '@/lib/api';
 import { agoLabel, intl, navStamp, pct, priceLine, roman, welcomeCreditWorks } from '@/lib/format';
 import { fallbackLeaderboard } from '@/lib/fallback';
@@ -45,6 +46,7 @@ const tryModel = (modelId: string) => router.navigate({ pathname: '/chat', param
 export default function RanksScreen() {
   const { colors } = useTheme();
   const styles = useStyles();
+  const { t } = useI18n();
   const [cat, setCat] = useState<LeaderboardCategory>('overall');
   const [sort, setSort] = useState<SortKey>('win');
   const [howOpen, setHowOpen] = useState(false);
@@ -64,7 +66,7 @@ export default function RanksScreen() {
   const rest = [...entries.slice(3)].sort((a, b) =>
     sort === 'score' ? b.rating - a.rating : sort === 'price' ? blended(a) - blended(b) : b.winRate - a.winRate,
   );
-  const catLabel = LEADERBOARD_CATEGORIES.find((c) => c.id === cat)?.label ?? 'Overall';
+  const catLabel = t(LEADERBOARD_CATEGORIES.find((c) => c.id === cat)?.label ?? 'Overall');
   // Best seller on the API that the podium doesn't already show.
   const seller = featured.find((m) => !podium.some((p) => p.modelId === m.id));
   const sellerRank = seller ? entries.find((e) => e.modelId === seller.id)?.rank : undefined;
@@ -76,10 +78,12 @@ export default function RanksScreen() {
           <IconPill>
             <PillIcon
               icon="share"
-              accessibilityLabel="Share leaderboard"
-              onPress={() => void Share.share({ message: `Vigas Ranks — ${catLabel}\n${SITE_URL}/leaderboard` }).catch(() => undefined)}
+              accessibilityLabel={t('Share leaderboard')}
+              onPress={() =>
+                void Share.share({ message: `${t('Vigas Ranks')} — ${catLabel}\n${SITE_URL}/leaderboard` }).catch(() => undefined)
+              }
             />
-            <PillIcon icon="infoCircle" accessibilityLabel="How we rank" onPress={() => setHowOpen(true)} />
+            <PillIcon icon="infoCircle" accessibilityLabel={t('How we rank')} onPress={() => setHowOpen(true)} />
           </IconPill>
         }
       />
@@ -91,11 +95,11 @@ export default function RanksScreen() {
         refreshControl={<Refresher refreshing={lb.refreshing} onRefresh={() => void lb.refresh()} />}
       >
         <Animated.View entering={FadeInDown.duration(340)} style={styles.hero}>
-          <Kicker live>{lb.data ? `Vigas ranks · updated ${agoLabel(lb.data.updatedAt)}` : 'Vigas ranks'}</Kicker>
+          <Kicker live>{lb.data ? t('Vigas ranks · updated {ago}', { ago: agoLabel(lb.data.updatedAt) }) : t('Vigas ranks')}</Kicker>
           <T f="serif" size={44} lh={0.98} ls={-0.02} accessibilityRole="header">
-            {'Measuring AI\nin the '}
+            {t('Measuring AI') + '\n' + t('in the ')}
             <Span f="serifItalic" color={colors.sand}>
-              real world.
+              {t('real world.')}
             </Span>
           </T>
           {lb.data ? (
@@ -103,7 +107,7 @@ export default function RanksScreen() {
               <T f="monoSemi" size={20} color={colors.ink}>
                 {intl(lb.data.totalSessions)}
               </T>
-              {'  sessions ranked'}
+              {'  ' + t('sessions ranked')}
             </T>
           ) : null}
         </Animated.View>
@@ -121,7 +125,7 @@ export default function RanksScreen() {
               >
                 {CAT_ICONS[c.id] ? <IconGlyph name={CAT_ICONS[c.id]!} on={on} /> : null}
                 <T f="sansMedium" size={14} lh={1.2} color={on ? colors.ink : colors.ink2}>
-                  {c.label}
+                  {t(c.label)}
                 </T>
               </Pressable>
             );
@@ -131,13 +135,13 @@ export default function RanksScreen() {
         <View style={styles.podiumCard}>
           <View style={styles.podiumHead}>
             <T f="serif" size={26} lh={1.1} accessibilityRole="header">
-              {'The podium · '}
+              {t('The podium') + ' · '}
               <Span f="serifItalic" color={colors.sand}>
                 {catLabel}
               </Span>
             </T>
             <T f="mono" size={11} color={colors.ink3}>
-              WIN SHARE
+              {t('WIN SHARE')}
             </T>
           </View>
           {podium.length === 3 ? (
@@ -153,7 +157,7 @@ export default function RanksScreen() {
 
         <View style={styles.listHead}>
           <T f="serif" size={24} lh={1.1} accessibilityRole="header">
-            Full ranking
+            {t('Full ranking')}
           </T>
           <View accessibilityRole="radiogroup" style={styles.sorts}>
             {SORTS.map((s) => (
@@ -165,7 +169,7 @@ export default function RanksScreen() {
                 style={[styles.sort, sort === s.id && styles.sortOn]}
               >
                 <T f="sansMedium" size={12} lh={1.2} color={sort === s.id ? colors.ink : colors.ink2}>
-                  {s.label}
+                  {t(s.label)}
                 </T>
               </Pressable>
             ))}
@@ -183,21 +187,23 @@ export default function RanksScreen() {
           {seller ? <SellerRow model={seller} rank={sellerRank} /> : null}
         </View>
         <T f="mono" size={11} lh={1.5} color={colors.ink3}>
-          Price = $ per 1M input / output tokens on Vigas.
+          {t('Price = $ per 1M input / output tokens on Vigas.')}
         </T>
 
         {lb.offline && lb.error ? <OfflineNote onRetry={() => void lb.refresh()} /> : null}
       </ScrollView>
 
-      <Sheet visible={howOpen} onClose={() => setHowOpen(false)} title="How we rank">
+      <Sheet visible={howOpen} onClose={() => setHowOpen(false)} title={t('How we rank')}>
         <View style={styles.how}>
           <T size={15} lh={1.55} color={colors.ink2}>
-            Ranks come from real sessions on Vigas: when people compare two answers, the one they keep wins. We fit a
-            Bradley–Terry model to those wins, so a model’s score reflects who it beat, not only how often it won.
+            {t(
+              'Ranks come from real sessions on Vigas: when people compare two answers, the one they keep wins. We fit a Bradley–Terry model to those wins, so a model’s score reflects who it beat, not only how often it won.',
+            )}
           </T>
           <T size={15} lh={1.55} color={colors.ink2}>
-            Win share is the percent of comparisons a model won in this category. Prices are what you pay per million
-            tokens through the Vigas API.
+            {t(
+              'Win share is the percent of comparisons a model won in this category. Prices are what you pay per million tokens through the Vigas API.',
+            )}
           </T>
         </View>
       </Sheet>
@@ -214,9 +220,10 @@ function PodiumPlace({ entry, place }: { entry: LeaderboardEntry; place: number 
   const { colors } = useTheme();
   const styles = useStyles();
   const tone = pillarTone(place, colors);
+  const { t } = useI18n();
   return (
     <PressableScale
-      accessibilityLabel={`Place ${place + 1}: ${entry.name}, ${pct(entry.winRate, 2)} win share`}
+      accessibilityLabel={t('Place {n}: {name}, {pct} win share', { n: place + 1, name: entry.name, pct: pct(entry.winRate, 2) })}
       onPress={() => openModel(entry.modelId)}
       style={styles.place}
     >
@@ -242,6 +249,7 @@ function PodiumPlace({ entry, place }: { entry: LeaderboardEntry; place: number 
 
 function RankRow({ entry, model }: { entry: LeaderboardEntry; model?: ModelListItem }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   return (
     <Animated.View layout={LinearTransition.duration(220)} style={styles.row}>
@@ -256,12 +264,17 @@ function RankRow({ entry, model }: { entry: LeaderboardEntry; model?: ModelListI
         <T f="mono" size={11} color={colors.ink2} numberOfLines={1}>
           {pct(entry.winRate, 2)} ·{' '}
           <T f="mono" size={11} color={colors.sand}>
-            {model ? priceLine(model) : 'not on API'}
+            {model ? priceLine(model) : t('not on API')}
           </T>
         </T>
       </View>
       {model ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`${entry.name} API price`} onPress={() => openModel(entry.modelId)} style={styles.apiBtn}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('{name} API price', { name: entry.name })}
+          onPress={() => openModel(entry.modelId)}
+          style={styles.apiBtn}
+        >
           <T f="mono" size={11} lh={1.2}>
             API
           </T>
@@ -274,12 +287,13 @@ function RankRow({ entry, model }: { entry: LeaderboardEntry; model?: ModelListI
 /** "Most used on Vigas API": a best seller can sit far down the board, so it gets its own row. */
 function SellerRow({ model, rank }: { model: ModelListItem; rank?: number }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   return (
     <View style={styles.seller}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Most used on Vigas API: ${model.name}`}
+        accessibilityLabel={t('Most used on Vigas API: {name}', { name: model.name })}
         onPress={() => openModel(model.id)}
         style={styles.sellerMain}
       >
@@ -288,20 +302,26 @@ function SellerRow({ model, rank }: { model: ModelListItem; rank?: number }) {
         </View>
         <View style={styles.flex}>
           <T f="monoMedium" size={10} ls={0.12} color={colors.orangeText} numberOfLines={1}>
-            MOST USED ON VIGAS API{rank ? ` · #${rank}` : ''}
+            {t('MOST USED ON VIGAS API')}
+            {rank ? ` · #${rank}` : ''}
           </T>
           <T f="sansSemi" size={14} numberOfLines={1}>
             {model.name}
           </T>
           <T f="mono" size={11} color={colors.ink2} numberOfLines={1}>
             {priceLine(model)}
-            {welcomeCreditWorks(model.id) ? ' · welcome credit OK' : ''}
+            {welcomeCreditWorks(model.id) ? ` · ${t('welcome credit OK')}` : ''}
           </T>
         </View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Try ${model.name} in chat`} onPress={() => tryModel(model.id)} style={styles.tryBtn}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('Try {name} in chat', { name: model.name })}
+        onPress={() => tryModel(model.id)}
+        style={styles.tryBtn}
+      >
         <T f="sansSemi" size={12} lh={1.2} color={colors.onOrange}>
-          Try
+          {t('Try')}
         </T>
       </Pressable>
     </View>
@@ -326,7 +346,14 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: 12,
     overflow: 'hidden',
   },
-  podiumHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4, marginBottom: 16, gap: 8 },
+  podiumHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    paddingHorizontal: 4,
+    marginBottom: 16,
+    gap: 8,
+  },
   podium: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   place: { flex: 1, minWidth: 0, alignItems: 'center' },
   placeName: { marginTop: 8 },
@@ -338,8 +365,8 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.raised,
     borderTopWidth: 1,
     borderTopColor: colors.line2,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
+    borderTopStartRadius: 6,
+    borderTopEndRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -349,12 +376,27 @@ const useStyles = makeStyles((colors) => ({
   sortOn: { backgroundColor: colors.strong },
   table: { borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   rowPad: { padding: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
   rowNum: { width: 34 },
   apiBtn: { height: 32, paddingHorizontal: 11, borderRadius: 16, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
-  seller: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 12, backgroundColor: colors.orangeSoft },
+  seller: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    backgroundColor: colors.orangeSoft,
+  },
   sellerMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  sellerIndent: { marginLeft: 34 },
+  sellerIndent: { marginStart: 34 },
   tryBtn: { height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: colors.orange, justifyContent: 'center' },
   how: { gap: 12, paddingBottom: 12 },
 }));

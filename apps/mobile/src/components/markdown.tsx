@@ -216,6 +216,13 @@ const useStyles = makeStyles((colors) => ({
   li: { flexDirection: 'row', gap: 8 },
   bullet: { minWidth: 14 },
   liText: { flex: 1 },
-  chatQuote: { borderLeftWidth: 2, borderLeftColor: colors.line3, paddingLeft: 12 },
-  codeBlock: { backgroundColor: colors.code, borderRadius: 12, borderWidth: 1, borderColor: colors.codeLine, padding: 12 },
+  chatQuote: { borderStartWidth: 2, borderStartColor: colors.line3, paddingStart: 12 },
+  codeBlock: {
+    backgroundColor: colors.code,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.codeLine,
+    padding: 12,
+    direction: 'ltr',
+  },
 }));

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useI18n } from '@/i18n';
 import { haptics } from '@/lib/haptics';
 import { GUTTER, makeStyles, useTheme } from '@/theme';
 
@@ -17,11 +18,20 @@ import { Span, T } from './text';
  */
 export function TopBar({ title, right, left }: { title?: ReactNode; right?: ReactNode; left?: ReactNode }) {
   const styles = useStyles();
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.bar, { paddingTop: insets.top + 10 }]}>
-      {left ?? <CircleButton icon="menu2" accessibilityLabel="Open menu" onPress={openMenu} />}
-      <View style={styles.title}>{typeof title === 'string' ? <T f="serif" size={26} lh={1}>{title}</T> : title}</View>
+      {left ?? <CircleButton icon="menu2" accessibilityLabel={t('Open menu')} onPress={openMenu} />}
+      <View style={styles.title}>
+        {typeof title === 'string' ? (
+          <T f="serif" size={26} lh={1}>
+            {title}
+          </T>
+        ) : (
+          title
+        )}
+      </View>
       {right ?? <View style={styles.spacer} />}
     </View>
   );
@@ -95,12 +105,13 @@ export function PillIcon({
 }
 
 export function BackButton({ fallback = '/' }: { fallback?: '/' | '/chat' | '/ranks' | '/wallet' | '/explore' }) {
+  const { t } = useI18n();
   return (
     <CircleButton
       icon="back"
       size={44}
       iconSize={20}
-      accessibilityLabel="Back"
+      accessibilityLabel={t('Back')}
       onPress={() => (router.canGoBack() ? router.back() : router.navigate(fallback))}
     />
   );
@@ -164,7 +175,19 @@ export function Kicker({ children, color, live }: { children: ReactNode; color?:
 }
 
 /** Instrument Serif headline with the sand italic accent the website uses (`<em>`). */
-export function Headline({ lead, em, tail, size = 42, style }: { lead: string; em: string; tail?: string; size?: number; style?: StyleProp<ViewStyle> }) {
+export function Headline({
+  lead,
+  em,
+  tail,
+  size = 42,
+  style,
+}: {
+  lead: string;
+  em: string;
+  tail?: string;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
   const { colors } = useTheme();
   return (
     <View style={style}>
@@ -180,7 +203,19 @@ export function Headline({ lead, em, tail, size = 42, style }: { lead: string; e
 }
 
 /** Section heading with an optional italic accent and a right-hand action. */
-export function SectionTitle({ lead, em, action, onAction, size = 24 }: { lead: string; em?: string; action?: string; onAction?: () => void; size?: number }) {
+export function SectionTitle({
+  lead,
+  em,
+  action,
+  onAction,
+  size = 24,
+}: {
+  lead: string;
+  em?: string;
+  action?: string;
+  onAction?: () => void;
+  size?: number;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   return (
@@ -245,15 +280,16 @@ export function FilterTabs<K extends string>({
 /** Dashed "copy this value" row (API key, base URL). */
 export function CopyRow({ value, onCopy, icon }: { value: string; onCopy: () => void; icon?: IconName }) {
   const { colors } = useTheme();
+  const { t } = useI18n();
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Copy ${value}`} onPress={onCopy} style={styles.copy}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Copy {value}', { value })} onPress={onCopy} style={styles.copy}>
       {icon ? <Icon name={icon} size={16} color={colors.sand} /> : null}
       <T f="mono" size={13} numberOfLines={1} style={styles.flex}>
         {value}
       </T>
       <T size={12} color={colors.ink2}>
-        Copy
+        {t('Copy')}
       </T>
     </Pressable>
   );
@@ -331,7 +367,7 @@ const useStyles = makeStyles((colors) => ({
   pressed: { opacity: 0.75 },
   pill: { height: 52, borderRadius: 26, backgroundColor: colors.raised, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
   pillIcon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: 11, right: 12, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.orange },
+  badge: { position: 'absolute', top: 11, end: 12, width: 7, height: 7, borderRadius: 4, backgroundColor: colors.orange },
   kicker: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   live: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.green, borderWidth: 2, borderColor: colors.greenSoft },
   section: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
