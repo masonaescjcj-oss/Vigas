@@ -61,6 +61,9 @@ export function errorMessage(e: unknown): string {
     if (e.status === 401) return tr('Your session has expired. Sign in again.');
     if (e.status === 402 || e.code === 'insufficient_credits') return tr('Not enough credits for this request.');
     if (e.status === 429) return tr('Slow down a little — too many requests.');
+    // Server-side faults (database down, misconfigured, preview mode) carry technical messages that
+    // mean nothing to the user; say plainly that it is on our side and to retry.
+    if (e.status >= 500) return tr('Vigas is having a problem on our side. Please try again in a few minutes.');
     return e.message || tr('Request failed ({status}).', { status: e.status });
   }
   if (e instanceof OfflineError) return tr(e.message);

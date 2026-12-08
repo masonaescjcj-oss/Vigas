@@ -423,6 +423,7 @@ export const FA: Record<string, string> = {
   'Vigas API': 'API ویگاس',
   'Vigas API · {n} models': 'API ویگاس · {n} مدل',
   'Vigas is down for a short upgrade. Please try again in a few minutes.': 'ویگاس برای یک به‌روزرسانی کوتاه در دسترس نیست. چند دقیقهٔ دیگر دوباره امتحان کنید.',
+  'Vigas is having a problem on our side. Please try again in a few minutes.': 'ویگاس از سمت ما با مشکل روبه‌روست. لطفاً چند دقیقهٔ دیگر دوباره امتحان کنید.',
   'Vigas is typing': 'ویگاس در حال نوشتن است',
   'Vigas is unreachable right now.': 'ویگاس الان در دسترس نیست.',
   'Vigas key': 'کلید ویگاس',
