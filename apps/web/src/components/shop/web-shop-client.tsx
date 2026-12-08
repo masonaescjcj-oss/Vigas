@@ -9,7 +9,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CreditCard,
   Gift,
   Headphones,
   Link2,
@@ -20,7 +19,6 @@ import {
   Search,
   Send,
   ShieldCheck,
-  Sparkles,
   Store,
   Sun,
   Ticket,
@@ -32,11 +30,11 @@ import {
 } from 'lucide-react';
 import type { ShopCatalogData } from '@vigas/db';
 import './vigas-store.css';
-import { CATS, CRYPTO, money, num, tr, type Cat, type Product, type Quest, type Task } from './shop-data';
+import { CATS, money, num, tr, type Cat, type Product, type Quest, type Task } from './shop-data';
 import { StoreProvider, useStore } from './shop-store';
 import Checkout from './shop-checkout';
-import { Badge, CopyButton, Logo, PostPurchaseDeliverableCard, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
-import { CouponList, DailyCheckin, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
+import { Badge, CopyButton, Logo, PostPurchaseDeliverableCard, Price, ProductArt, Rating, Segmented, Stepper, StoreNotice, VigasMark } from './shop-ui';
+import { CouponList, DailyCheckin, GiftCodeInline, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
 import { OrderRow, ProfileTab, TOPUP_PRESETS, TxnList } from './tg-shop-app';
 
 type Page = 'store' | 'tasks' | 'orders' | 'wallet' | 'profile';
@@ -125,6 +123,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
   const { lang, setLang, theme, setTheme, t, products, taskList, questList, rate, settings } = useStore();
   const fa = lang === 'fa';
   const prodCountText = num(products.length, lang);
+  const payMethods = usePayMethodList();
   const nav: { label: string; href?: string; isStore?: boolean }[] = fa
     ? [
         { label: 'مدل‌ها', href: 'https://vigas.app/models' },
@@ -146,7 +145,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
     ['LIVE', fa ? `${prodCountText} محصول واقعی با موجودی لحظه‌ای و تحویل خودکار` : `${prodCountText} live real products with instant automated delivery`],
     ['API', fa ? 'اعتبار API ویگاس · بدون کارمزد روی ۷۵+ مدل' : 'Vigas API credit · $0 markup on 75+ models'],
     ['AI', fa ? 'ChatGPT Plus، Claude API، CapCut Pro، Canva Pro و ElevenLabs' : 'ChatGPT Plus, Claude API, CapCut Pro, Canva Pro & ElevenLabs'],
-    ['PAY', fa ? 'پرداخت با کیف پول، کارت به کارت و تتر (USDT / TON)' : 'Pay with Wallet, Card-to-card, USDT & TON'],
+    ['PAY', (fa ? 'پرداخت با ' : 'Pay with ') + payMethods.map((m) => m.label).join(fa ? '، ' : ', ')],
   ];
   const enter = t({ en: 'Enter the store', fa: 'ورود به فروشگاه' });
 
@@ -230,58 +229,53 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
 
       {/* Hero */}
       <section className="relative overflow-hidden">
-        <div className="grid-bg pointer-events-none absolute inset-0 opacity-60" />
-        <div className="glow-orb pointer-events-none absolute end-[8%] top-10 size-[320px] opacity-80 lg:size-[520px]" />
-        <div className="relative mx-auto grid max-w-[1240px] grid-cols-1 items-center gap-10 px-4 pb-12 pt-10 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:px-8 lg:pb-16 lg:pt-16">
+        <div className="glow-orb pointer-events-none absolute end-[6%] top-16 size-[320px] opacity-70 lg:size-[520px]" />
+        <div className="relative mx-auto grid max-w-[1240px] grid-cols-1 items-center gap-12 px-4 pb-14 pt-10 sm:px-6 lg:grid-cols-[1.1fr_1fr] lg:gap-10 lg:px-8 lg:pb-20 lg:pt-20">
           <div>
             <div className="kicker flex items-center gap-2">
               <span className="size-1.5 rounded-full bg-mint" />
-              {fa ? `${prodCountText} محصول واقعی · تحویل آنی · کارت و کریپتو` : `${prodCountText} live products · instant delivery · card & crypto`}
+              {fa ? `${prodCountText} محصول · تحویل خودکار` : `${prodCountText} products · automatic delivery`}
             </div>
-            <h1 className="display mt-5 text-[46px] sm:text-[68px] lg:text-[92px] rtl:text-[38px] rtl:sm:text-[52px] rtl:lg:text-[64px]">
+            <h1 className="display mt-5 text-[48px] sm:text-[72px] lg:text-[88px] rtl:text-[40px] rtl:sm:text-[54px] rtl:lg:text-[64px]">
               {fa ? (
                 <>
-                  هر ابزار هوش مصنوعی.
+                  همه اشتراک‌های هوش مصنوعی،
                   <br />
-                  <em>یک کیف پول</em>، تحویل آنی.
+                  <em className="!text-accent">یک پرداخت.</em>
                 </>
               ) : (
                 <>
-                  Every AI tool.
+                  Every AI subscription,
                   <br />
-                  <em>One wallet</em>, instant.
+                  <em className="!text-accent">one checkout.</em>
                 </>
               )}
             </h1>
-            <p className="mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink-2 sm:mt-6 sm:text-[17px]">
+            <p className="mt-5 max-w-[540px] text-[15px] leading-relaxed text-ink-2 sm:mt-6 sm:text-[17px]">
               {fa
-                ? 'اشتراک ChatGPT و Claude، کلید API، اکانت‌های پریمیوم و سرویس‌های ابری — با موجودی واقعی، قیمت تومانی، پرداخت کارت به کارت یا تتر، و تحویل خودکار.'
-                : 'ChatGPT & Claude subscriptions, API keys, premium apps and VPN — live inventory, paid with crypto or your Vigas wallet, delivered automatically.'}
+                ? 'ChatGPT، Claude، اعتبار API ویگاس، اشتراک‌های پریمیوم و تلگرام — روی اکانت خودتان، با گارانتی کامل دوره و تحویل خودکار.'
+                : 'ChatGPT, Claude, Vigas API credit, premium apps and Telegram — on your own account, covered for the whole period, delivered automatically.'}
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3 sm:mt-8">
-              <button type="button" onClick={() => go('store')} className="btn-accent flex h-12 items-center gap-2 rounded-full px-6 text-[14.5px] font-bold sm:text-[15px]">
-                <Sparkles className="size-4" />
-                {enter}
+              <button type="button" onClick={() => go('store')} className="btn-accent flex h-12 items-center gap-2 rounded-full px-6 text-[15px] font-bold">
+                {fa ? 'مشاهده محصولات' : 'Browse the shelf'}
+                <ArrowUpRight className="size-4 rtl:-scale-x-100" />
               </button>
-              <button type="button" onClick={() => go('tasks')} className="flex h-12 items-center gap-2 rounded-full border border-line-strong bg-surface px-5 text-[14.5px] font-semibold sm:px-6 sm:text-[15px]">
-                <ListChecks className="size-4 text-mint" />
-                {t({ en: 'Earn with tasks', fa: 'کسب درآمد با تسک' })}
+              <button type="button" onClick={() => go('tasks')} className="flex h-12 items-center gap-2 rounded-full bg-surface px-5 text-[15px] font-semibold ring-1 ring-line-strong sm:px-6">
+                <Gift className="size-4 text-gold" />
+                {t({ en: 'Earn free credit', fa: 'کسب اعتبار رایگان' })}
               </button>
             </div>
-            <div className="mt-6 flex flex-wrap items-center gap-3 font-mono text-[11.5px] text-ink-3" dir="ltr">
-              <span>{fa ? 'card-to-card · IRT' : 'wallet · USD'}</span>
-              <span>·</span>
-              <span className="flex items-center gap-1.5">
-                {CRYPTO.map((c) => (
-                  <span key={c.id} className="size-2 rounded-full" style={{ background: c.color }} />
-                ))}
-                USDT · TON · TRX
-              </span>
-              <span>·</span>
-              <span className="text-mint">auto-delivery</span>
+            <div className="mt-7 flex flex-wrap gap-2">
+              {payMethods.map((m) => (
+                <span key={m.id} className="flex h-8 items-center gap-2 rounded-full bg-surface px-3 text-[12.5px] font-medium text-ink-2 ring-1 ring-line">
+                  <span className="size-2 rounded-full" style={{ background: m.dot }} />
+                  {m.label}
+                </span>
+              ))}
             </div>
           </div>
-          <LiveDeals onOpen={(p) => go('store', p)} onAll={() => go('store')} />
+          <TapeStack products={stepProducts} onOpen={(p) => go('store', p)} />
         </div>
       </section>
 
@@ -289,9 +283,9 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
       <section className="border-y border-line bg-surface/40">
         <div className="mx-auto grid max-w-[1240px] grid-cols-2 px-4 sm:px-6 lg:grid-cols-4 lg:divide-x lg:divide-line lg:px-8 lg:rtl:divide-x-reverse">
           {[
-            [prodCountText, '', { en: 'Products live', fa: 'محصول فعال و موجود' }],
-            [fa ? '۲٫۴' : '2.4', fa ? 'ثانیه' : 's', { en: 'Avg delivery', fa: 'میانگین تحویل' }],
-            [fa ? '۳۸' : '38', fa ? 'هزار' : 'K', { en: 'Orders delivered', fa: 'سفارش تحویل‌شده' }],
+            [prodCountText, '', { en: 'Products on the shelf', fa: 'محصول در فروشگاه' }],
+            [num(payMethods.length, lang), '', { en: 'Ways to pay', fa: 'روش پرداخت' }],
+            [num(taskList.length, lang), '', { en: 'Tasks that pay credit', fa: 'تسک با پاداش اعتبار' }],
             [fa ? '۰' : '$0', '', { en: 'Fee on wallet pay', fa: 'کارمزد پرداخت با کیف پول' }],
           ].map(([v, u, l], i) => (
             <div key={i} className="border-b border-line px-4 py-6 sm:px-6 lg:border-b-0 lg:px-8 lg:py-8 lg:first:ps-0">
@@ -336,17 +330,13 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
               ))}
             </div>
           </StepCard>
-          <StepCard n="02" title={t({ en: 'Pay your way', fa: 'به روش خودت پرداخت کن' })} body={fa ? 'کیف پول، کارت به کارت با تطبیق خودکار، یا تتر و تون از طریق درگاه.' : 'Wallet in one tap, or USDT, TON and TRX through the crypto gateway.'}>
+          <StepCard n="02" title={t({ en: 'Pay your way', fa: 'به روش خودت پرداخت کن' })} body={(fa ? 'پرداخت با ' : 'Pay with ') + payMethods.map((m) => m.label).join(fa ? '، ' : ', ') + (fa ? '.' : '.')}>
             <div className="flex h-full flex-col items-center justify-center gap-2 px-4">
-              {[
-                [<Wallet key="w" className="size-4" />, t({ en: 'Vigas Wallet', fa: 'کیف پول ویگاس' }), true],
-                ...(fa ? [[<CreditCard key="c" className="size-4" />, 'کارت به کارت', false]] : []),
-                [<span key="k" className="size-3 rounded-full bg-[#26a17b]" />, 'USDT · TRC20', false],
-              ].map(([ic, l, on], i) => (
-                <div key={i} className={`flex w-full max-w-[224px] items-center gap-2.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold ${on ? 'border-accent bg-accent/10' : 'border-line bg-bg'}`}>
-                  <span className={`grid size-7 place-items-center rounded-lg ${on ? 'bg-accent text-white' : 'bg-raised'}`}>{ic as React.ReactNode}</span>
-                  {l as string}
-                  <span className={`ms-auto size-3.5 rounded-full border-2 ${on ? 'border-accent bg-accent' : 'border-line-strong'}`} />
+              {payMethods.slice(0, 4).map((m, i) => (
+                <div key={m.id} className={`flex w-full max-w-[224px] items-center gap-2.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold ${i === 0 ? 'border-accent bg-accent/10' : 'border-line bg-bg'}`}>
+                  <span className="size-2.5 rounded-full" style={{ background: m.dot }} />
+                  {m.label}
+                  <span className={`ms-auto size-3.5 rounded-full border-2 ${i === 0 ? 'border-accent bg-accent' : 'border-line-strong'}`} />
                 </div>
               ))}
             </div>
@@ -466,40 +456,16 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
             </>
           )}
         </h2>
-        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3 lg:mt-10">
-          <PayCard
-            icon={<Wallet className="size-5" />}
-            title={t({ en: 'Vigas Wallet', fa: 'کیف پول ویگاس' })}
-            body={t({ en: 'Top up once, check out in one tap. Zero fees, instant refunds.', fa: 'یک بار شارژ کن و با یک لمس خرید کن. بدون کارمزد، بازگشت وجه آنی.' })}
-            meta={fa ? 'بدون کارمزد' : '$0 fee'}
-            accent
-          />
-          <PayCard
-            icon={<CreditCard className="size-5" />}
-            title={fa ? 'کارت به کارت' : 'Card to card · IRT'}
-            body={fa ? 'مبلغ دقیق را از هر بانکی واریز کنید؛ سیستم به‌صورت خودکار تراکنش را تطبیق و تأیید می‌کند.' : 'For Toman buyers in the Persian store: transfer the exact amount from any Iranian bank, matched automatically.'}
-            meta={fa ? 'تأیید ~۲ دقیقه' : 'Persian store only'}
-          />
-          <PayCard
-            icon={
-              <span className="flex -space-x-1.5">
-                {CRYPTO.slice(0, 3).map((c) => (
-                  <span key={c.id} className="size-4 rounded-full ring-2 ring-surface" style={{ background: c.color }} />
-                ))}
-              </span>
-            }
-            title={t({ en: 'Crypto gateway', fa: 'درگاه ارز دیجیتال' })}
-            body={t({ en: 'USDT on TRC20 & BEP20, TON and TRX. Confirmed after one block.', fa: 'تتر روی TRC20 و BEP20، تون و ترون. تأیید پس از یک بلاک.' })}
-            meta="USDT · TON · TRX"
-          />
+        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:mt-10 lg:grid-cols-3">
+          {payMethods.map((m, i) => (
+            <PayCard key={m.id} dot={m.dot} title={m.label} body={m.body} meta={m.meta} accent={i === 0} />
+          ))}
         </div>
       </section>
 
       {/* Final CTA */}
       <section className="mx-auto max-w-[1240px] px-4 pb-16 sm:px-6 lg:px-8 lg:pb-24">
-        <div className="relative isolate overflow-hidden rounded-[26px] border border-line-strong bg-[#0d0a08] px-6 py-12 text-center text-white sm:px-10 lg:rounded-[32px] lg:px-12 lg:py-16">
-          <div className="absolute -bottom-48 left-1/2 -z-10 size-[420px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-80 lg:size-[560px]" />
-          <div className="grid-bg absolute inset-0 -z-10 opacity-30" />
+        <div className="tape-card relative isolate overflow-hidden rounded-[26px] px-6 py-12 text-center sm:px-10 lg:rounded-[32px] lg:px-12 lg:py-16">
           <VigasMark className="mx-auto h-8 text-white" />
           <h2 className="display mt-6 text-[40px] text-white sm:text-[54px] lg:text-[64px] rtl:text-[32px] rtl:lg:text-[48px]">
             {fa ? (
@@ -508,7 +474,7 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
               </>
             ) : (
               <>
-                Ready? <em className="!text-[#dcae5c]">Your wallet’s waiting.</em>
+                Ready? <em className="!text-[#e3b65c]">Your wallet’s waiting.</em>
               </>
             )}
           </h2>
@@ -542,70 +508,96 @@ function Landing({ go }: { go: (p: Page, product?: Product) => void }) {
   );
 }
 
-function LiveDeals({ onOpen, onAll }: { onOpen: (p: Product) => void; onAll: () => void }) {
-  const { lang, t, products } = useStore();
+/** Ways to pay that the server has switched on, for marketing copy and chips. */
+function usePayMethodList() {
+  const { lang, capabilities, settings } = useStore();
   const fa = lang === 'fa';
-  const items = useMemo(() => {
-    const picks: Product[] = [];
-    const add = (p?: Product) => {
-      if (p && !picks.some((x) => x.id === p.id)) picks.push(p);
-    };
-    add(products.find((x) => /chatgpt/i.test(x.name.en)));
-    add(products.find((x) => /claude/i.test(x.name.en)));
-    add(products.find((x) => x.id === 'vigas-api'));
-    add(products.find((x) => /capcut/i.test(x.name.en)));
-    add(products.find((x) => /elevenlabs|canva|spotify/i.test(x.name.en)));
-    for (const p of [...products].sort((a, b) => b.sold - a.sold)) {
-      if (picks.length >= 5) break;
-      add(p);
-    }
-    return picks.slice(0, 5);
-  }, [products]);
+  return useMemo(() => {
+    const list: { id: string; label: string; dot: string; body: string; meta: string }[] = [
+      {
+        id: 'wallet',
+        label: fa ? 'کیف پول ویگاس' : 'Vigas wallet',
+        dot: '#FF5A1F',
+        body: fa ? 'یک بار شارژ کن و با یک لمس خرید کن. بدون کارمزد.' : 'Top up once, check out in one tap. No fees.',
+        meta: fa ? 'بدون کارمزد' : '$0 fee',
+      },
+    ];
+    if (capabilities.avexpay)
+      list.push({
+        id: 'gateway',
+        label: fa ? 'پرداخت آنلاین' : 'Online payment',
+        dot: '#3EE39B',
+        body: fa ? 'پرداخت امن از طریق درگاه AvexPay و بازگشت خودکار به فروشگاه.' : 'Pay securely through AvexPay and come straight back to the store.',
+        meta: 'AvexPay',
+      });
+    if (capabilities.card && fa)
+      list.push({
+        id: 'card',
+        label: 'کارت به کارت',
+        dot: '#E3B65C',
+        body: 'مبلغ دقیق را از هر بانکی واریز کنید و رسید را ثبت کنید؛ پس از بررسی، تحویل خودکار است.',
+        meta: 'تومان',
+      });
+    if (capabilities.stars)
+      list.push({
+        id: 'stars',
+        label: fa ? 'استارز تلگرام' : 'Telegram Stars',
+        dot: '#F5C542',
+        body: fa ? 'مستقیم داخل تلگرام با استارز پرداخت کنید.' : 'Pay right inside Telegram with Stars.',
+        meta: 'XTR',
+      });
+    if (capabilities.oxapay)
+      list.push({
+        id: 'oxapay',
+        label: fa ? 'ارز دیجیتال' : 'Crypto',
+        dot: '#8F8CFF',
+        body: fa ? 'تتر، تون، بیت‌کوین و ارزهای دیگر از طریق درگاه OxaPay.' : 'USDT, TON, BTC and more through the OxaPay gateway.',
+        meta: 'OxaPay',
+      });
+    else if (capabilities.manualCrypto && settings.usdtTrc20Address?.trim())
+      list.push({
+        id: 'crypto',
+        label: fa ? 'تتر (TRC20)' : 'USDT (TRC20)',
+        dot: '#26A17B',
+        body: fa ? 'واریز تتر روی شبکه ترون و ثبت هش تراکنش.' : 'Send USDT on the TRON network and paste the transaction hash.',
+        meta: 'USDT · TRC20',
+      });
+    return list;
+  }, [capabilities, fa, settings.usdtTrc20Address]);
+}
 
+/** Three tilted cassette covers for the hero. */
+function TapeStack({ products, onOpen }: { products: Product[]; onOpen: (p: Product) => void }) {
+  const { lang, t } = useStore();
+  const tilt = ['lg:-rotate-6 lg:translate-y-6', 'lg:rotate-3 lg:-translate-y-4', 'lg:-rotate-2 lg:translate-y-10'];
   return (
-    <div className="overflow-hidden rounded-[22px] border border-line-strong bg-surface/90 shadow-[0_40px_80px_-30px_rgba(0,0,0,0.55)] backdrop-blur">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3.5 sm:px-5">
-        <span className="flex items-center gap-2 text-[13px] font-bold">
-          <span className="size-1.5 rounded-full bg-mint" />
-          {t({ en: 'Live deals', fa: 'پیشنهادهای زنده' })}
-        </span>
-        <span className="rounded-md bg-mint/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-mint">{fa ? 'کارمزد ۰ · کیف پول' : '$0 fee · wallet'}</span>
-      </div>
-      {items.map((p) => {
-        const pl = p.plans[0]!;
-        const off = pl.was ? Math.round((1 - pl.usd / pl.was) * 100) : null;
+    <div className="grid grid-cols-3 gap-3 sm:gap-5 lg:gap-6" dir="ltr">
+      {products.slice(0, 3).map((p, i) => {
+        const pl = p.plans[0];
         return (
-          <button key={p.id} type="button" onClick={() => onOpen(p)} className="flex w-full items-center gap-3 border-b border-line px-4 py-3 text-start transition last:border-b-0 hover:bg-raised/60 sm:gap-3.5 sm:px-5">
-            <ProductArt p={p} size="icon" className="size-10 shrink-0 rounded-xl ring-1 ring-line" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="truncate text-[14px] font-semibold">{tr(p.name, lang)}</span>
-                {p.badge && <Badge kind={p.badge} />}
+          <button
+            key={p.id}
+            type="button"
+            onClick={() => onOpen(p)}
+            aria-label={tr(p.name, lang)}
+            className={`group text-start transition duration-300 hover:-translate-y-1 ${tilt[i] ?? ''}`}
+          >
+            <ProductArt p={p} size="md" className="aspect-[3/4] rounded-[22px] shadow-[0_40px_70px_-30px_rgba(0,0,0,0.7)] ring-1 ring-line-strong" />
+            {pl && (
+              <div className="mt-3 flex items-baseline gap-2 px-1" dir={lang === 'fa' ? 'rtl' : 'ltr'}>
+                <Price usd={pl.usd} className="text-[15px] font-bold" />
+                {pl.was && pl.was > pl.usd ? (
+                  <s className="text-[12px] text-ink-3">
+                    <Price usd={pl.was} />
+                  </s>
+                ) : (
+                  <span className="text-[12px] text-ink-3">{t({ en: 'from', fa: 'از' })}</span>
+                )}
               </div>
-              <div className="mt-0.5 truncate font-mono text-[11px] text-ink-3">
-                <span className="text-mint">{p.requiresInput ? (fa ? 'ایمیل شخصی' : 'email') : fa ? 'آنی' : 'instant'}</span> · {tr(p.tagline, lang)}
-              </div>
-            </div>
-            <div className="shrink-0 text-end">
-              <Price usd={pl.usd} className="block font-mono text-[13.5px] font-semibold sm:text-[14px]" />
-              <span className="font-mono text-[10.5px] text-ink-3">{off ? (fa ? `${num(off, lang)}٪ زیر قیمت رسمی` : `−${off}% vs retail`) : tr(pl.label, lang)}</span>
-            </div>
-            <ArrowUpRight className="hidden size-4 shrink-0 text-ink-3 sm:block rtl:-scale-x-100" />
+            )}
           </button>
         );
       })}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-raised/50 px-4 py-3 text-[12px] sm:px-5">
-        <div className="flex gap-2">
-          {[t({ en: 'AI Tools', fa: 'هوش مصنوعی' }), t({ en: 'API keys', fa: 'کلید API' })].map((x) => (
-            <span key={x} className="rounded-md border border-line bg-surface px-2 py-1 text-ink-2">
-              {x}
-            </span>
-          ))}
-        </div>
-        <button type="button" onClick={onAll} className="font-semibold text-violet">
-          {fa ? `همه ${num(products.length, 'fa')} محصول ←` : `All ${products.length} products →`}
-        </button>
-      </div>
     </div>
   );
 }
@@ -638,14 +630,12 @@ function WebCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
     >
       <div className="relative w-full overflow-hidden">
         <ProductArt p={p} size="md" className="aspect-[5/4] transition duration-500 group-hover:scale-[1.04]" />
-        <div className="absolute inset-x-2.5 top-2.5 flex items-center justify-between gap-1.5">
-          <span className="rounded-full bg-black/70 px-2 py-0.5 backdrop-blur-md [&_*]:!text-white">
-            <Rating value={p.rating} />
-          </span>
-          {p.badge && <Badge kind={p.badge} onArt />}
-        </div>
       </div>
       <div className="flex w-full flex-1 flex-col p-3.5 sm:p-4">
+        <div className="mb-1.5 flex items-center gap-2">
+          <Rating value={p.rating} />
+          {p.badge && <Badge kind={p.badge} />}
+        </div>
         <div className="truncate text-[14px] font-bold sm:text-[15px]">{tr(p.name, lang)}</div>
         <div className="mt-0.5 truncate text-[11.5px] text-ink-3 sm:text-[12px]">{tr(p.tagline, lang)}</div>
         <div className="mt-auto pt-3.5">
@@ -673,11 +663,13 @@ function WebCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
   );
 }
 
-function PayCard({ icon, title, body, meta, accent }: { icon: React.ReactNode; title: string; body: string; meta: string; accent?: boolean }) {
+function PayCard({ dot, title, body, meta, accent }: { dot: string; title: string; body: string; meta: string; accent?: boolean }) {
   return (
     <div className={`relative overflow-hidden rounded-[22px] border p-6 ${accent ? 'border-accent/40 bg-accent/[0.06]' : 'border-line bg-surface'}`}>
       {accent && <div className="glow-orb absolute -end-16 -top-16 size-48" />}
-      <span className={`relative grid size-11 place-items-center rounded-xl ${accent ? 'btn-accent' : 'bg-raised text-ink'}`}>{icon}</span>
+      <span className="relative grid size-11 place-items-center rounded-xl bg-raised">
+        <span className="size-3.5 rounded-full" style={{ background: dot }} />
+      </span>
       <div className="relative mt-5 text-[18px] font-bold">{title}</div>
       <p className="relative mt-2 text-[13.5px] leading-relaxed text-ink-2">{body}</p>
       <div className="relative mt-5 font-mono text-[11px] font-semibold text-mint">{meta}</div>
@@ -688,7 +680,7 @@ function PayCard({ icon, title, body, meta, accent }: { icon: React.ReactNode; t
 /* ═════════════════════════ WEB APP ═════════════════════════ */
 
 function WebApp({ page, product, go, home }: { page: Page; product?: Product; go: (p: Page, product?: Product) => void; home: () => void }) {
-  const { lang, setLang, theme, setTheme, t, balance, rate, tasks, taskList, user } = useStore();
+  const { lang, setLang, theme, setTheme, t, balance, rate, tasks, taskList, user, dismissReturnNotice } = useStore();
   const fa = lang === 'fa';
   const Back = fa ? ArrowRight : ArrowLeft;
   const openTasks = taskList.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).length;
@@ -696,14 +688,14 @@ function WebApp({ page, product, go, home }: { page: Page; product?: Product; go
   const [questOpen, setQuestOpen] = useState<Quest | null>(null);
   const items: [Page, typeof Store, { en: string; fa: string }, number?][] = [
     ['store', Store, { en: 'Store', fa: 'فروشگاه' }],
-    ['tasks', ListChecks, { en: 'Tasks', fa: 'تسک‌ها' }, openTasks],
+    ['tasks', Gift, { en: 'Rewards', fa: 'جوایز' }, openTasks],
     ['orders', Package, { en: 'Orders', fa: 'سفارش‌ها' }],
     ['wallet', Wallet, { en: 'Wallet', fa: 'کیف پول' }],
     ['profile', User, { en: 'Profile', fa: 'پروفایل' }],
   ];
   const titles: Record<Page, { en: string; fa: string }> = {
     store: { en: 'Store', fa: 'فروشگاه' },
-    tasks: { en: 'Tasks', fa: 'تسک‌ها' },
+    tasks: { en: 'Rewards & credit', fa: 'جوایز و اعتبار' },
     orders: { en: 'Orders', fa: 'سفارش‌ها' },
     wallet: { en: 'Wallet', fa: 'کیف پول' },
     profile: { en: 'Profile', fa: 'پروفایل' },
@@ -751,8 +743,7 @@ function WebApp({ page, product, go, home }: { page: Page; product?: Product; go
           })}
         </nav>
         <div className="mt-auto">
-          <div className="relative isolate overflow-hidden rounded-2xl border border-line-strong bg-[#0d0a08] p-4 text-white">
-            <div className="absolute -bottom-16 -end-10 -z-10 size-40 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-70" />
+          <div className="tape-card relative isolate overflow-hidden rounded-2xl p-4">
             <div className="text-[11px] text-white/55">{t({ en: 'Wallet balance', fa: 'موجودی کیف پول' })}</div>
             <div className="mt-1 flex items-baseline gap-1.5">
               <span className="text-[22px] font-black tabular-nums">{money(balance, lang, { short: true, rate })}</span>
@@ -840,25 +831,29 @@ function WebApp({ page, product, go, home }: { page: Page; product?: Product; go
         </div>
       </main>
 
-      {/* Mobile Floating Glass Dock */}
-      <nav className="fixed inset-x-3 bottom-3 z-40 flex rounded-[26px] border border-line-strong bg-surface/85 p-1.5 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl lg:hidden">
-        {items.map(([id, Icon, label]) => {
-          const on = page === id && !product;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => go(id)}
-              className={`flex flex-1 flex-col items-center gap-0.5 rounded-[20px] py-2 text-[10.5px] font-semibold transition ${
-                on ? 'bg-accent/12 text-accent' : 'text-ink-3'
-              }`}
-            >
-              <Icon className="size-[20px]" strokeWidth={on ? 2.3 : 1.8} />
-              {tr(label, lang)}
-            </button>
-          );
-        })}
+      {/* Mobile floating glass dock: active tab is a labelled pill. */}
+      <nav aria-label={t({ en: 'Sections', fa: 'بخش‌ها' })} className="fixed inset-x-0 bottom-4 z-40 flex justify-center lg:hidden">
+        <div className="glass-nav flex items-center gap-1 rounded-full p-1.5">
+          {items.map(([id, Icon, label]) => {
+            const on = page === id && !product;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label={tr(label, lang)}
+                aria-current={on ? 'page' : undefined}
+                onClick={() => go(id)}
+                className={`flex h-[46px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold transition-all ${on ? 'bg-ink px-4 text-bg' : 'w-[46px] text-ink-2'}`}
+              >
+                <Icon className="size-[20px] shrink-0" strokeWidth={on ? 2.2 : 1.8} />
+                {on && <span className="whitespace-nowrap">{tr(label, lang)}</span>}
+              </button>
+            );
+          })}
+        </div>
       </nav>
+
+      <StoreNotice onOrders={() => { dismissReturnNotice(); go('orders'); }} />
     </div>
   );
 }
@@ -875,14 +870,12 @@ function StoreCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
       <div className="relative w-full overflow-hidden">
         <ProductArt p={p} size="sm" className="aspect-[5/4] transition duration-500 group-hover:scale-[1.04] sm:hidden" />
         <ProductArt p={p} size="md" className="hidden aspect-[5/4] transition duration-500 group-hover:scale-[1.04] sm:flex" />
-        <div className="absolute inset-x-2 top-2 flex items-center justify-between gap-1">
-          <span className="rounded-full bg-black/70 px-2 py-0.5 backdrop-blur-md [&_*]:!text-white">
-            <Rating value={p.rating} />
-          </span>
-          {p.badge && <Badge kind={p.badge} onArt />}
-        </div>
       </div>
       <div className="flex w-full flex-1 flex-col p-3 sm:p-3.5">
+        <div className="mb-1 flex items-center gap-2">
+          <Rating value={p.rating} />
+          {p.badge && <Badge kind={p.badge} />}
+        </div>
         <div className="truncate text-[13.5px] font-bold sm:text-[14.5px]">{tr(p.name, lang)}</div>
         <div className="mt-0.5 truncate text-[11px] text-ink-3 sm:text-[12px]">{tr(p.tagline, lang)}</div>
         <div className="mt-auto flex items-end justify-between gap-1.5 pt-2.5 sm:pt-3">
@@ -945,13 +938,12 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
             <button
               type="button"
               onClick={() => go('store', vigas)}
-              className="relative isolate flex w-[86%] shrink-0 snap-center flex-col justify-between overflow-hidden rounded-[22px] border border-line-strong bg-[#0d0a08] p-4 text-start text-white"
+              className="relative isolate flex w-[86%] shrink-0 snap-center flex-col justify-between overflow-hidden rounded-[22px] tape-card p-4 text-start"
             >
-              <div className="absolute -bottom-24 end-[-30px] -z-10 size-64 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-80" />
               <div className="grid-bg absolute inset-0 -z-10 opacity-40" />
               <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-[#3fd68b]">
-                  <span className="size-1.5 rounded-full bg-[#3fd68b]" />
+                <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-[#3ee39b]">
+                  <span className="size-1.5 rounded-full bg-[#3ee39b]" />
                   75 MODELS · $0 MARKUP
                 </div>
                 <div className="display mt-3 text-[30px] text-white rtl:text-[26px]">
@@ -965,14 +957,14 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
                     <>
                       One key.
                       <br />
-                      <em className="!text-[#dcae5c]">Every mind.</em>
+                      <em className="!text-[#e3b65c]">Every mind.</em>
                     </>
                   )}
                 </div>
               </div>
               <div className="mt-3 flex items-center justify-between">
                 <span className="text-[12px] text-white/60">{t({ en: 'Vigas API credit from $5', fa: 'اعتبار API ویگاس از ۵ دلار' })}</span>
-                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5b1f] shadow-[0_0_30px_#ff5b1f]">
+                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#ff7a45] to-[#ff5a1f] shadow-[0_0_30px_#ff5a1f]">
                   <VigasMark className="h-3.5 text-white" />
                 </span>
               </div>
@@ -1024,13 +1016,12 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
           <button
             type="button"
             onClick={() => go('store', vigas)}
-            className="relative isolate flex h-full min-h-[264px] flex-col justify-between overflow-hidden rounded-[24px] border border-line-strong bg-[#0d0a08] p-7 text-start text-white transition hover:border-accent/50"
+            className="relative isolate flex h-full min-h-[264px] flex-col justify-between overflow-hidden rounded-[24px] tape-card p-7 text-start transition hover:brightness-110"
           >
-            <div className="absolute -bottom-36 end-[-50px] -z-10 size-[380px] rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-80" />
             <div className="grid-bg absolute inset-0 -z-10 opacity-40" />
             <div>
-              <div className="flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.16em] text-[#3fd68b]">
-                <span className="size-1.5 rounded-full bg-[#3fd68b]" />
+              <div className="flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.16em] text-[#3ee39b]">
+                <span className="size-1.5 rounded-full bg-[#3ee39b]" />
                 75 MODELS · $0 MARKUP
               </div>
               <div className="display mt-4 text-[50px] text-white rtl:text-[40px]">
@@ -1044,14 +1035,14 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
                   <>
                     One key.
                     <br />
-                    <em className="!text-[#dcae5c]">Every mind.</em>
+                    <em className="!text-[#e3b65c]">Every mind.</em>
                   </>
                 )}
               </div>
             </div>
             <div className="mt-6 flex items-end justify-between gap-4">
               <span className="text-[13px] text-white/65">{t({ en: 'Vigas API credit from $5 · key issued instantly', fa: 'اعتبار API ویگاس از ۵ دلار · صدور فوری کلید' })}</span>
-              <span className="grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5b1f] shadow-[0_0_36px_#ff5b1f]">
+              <span className="grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#ff7a45] to-[#ff5a1f] shadow-[0_0_36px_#ff5a1f]">
                 <VigasMark className="h-4 text-white" />
               </span>
             </div>
@@ -1159,7 +1150,7 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
               >
                 <div className="relative overflow-hidden rounded-2xl ring-1 ring-line">
                   <ProductArt p={p} size="sm" className="aspect-[4/3] transition duration-500 group-hover:scale-[1.04]" />
-                  <span className="absolute start-2 top-2 grid size-6 place-items-center rounded-full bg-black/75 font-mono text-[11px] font-bold text-white backdrop-blur">
+                  <span className="absolute bottom-2 end-2 grid size-6 place-items-center rounded-full bg-black/75 font-mono text-[11px] font-bold text-white backdrop-blur">
                     {num(i + 1, lang)}
                   </span>
                 </div>
@@ -1201,6 +1192,7 @@ function StorePage({ go }: { go: (p: Page, product?: Product) => void }) {
 }
 
 function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) => void }) {
+  const payMethods = usePayMethodList();
   const { lang, rate, t, products, settings } = useStore();
   const [pi, setPi] = useState(Math.min(1, p.plans.length - 1));
   const [qty, setQty] = useState(1);
@@ -1269,7 +1261,7 @@ function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) 
           >
             {t({ en: 'Buy for', fa: 'خرید با' })} <Price usd={plan.usd * qty} />
           </button>
-          <p className="mt-2.5 text-center text-[11px] text-ink-3">{lang === 'fa' ? 'کیف پول · کارت به کارت · تتر و تون' : 'Wallet · USDT · TON · TRX'}</p>
+          <p className="mt-2.5 text-center text-[11px] text-ink-3">{payMethods.map((m) => m.label).join(' · ')}</p>
         </>
       )}
     </div>
@@ -1427,7 +1419,7 @@ function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) 
               <button type="button" onClick={() => setCheckout(true)} className="btn-accent flex h-[52px] w-full items-center justify-center gap-2 rounded-full text-[15px] font-bold">
                 {t({ en: 'Buy for', fa: 'خرید با' })} <Price usd={plan.usd * qty} />
               </button>
-              <p className="mt-3 text-center text-[11.5px] text-ink-3">{lang === 'fa' ? 'کیف پول · کارت به کارت · تتر · تون' : 'Wallet · USDT · TON · TRX'}</p>
+              <p className="mt-3 text-center text-[11.5px] text-ink-3">{payMethods.map((m) => m.label).join(' · ')}</p>
             </>
           )}
         </div>
@@ -1499,6 +1491,9 @@ function TasksPage({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q
       {/* Mobile Daily Check-in right below Boxes (Exact MiniApp Order) */}
       <div className="mt-4 lg:hidden">
         <DailyCheckin />
+        <div className="mt-3">
+          <GiftCodeInline />
+        </div>
       </div>
 
       {/* Single Tasks (Full-width Un-truncated List) + Desktop Sticky Sidebar */}
@@ -1523,6 +1518,7 @@ function TasksPage({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q
         <div className="hidden space-y-3 lg:sticky lg:top-[88px] lg:block">
           <TasksSummary />
           <DailyCheckin />
+          <GiftCodeInline />
           <div className="rounded-2xl border border-line bg-surface p-4 text-[12.5px] leading-6 text-ink-2">
             <div className="mb-1 text-[13.5px] font-bold text-ink">{t({ en: 'How verification works', fa: 'تأیید چطور انجام می‌شود؟' })}</div>
             {t({
@@ -1659,13 +1655,13 @@ function WalletPage({ go }: { go: (p: Page) => void }) {
               </button>
             </div>
             <p className="mb-3 text-[12.5px] text-ink-2">
-              {t({ en: 'Enter a Vigas gift card or voucher code (try VIGAS5).', fa: 'کد هدیه یا ووچر ویگاس خود را وارد کنید (مثلاً VIGAS5).' })}
+              {t({ en: 'Enter a Vigas gift card or voucher code.', fa: 'کد هدیه یا ووچر ویگاس خود را وارد کنید.' })}
             </p>
             <input
               dir="ltr"
               value={giftCode}
               onChange={(e) => setGiftCode(e.target.value.toUpperCase())}
-              placeholder="VIGAS5"
+              placeholder="GIFT-CODE"
               className="h-12 w-full rounded-xl border border-line bg-surface px-4 font-mono text-[15px] font-bold uppercase tracking-wider text-ink outline-none focus:border-accent"
             />
             {giftMsg && <div className={`mt-2.5 text-[12.5px] font-semibold ${giftMsg.ok ? 'text-mint' : 'text-danger'}`}>{giftMsg.text}</div>}
@@ -1683,8 +1679,7 @@ function WalletPage({ go }: { go: (p: Page) => void }) {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_380px]">
         <div>
-          <div className="relative isolate overflow-hidden rounded-[26px] border border-line-strong bg-[#0d0a08] p-6 text-white sm:p-8">
-            <div className="absolute -bottom-40 end-[-60px] -z-10 size-[420px] rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-70" />
+          <div className="relative isolate overflow-hidden tape-card rounded-[26px] p-6 sm:p-8">
             <div className="grid-bg absolute inset-0 -z-10 opacity-30" />
             <div className="flex items-center justify-between">
               <Logo />
@@ -1695,7 +1690,7 @@ function WalletPage({ go }: { go: (p: Page) => void }) {
               <span className="text-[40px] font-black leading-none tracking-tight tabular-nums sm:text-[54px]">{money(balance, lang, { short: true, rate })}</span>
               {fa && <span className="text-[15px] font-semibold text-white/60 sm:text-[16px]">تومان</span>}
             </div>
-            <div className="mt-3 font-mono text-[12px] text-[#3fd68b]">{fa ? `≈ ${money(balance, 'en', { rate })} · بدون کارمزد` : `≈ ${money(balance, 'fa', { rate })} · $0 fee`}</div>
+            <div className="mt-3 font-mono text-[12px] text-[#3ee39b]">{fa ? `≈ ${money(balance, 'en', { rate })} · بدون کارمزد` : `≈ ${money(balance, 'fa', { rate })} · $0 fee`}</div>
           </div>
 
           {/* 4 MiniApp Quick-Action Squircle Buttons */}

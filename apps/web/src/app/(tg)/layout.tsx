@@ -14,7 +14,7 @@ export const viewport: Viewport = {
   userScalable: false,
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0a0908' },
+    { media: '(prefers-color-scheme: dark)', color: '#0a0a0b' },
     { media: '(prefers-color-scheme: light)', color: '#f8f6f2' },
   ],
 };
@@ -27,9 +27,9 @@ const TG_FULLSCREEN_BOOT = `
     tg.ready && tg.ready();
     tg.expand && tg.expand();
     tg.disableVerticalSwipes && tg.disableVerticalSwipes();
-    tg.setHeaderColor && tg.setHeaderColor('#0a0908');
-    tg.setBackgroundColor && tg.setBackgroundColor('#0a0908');
-    tg.setBottomBarColor && tg.setBottomBarColor('#0a0908');
+    tg.setHeaderColor && tg.setHeaderColor('#0a0a0b');
+    tg.setBackgroundColor && tg.setBackgroundColor('#0a0a0b');
+    tg.setBottomBarColor && tg.setBottomBarColor('#0a0a0b');
     if (typeof tg.requestFullscreen === 'function' && !tg.isFullscreen) {
       tg.requestFullscreen();
     }

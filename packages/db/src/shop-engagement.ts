@@ -325,10 +325,22 @@ export function generateDeliveryCode(prefix = 'VG'): string {
   return `${prefix}-${seg(0)}-${seg(4)}-${seg(8)}`;
 }
 
-export function computeUniqueCardAmount(baseIrt: number): number {
+/**
+ * Card-to-card amount with a 3-digit suffix so the transfer can be matched to its order.
+ * With a seed (the order id) the suffix is stable, so the customer, the receipt step and the
+ * admin notification all show the same amount.
+ */
+export function computeUniqueCardAmount(baseIrt: number, seed?: string): number {
   const clean = Math.max(1_000, Math.round(baseIrt / 1000) * 1000);
-  const randSuffix = 111 + Math.floor(Math.random() * 878);
-  return clean + randSuffix;
+  let n: number;
+  if (seed) {
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+    n = h % 878;
+  } else {
+    n = Math.floor(Math.random() * 878);
+  }
+  return clean + 111 + n;
 }
 
 let ensuredEngagement = false;

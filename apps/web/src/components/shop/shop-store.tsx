@@ -94,11 +94,30 @@ export interface PaymentCapabilities {
   botConfigured: boolean;
 }
 
-export type SubmitOrderResult = {
-  order: Order | null;
-  error?: string;
-  checkoutUrl?: string;
+/** How a payment continues after the order is created on the server. */
+export type PaymentStart =
+  | { kind: 'error'; error: string }
+  /** Paid from the wallet (or a test gateway): nothing left to pay. */
+  | { kind: 'done'; order: Order }
+  /** Hosted gateway (AvexPay, OxaPay): the browser goes to `url`. */
+  | { kind: 'redirect'; order: Order; url: string }
+  /** Telegram Stars invoice link. */
+  | { kind: 'stars'; order: Order; url: string }
+  /** Card-to-card or a manual crypto transfer: the customer sends a receipt afterwards. */
+  | { kind: 'manual'; order: Order; exactIrt?: number; payUsd: number };
+
+export type PaymentInput = {
+  mode: 'order' | 'topup';
+  method: PayMethod;
+  usd: number;
+  product?: Product;
+  planId?: string;
+  qty?: number;
+  coupon?: string;
+  customerInput?: string;
 };
+
+export type ReturnNotice = { orderId: string; outcome: 'success' | 'cancelled' };
 
 type Ctx = {
   lang: Lang;
@@ -123,13 +142,14 @@ type Ctx = {
   referralWebLink: string;
   orders: Order[];
   txns: Txn[];
-  topUp: (usd: number, method: PayMethod, extra?: { last4?: string }) => void;
-  submitOrder: (
-    o: Omit<Order, 'id' | 'date' | 'code' | 'status'>,
-    coupon?: string,
-    extra?: { last4?: string; customerInput?: string },
-  ) => Promise<SubmitOrderResult>;
+  /** True when the server answered with the offline catalog: browsing works, buying does not. */
+  dbUnavailable: boolean;
+  startPayment: (input: PaymentInput) => Promise<PaymentStart>;
+  submitReceipt: (orderId: string, paymentRef: string, last4?: string) => Promise<{ ok: boolean; error?: string }>;
+  refreshAccount: () => Promise<void>;
   syncOrder: (orderId: string) => Promise<Order | null>;
+  returnNotice: ReturnNotice | null;
+  dismissReturnNotice: () => void;
   redeemGiftCode: (code: string) => Promise<{ ok: boolean; amountUsd?: number; error?: string }>;
   t: <V>(v: { en: V; fa: V }) => V;
   tasks: Record<string, TaskStatus>;
@@ -149,6 +169,7 @@ type Ctx = {
 const StoreCtx = createContext<Ctx | null>(null);
 
 interface BootstrapPayload {
+  dbUnavailable?: boolean;
   fromTelegram?: boolean;
   gateRequired?: boolean;
   gatePassed?: boolean;
@@ -163,14 +184,54 @@ interface BootstrapPayload {
   referralWebLink?: string;
 }
 
+// Until the server says otherwise, offer only the wallet: never a method that is not set up.
 const DEFAULT_CAPABILITIES: PaymentCapabilities = {
-  avexpay: true,
+  avexpay: false,
   oxapay: false,
   stars: false,
-  card: true,
-  manualCrypto: true,
+  card: false,
+  manualCrypto: false,
   botConfigured: false,
 };
+
+/** Shop order `paymentMethod` for each way of paying in the UI. Manual crypto is reviewed like a card receipt. */
+function serverMethod(m: PayMethod): 'wallet' | 'avexpay' | 'oxapay' | 'card' | 'stars' {
+  if (m === 'gateway') return 'avexpay';
+  if (m === 'oxapay') return 'oxapay';
+  if (m === 'stars') return 'stars';
+  if (m === 'card' || m === 'crypto') return 'card';
+  return 'wallet';
+}
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } | string; message?: string };
+  if (typeof data.error === 'object' && data.error?.message) return data.error.message;
+  return data.message || (typeof data.error === 'string' ? data.error : '') || fallback;
+}
+
+function mapWalletTx(tx: ShopWalletTxView, rate: number): Txn {
+  return {
+    id: tx.id,
+    kind:
+      tx.kind === 'topup' || tx.kind === 'gift_redeem'
+        ? 'topup'
+        : tx.kind === 'task_reward' || tx.kind === 'daily_checkin'
+          ? 'task'
+          : tx.kind === 'referral'
+            ? 'referral'
+            : tx.kind === 'refund'
+              ? 'refund'
+              : 'purchase',
+    usd: Number((tx.currency === 'usd' ? tx.amount / 1_000_000 : tx.amount / rate).toFixed(2)),
+    title: { en: tx.titleEn, fa: tx.titleFa },
+    date: tx.createdAt ? tx.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
+  };
+}
+
+function walletUsd(user: ShopUserSummary, rate: number): number {
+  const usd = user.wallet.totalUsdMicros > 0 ? user.wallet.totalUsdMicros / 1_000_000 : user.wallet.totalIrt / rate;
+  return Number(Math.max(0, usd).toFixed(2));
+}
 
 function makeLocalId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -194,12 +255,16 @@ function mapServerOrderToUi(
   const method: PayMethod = isGift
     ? 'gift'
     : o.paymentMethod === 'card'
-      ? 'card'
+      ? o.paymentRef?.startsWith('CRYPTO') ? 'crypto' : 'card'
       : o.paymentMethod === 'wallet'
         ? 'wallet'
-        : o.paymentMethod
-          ? 'crypto'
-          : fallback?.method ?? 'wallet';
+        : o.paymentMethod === 'avexpay'
+          ? 'gateway'
+          : o.paymentMethod === 'oxapay'
+            ? 'oxapay'
+            : o.paymentMethod === 'stars'
+              ? 'stars'
+              : fallback?.method ?? 'wallet';
 
   const status: Order['status'] =
     o.status === 'delivered'
@@ -212,7 +277,7 @@ function mapServerOrderToUi(
   const titleFa = o.titleFa || o.titleEn || fallback?.title?.fa;
 
   return {
-    id: o.id || `VG-${20600 + Math.floor(Math.random() * 300)}`,
+    id: o.id || makeLocalId('VG'),
     productId: o.productSlug || fallback?.productId || '',
     planId: o.variantId || fallback?.planId || '',
     ...(titleEn || titleFa ? { title: { en: titleEn || titleFa || '', fa: titleFa || titleEn || '' } } : {}),
@@ -267,6 +332,8 @@ export function StoreProvider({
   const [taskEmails, setTaskEmails] = useState<Record<string, string>>({});
   const [streak, setStreak] = useState(0);
   const [checkedToday, setCheckedToday] = useState(false);
+  const [dbUnavailable, setDbUnavailable] = useState(false);
+  const [returnNotice, setReturnNotice] = useState<ReturnNotice | null>(null);
 
   const rate = settings.usdToIrtRate || 96_500;
 
@@ -290,6 +357,11 @@ export function StoreProvider({
         tg?.ready?.();
         tg?.expand?.();
         const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const outcome = params?.get('checkout');
+        const returnedOrder = params?.get('order');
+        if (returnedOrder && (outcome === 'success' || outcome === 'cancelled')) {
+          setReturnNotice({ orderId: returnedOrder, outcome });
+        }
         const res = await fetch('/api/shop/bootstrap', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -302,17 +374,14 @@ export function StoreProvider({
         if (!res.ok || !active) return;
         const data = (await res.json()) as BootstrapPayload;
         if (!active) return;
+        setDbUnavailable(Boolean(data.dbUnavailable));
 
         const nextRate = data.settings?.usdToIrtRate || 96_500;
         if (data.settings) setSettings(data.settings);
         if (data.products?.length) setProducts(mergeCatalogProducts(data.products));
         if (data.user) {
           setUser(data.user);
-          const usdBal =
-            data.user.wallet.totalUsdMicros > 0
-              ? data.user.wallet.totalUsdMicros / 1_000_000
-              : data.user.wallet.totalIrt / nextRate;
-          setBalance(Number(Math.max(0, usdBal).toFixed(2)));
+          setBalance(walletUsd(data.user, nextRate));
         }
         if (typeof data.fromTelegram === 'boolean') setFromTelegram(data.fromTelegram);
         if (typeof data.gateRequired === 'boolean') setGateRequired(data.gateRequired);
@@ -362,24 +431,7 @@ export function StoreProvider({
         }
 
         if (Array.isArray(data.walletTx)) {
-          setTxns(
-            data.walletTx.map((tx) => ({
-              id: tx.id,
-              kind:
-                tx.kind === 'topup' || tx.kind === 'gift_redeem'
-                  ? 'topup'
-                  : tx.kind === 'task_reward' || tx.kind === 'daily_checkin'
-                    ? 'task'
-                    : tx.kind === 'referral'
-                      ? 'referral'
-                      : tx.kind === 'refund'
-                        ? 'refund'
-                        : 'purchase',
-              usd: Number((tx.currency === 'usd' ? tx.amount / 1_000_000 : tx.amount / nextRate).toFixed(2)),
-              title: { en: tx.titleEn, fa: tx.titleFa },
-              date: tx.createdAt ? tx.createdAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
-            })),
-          );
+          setTxns(data.walletTx.map((tx) => mapWalletTx(tx, nextRate)));
         }
       } catch {
         // stay in smooth interactive fallback
@@ -500,7 +552,7 @@ export function StoreProvider({
         if (!res.ok || !data.ok) {
           return { ok: false, error: data.message || data.error || (lang === 'fa' ? 'کد هدیه معتبر نیست.' : 'Invalid gift code.') };
         }
-        const added = Number(data.amountUsd ?? 5);
+        const added = Number(data.amountUsd ?? 0);
         setBalance((b) => Number((b + added).toFixed(2)));
         setTxns((x) => [
           {
@@ -520,101 +572,137 @@ export function StoreProvider({
     [lang],
   );
 
-  const submitOrder = useCallback(
-    async (
-      o: Omit<Order, 'id' | 'date' | 'code' | 'status'>,
-      coupon?: string,
-      extra?: { last4?: string; customerInput?: string },
-    ): Promise<SubmitOrderResult> => {
-      const tg = getTelegramWebApp();
-      const paymentMethod =
-        o.method === 'wallet' || o.method === 'gift'
-          ? 'wallet'
-          : o.method === 'card'
-            ? 'card'
-            : capabilities.oxapay
-              ? 'oxapay'
-              : 'card';
-      const paymentRef =
-        o.method === 'card' && extra?.last4
-          ? `CARD-${extra.last4}`
-          : o.method === 'crypto' && !capabilities.oxapay
-            ? 'CRYPTO-MANUAL'
-            : undefined;
+  const isFa = lang === 'fa';
+  const offlineMessage = isFa
+    ? 'خطا در اتصال به سرور. دوباره تلاش کنید.'
+    : 'Connection error. Please try again.';
 
+  /** Re-reads balance, orders and wallet activity from the server (after a payment or a reward). */
+  const refreshAccount = useCallback(async () => {
+    try {
+      const tg = getTelegramWebApp();
+      const res = await fetch('/api/shop/bootstrap', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData: tg?.initData || undefined }),
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as BootstrapPayload;
+      if (data.dbUnavailable) return;
+      const nextRate = data.settings?.usdToIrtRate || rate;
+      if (data.user) {
+        setUser(data.user);
+        setBalance(walletUsd(data.user, nextRate));
+      }
+      if (Array.isArray(data.orders)) setOrders(data.orders.map((o) => mapServerOrderToUi(o, nextRate)));
+      if (Array.isArray(data.walletTx)) setTxns(data.walletTx.map((tx) => mapWalletTx(tx, nextRate)));
+    } catch {
+      // keep what is on screen
+    }
+  }, [rate]);
+
+  const startPayment = useCallback(
+    async (input: PaymentInput): Promise<PaymentStart> => {
+      const tg = getTelegramWebApp();
+      const method = serverMethod(input.method);
+      const returnPath = typeof window !== 'undefined' && window.location.pathname.startsWith('/tg-shop') ? '/tg-shop' : '/shop';
       try {
-        const res = await fetch('/api/shop/orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            variantId: o.planId,
-            qty: o.qty,
-            edition: lang,
-            paymentMethod,
-            couponCode: coupon,
-            customerInput: extra?.customerInput?.trim() || '',
-            useBonus: o.method === 'wallet',
-            useWalletCash: o.method === 'wallet',
-            cardLast4: extra?.last4,
-            paymentRef,
-            baseIrt: toToman(o.usd, rate),
-            initData: tg?.initData,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          order?: Partial<ShopOrderView>;
-          checkoutUrl?: string;
-          error?: string;
-          message?: string;
-        };
+        const res =
+          input.mode === 'order'
+            ? await fetch('/api/shop/orders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  variantId: input.planId,
+                  qty: input.qty ?? 1,
+                  edition: lang,
+                  paymentMethod: method,
+                  couponCode: input.coupon,
+                  customerInput: input.customerInput?.trim() || '',
+                  useBonus: method === 'wallet',
+                  useWalletCash: method === 'wallet',
+                  returnPath,
+                  initData: tg?.initData,
+                }),
+              })
+            : await fetch('/api/shop/wallet/topup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  edition: lang,
+                  amountIrt: toToman(input.usd, rate),
+                  amountUsd: input.usd,
+                  paymentMethod: method,
+                  returnPath,
+                  initData: tg?.initData,
+                }),
+              });
 
         if (!res.ok) {
+          tg?.HapticFeedback?.notificationOccurred?.('error');
           return {
-            order: null,
-            error: data.message || data.error || (lang === 'fa' ? 'ثبت سفارش با خطا مواجه شد.' : 'Could not submit order.'),
+            kind: 'error',
+            error: await readError(res, isFa ? 'ثبت سفارش با خطا مواجه شد.' : 'Could not create the order.'),
           };
         }
 
-        const uiOrder = mapServerOrderToUi(data.order ?? {}, rate, {
-          productId: o.productId,
-          planId: o.planId,
-          qty: o.qty,
-          usd: o.usd,
-          method: o.method,
-          title: o.title,
+        const data = (await res.json().catch(() => ({}))) as {
+          order?: Partial<ShopOrderView>;
+          mode?: 'instant' | 'redirect' | 'stars_invoice' | 'manual_receipt';
+          checkoutUrl?: string;
+          invoiceUrl?: string;
+          exactIrtAmount?: number;
+          previewMode?: boolean;
+        };
+        const order = mapServerOrderToUi(data.order ?? {}, rate, {
+          productId: input.product?.id ?? 'wallet-topup',
+          planId: input.planId ?? '',
+          qty: input.qty ?? 1,
+          usd: input.usd,
+          method: input.method,
+          title: input.product?.name,
         });
 
-        if (coupon) {
-          setCoupons((c) => c.map((x) => (x.code === coupon ? { ...x, used: true } : x)));
-        }
-        setOrders((prev) => [uiOrder, ...prev.filter((x) => x.id !== uiOrder.id)]);
-        if (o.method === 'wallet') {
-          setBalance((b) => Math.max(0, Number((b - o.usd).toFixed(2))));
-          setTxns((prev) => [
-            {
-              id: makeLocalId('ord'),
-              kind: 'purchase',
-              usd: -o.usd,
-              method: 'wallet',
-              title: {
-                en: `Purchase · ${uiOrder.title?.en || uiOrder.id}`,
-                fa: `خرید · ${uiOrder.title?.fa || uiOrder.id}`,
-              },
-              date: uiOrder.date,
-            },
-            ...prev,
-          ]);
+        if (input.coupon) setCoupons((c) => c.map((x) => (x.code === input.coupon ? { ...x, used: true } : x)));
+        if (input.mode === 'order') setOrders((prev) => [order, ...prev.filter((x) => x.id !== order.id)]);
+
+        if (data.mode === 'redirect' && data.checkoutUrl) return { kind: 'redirect', order, url: data.checkoutUrl };
+        if (data.mode === 'stars_invoice' && data.invoiceUrl) return { kind: 'stars', order, url: data.invoiceUrl };
+        if (data.mode === 'manual_receipt') {
+          return { kind: 'manual', order, exactIrt: data.exactIrtAmount, payUsd: order.usd || input.usd };
         }
         tg?.HapticFeedback?.notificationOccurred?.('success');
-        return { order: uiOrder, checkoutUrl: data.checkoutUrl };
+        if (!data.previewMode) void refreshAccount();
+        return { kind: 'done', order };
       } catch {
-        return {
-          order: null,
-          error: lang === 'fa' ? 'خطا در اتصال به سرور. دوباره تلاش کنید.' : 'Connection error. Please try again.',
-        };
+        return { kind: 'error', error: offlineMessage };
       }
     },
-    [capabilities.oxapay, lang, rate],
+    [isFa, lang, offlineMessage, rate, refreshAccount],
+  );
+
+  const submitReceipt = useCallback(
+    async (orderId: string, paymentRef: string, last4?: string): Promise<{ ok: boolean; error?: string }> => {
+      const tg = getTelegramWebApp();
+      try {
+        const res = await fetch('/api/shop/orders', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderId, paymentRef, cardLast4: last4, initData: tg?.initData }),
+        });
+        if (!res.ok) return { ok: false, error: await readError(res, isFa ? 'ثبت رسید با خطا مواجه شد.' : 'Could not send the receipt.') };
+        const data = (await res.json().catch(() => ({}))) as { order?: ShopOrderView | null };
+        if (data.order) {
+          const mapped = mapServerOrderToUi(data.order, rate);
+          setOrders((prev) => (prev.some((x) => x.id === mapped.id) ? prev.map((x) => (x.id === mapped.id ? mapped : x)) : prev));
+        }
+        tg?.HapticFeedback?.notificationOccurred?.('success');
+        return { ok: true };
+      } catch {
+        return { ok: false, error: offlineMessage };
+      }
+    },
+    [isFa, offlineMessage, rate],
   );
 
   const syncOrder = useCallback(
@@ -666,15 +754,31 @@ export function StoreProvider({
       checkIn: () => {
         if (checkedToday) return;
         setCheckedToday(true);
-        setStreak((v) => (v % 7) + 1);
-        credit(0.05, { en: 'Daily check-in', fa: 'جایزه ورود روزانه' });
         const tg = getTelegramWebApp();
         tg?.HapticFeedback?.impactOccurred?.('medium');
         fetch('/api/shop/checkin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ edition: lang, initData: tg?.initData }),
-        }).catch(() => undefined);
+        })
+          .then(async (r) => {
+            if (!r.ok) throw new Error('checkin_failed');
+            const data = (await r.json()) as { checkinDays?: number; rewardUsd?: number; user?: ShopUserSummary; previewMode?: boolean };
+            if (typeof data.checkinDays === 'number') setStreak(data.checkinDays);
+            if (data.user) {
+              setUser(data.user);
+              setBalance(walletUsd(data.user, rate));
+            } else if (data.rewardUsd) {
+              setBalance((b) => Number((b + (data.rewardUsd ?? 0)).toFixed(2)));
+            }
+            if (data.rewardUsd) {
+              setTxns((x) => [
+                { id: makeLocalId('chk'), kind: 'task', usd: data.rewardUsd ?? 0, title: { en: 'Daily check-in', fa: 'جایزه ورود روزانه' }, date: new Date().toISOString().slice(0, 10) },
+                ...x,
+              ]);
+            }
+          })
+          .catch(() => setCheckedToday(false));
       },
       coupons,
       quests,
@@ -777,33 +881,21 @@ export function StoreProvider({
             }, 1200);
           });
       },
-      topUp: (usd, method, extra) => {
-        setTxns((x) => [
-          {
-            id: makeLocalId('top'),
-            kind: 'topup',
-            usd,
-            method,
-            title: method === 'card' ? { en: 'Top up · card to card', fa: 'شارژ · کارت به کارت' } : { en: 'Top up · crypto', fa: 'شارژ · ارز دیجیتال' },
-            date: new Date().toISOString().slice(0, 10),
-          },
-          ...x,
-        ]);
-        const tg = getTelegramWebApp();
-        fetch('/api/shop/wallet/topup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: lang === 'fa' ? toToman(usd, rate) : usd,
-            edition: lang,
-            paymentMethod: method === 'crypto' ? 'card' : method,
-            cardLast4: extra?.last4,
-            initData: tg?.initData,
-          }),
-        }).catch(() => undefined);
-      },
-      submitOrder,
+      dbUnavailable,
+      startPayment,
+      submitReceipt,
+      refreshAccount,
       syncOrder,
+      returnNotice,
+      dismissReturnNotice: () => {
+        setReturnNotice(null);
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('checkout');
+          url.searchParams.delete('order');
+          window.history.replaceState(null, '', url.pathname + url.search);
+        }
+      },
       redeemGiftCode,
     }),
     [
@@ -812,7 +904,6 @@ export function StoreProvider({
       capabilities,
       checkedToday,
       coupons,
-      credit,
       fromTelegram,
       gateError,
       gatePassed,
@@ -832,7 +923,11 @@ export function StoreProvider({
       setTheme,
       settings,
       streak,
-      submitOrder,
+      dbUnavailable,
+      startPayment,
+      submitReceipt,
+      refreshAccount,
+      returnNotice,
       syncOrder,
       taskEmails,
       taskList,

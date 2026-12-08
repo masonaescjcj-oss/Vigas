@@ -529,7 +529,7 @@ export function mergeCatalogProducts(serverProducts?: ShopProductView[]): Produc
   return merged.length > 0 ? merged : PRODUCTS;
 }
 
-export type PayMethod = 'wallet' | 'card' | 'crypto' | 'gift';
+export type PayMethod = 'wallet' | 'gateway' | 'card' | 'oxapay' | 'crypto' | 'stars' | 'gift';
 export type OrderStatus = 'delivered' | 'processing' | 'review';
 export type Order = {
   id: string;

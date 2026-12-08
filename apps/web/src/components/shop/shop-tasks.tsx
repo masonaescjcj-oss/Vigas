@@ -434,17 +434,15 @@ export function TasksSummary() {
   const left = taskList.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).reduce((a, b) => a + b.reward, 0);
   const totalCount = Math.max(1, taskList.length);
   return (
-    <div className="relative isolate overflow-hidden rounded-[24px] border border-line-strong bg-[#0d0a08] p-5 text-white">
-      <div className="absolute -top-24 end-[-40px] -z-10 size-64 rounded-full bg-[radial-gradient(closest-side,#3fd68b,transparent)] opacity-35" />
-      <div className="absolute -bottom-28 start-[-30px] -z-10 size-64 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-50" />
-      <div className="font-mono text-[10px] tracking-[0.16em] text-[#3fd68b]">{lang === 'fa' ? 'درآمد از تسک‌ها' : 'EARNED FROM TASKS'}</div>
+    <div className="tape-card relative isolate overflow-hidden rounded-[24px] p-5">
+      <div className="font-mono text-[10px] tracking-[0.16em] text-[#3ee39b]">{lang === 'fa' ? 'درآمد از تسک‌ها' : 'EARNED FROM TASKS'}</div>
       <div className="mt-2 flex items-baseline gap-2">
         <span className="text-[34px] font-black leading-none tabular-nums">{money(earned, lang, { short: true, rate })}</span>
         {lang === 'fa' && <span className="text-[13px] text-white/60">تومان</span>}
       </div>
       <div className="mt-4 flex items-center gap-3">
         <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full rounded-full bg-gradient-to-r from-[#3fd68b] to-[#dcae5c]" style={{ width: `${(done / totalCount) * 100}%` }} />
+          <div className="h-full rounded-full bg-gradient-to-r from-[#3ee39b] to-[#e3b65c]" style={{ width: `${(done / totalCount) * 100}%` }} />
         </div>
         <span className="font-mono text-[11px] text-white/70">
           {num(done, lang)}/{num(taskList.length, lang)}
@@ -457,49 +455,70 @@ export function TasksSummary() {
   );
 }
 
+/** Server rewards (performShopDailyCheckin): $0.10 a day, $0.30 on day 7. */
+const CHECKIN_REWARD_USD = [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.3];
+
 export function DailyCheckin() {
-  const { lang, t, streak, checkedToday, checkIn } = useStore();
-  const days = Array.from({ length: 7 }, (_, i) => i);
+  const { lang, rate, t, streak, checkedToday, checkIn } = useStore();
+  // After a full week the next check-in starts a new cycle.
+  const doneCount = !checkedToday && streak >= 7 ? 0 : Math.min(7, streak);
+  const todayIdx = checkedToday ? -1 : doneCount;
+  const nextReward = CHECKIN_REWARD_USD[Math.max(0, todayIdx)] ?? 0.1;
   return (
-    <div className="rounded-2xl border border-line bg-surface p-3.5">
+    <section aria-label={t({ en: 'Daily check-in', fa: 'ورود روزانه' })} className="gold-card relative overflow-hidden rounded-[24px] p-4">
       <div className="flex items-center justify-between">
         <div>
-          <div className="flex items-center gap-1.5 text-[14px] font-bold">
-            <Flame className="size-4 text-accent" />
-            {t({ en: 'Daily check-in', fa: 'جایزه ورود روزانه' })}
+          <div className="flex items-center gap-1.5 text-[12px] font-semibold text-gold">
+            <Flame className="size-3.5" />
+            {t({ en: 'Daily check-in', fa: 'ورود روزانه' })}
           </div>
-          <div className="mt-0.5 text-[11.5px] text-ink-3">
-            {num(streak, lang)} {t({ en: 'day streak', fa: 'روز پشت سر هم' })}
+          <div className="mt-1 text-[16px] font-bold text-ink">
+            {checkedToday
+              ? t({ en: `Day ${doneCount} saved · back tomorrow`, fa: `روز ${num(doneCount, lang)} ثبت شد · فردا برگرد` })
+              : t({ en: `Day ${todayIdx + 1} is waiting`, fa: `روز ${num(todayIdx + 1, lang)} منتظر توئه` })}
           </div>
         </div>
-        <button
-          type="button"
-          disabled={checkedToday}
-          onClick={checkIn}
-          className={`rounded-full px-4 py-2 text-[12.5px] font-bold ${checkedToday ? 'bg-mint/12 text-mint' : 'btn-accent'}`}
-        >
-          {checkedToday ? t({ en: 'Claimed', fa: 'دریافت شد' }) : t({ en: 'Claim', fa: 'دریافت' })}
-        </button>
+        <span className="serif-num text-[44px] text-gold">{num(doneCount, lang)}</span>
       </div>
       <div className="mt-3 grid grid-cols-7 gap-1.5">
-        {days.map((d) => {
-          const on = d < streak;
-          const today = !checkedToday && d === streak;
+        {CHECKIN_REWARD_USD.map((usd, d) => {
+          const on = d < doneCount;
+          const today = d === todayIdx;
           return (
             <div
               key={d}
-              className={`flex flex-col items-center gap-1 rounded-xl border py-2 ${on ? 'border-accent/40 bg-accent/10' : today ? 'border-dashed border-accent/60' : 'border-line bg-bg'}`}
+              className={`flex h-[58px] flex-col items-center justify-center gap-0.5 rounded-[14px] ${
+                on ? 'bg-gold text-[#1a1208]' : today ? 'border-[1.5px] border-dashed border-gold text-gold' : 'bg-ink/5 text-ink-3'
+              }`}
             >
-              <span className={`text-[10px] font-semibold ${on ? 'text-accent' : 'text-ink-3'}`}>
-                {t({ en: 'D', fa: 'روز' })}
+              {on ? (
+                <Check className="size-4" strokeWidth={3} />
+              ) : (
+                <span className="text-[10.5px] font-semibold" dir="ltr">
+                  {d === 6 ? '🎁' : lang === 'fa' ? '+' : `$${usd.toFixed(2)}`}
+                </span>
+              )}
+              <span className="text-[10.5px] font-semibold">
+                {t({ en: 'D', fa: 'روز ' })}
                 {num(d + 1, lang)}
               </span>
-              {on ? <Check className="size-3.5 text-accent" strokeWidth={3} /> : <span className="font-mono text-[9.5px] text-ink-3">{d === 6 ? '×3' : '+'}</span>}
             </div>
           );
         })}
       </div>
-    </div>
+      <button
+        type="button"
+        disabled={checkedToday}
+        onClick={checkIn}
+        className={`mt-3.5 h-[46px] w-full rounded-full text-[14.5px] font-bold transition ${
+          checkedToday ? 'bg-gold/12 text-gold' : 'bg-gold text-[#1a1208] active:scale-[0.99]'
+        }`}
+      >
+        {checkedToday
+          ? t({ en: "Today's reward claimed", fa: 'جایزه امروز گرفته شد' })
+          : t({ en: `Claim today · +${money(nextReward, 'en', { rate })}`, fa: `دریافت جایزه امروز · ${money(nextReward, 'fa', { rate })}` })}
+      </button>
+    </section>
   );
 }
 
@@ -862,6 +881,62 @@ export function QuestDetail({ q, onClose, forceView, initialSub }: { q: Quest; o
             </>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** Inline gift-code field (wallet credit codes from /api/shop/gift/redeem). */
+export function GiftCodeInline() {
+  const { lang, rate, t, redeemGiftCode } = useStore();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; msg: string } | null>(null);
+  const submit = async () => {
+    const clean = code.trim();
+    if (clean.length < 3 || busy) return;
+    setBusy(true);
+    setRes(null);
+    const r = await redeemGiftCode(clean);
+    setBusy(false);
+    if (r.ok) {
+      setCode('');
+      setRes({
+        ok: true,
+        msg: t({
+          en: `${money(r.amountUsd ?? 0, 'en', { rate })} added to your wallet.`,
+          fa: `${money(r.amountUsd ?? 0, 'fa', { rate })} به کیف پول شما اضافه شد.`,
+        }),
+      });
+    } else {
+      setRes({ ok: false, msg: r.error || t({ en: 'Invalid gift code.', fa: 'کد هدیه معتبر نیست.' }) });
+    }
+  };
+  return (
+    <div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <input
+          dir="ltr"
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 40))}
+          aria-label={t({ en: 'Gift code', fa: 'کد هدیه' })}
+          placeholder={lang === 'fa' ? 'کد هدیه داری؟ اینجا وارد کن' : 'Got a gift code?'}
+          className="h-12 min-w-0 flex-1 rounded-2xl border border-dashed border-line-strong bg-transparent px-4 font-mono text-[14px] text-ink outline-none placeholder:font-sans placeholder:text-ink-3 focus:border-accent"
+        />
+        <button type="submit" disabled={busy || code.trim().length < 3} className="h-12 rounded-2xl bg-raised px-5 text-[14px] font-semibold text-ink disabled:opacity-40">
+          {busy ? '…' : t({ en: 'Redeem', fa: 'ثبت' })}
+        </button>
+      </form>
+      {res && (
+        <p role="status" className={`mt-2 text-[12.5px] font-semibold ${res.ok ? 'text-mint' : 'text-danger'}`}>
+          {res.msg}
+        </p>
       )}
     </div>
   );

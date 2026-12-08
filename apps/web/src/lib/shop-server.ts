@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import {
+  computeUniqueCardAmount,
   fulfillPaidShopOrder,
   getDecryptedOxapayKey,
   getPreviewShopCatalog,
@@ -24,6 +25,25 @@ import { fulfillOrderViaProdSeller } from './prodseller';
 
 export const SHOP_SESSION_COOKIE = 'vg_shop_sess';
 const SHOP_SESSION_TTL_SEC = 60 * 60 * 24 * 60; // 60 days
+
+/**
+ * True when an error means Postgres is unreachable or rejecting our credentials.
+ * Shop routes answer 503 then: never a made-up order, code or reward.
+ */
+export function isShopDbDown(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const code = (err as { code?: string } | null)?.code;
+  return (
+    code === '28P01' ||
+    code === 'ECONNREFUSED' ||
+    /password authentication|ECONNREFUSED|ENOTFOUND|connect_timeout|DATABASE_URL/i.test(msg)
+  );
+}
+
+export const SHOP_DB_DOWN_MESSAGE = {
+  fa: 'فروشگاه موقتاً در دسترس نیست. چند دقیقه دیگر دوباره تلاش کنید.',
+  en: 'The store is temporarily unavailable. Please try again in a few minutes.',
+};
 
 export function shopBotToken(): string {
   return (process.env.TELEGRAM_SHOP_BOT_TOKEN ?? process.env.TELEGRAM_BOT_TOKEN ?? '').trim();
@@ -427,7 +447,9 @@ export async function notifyAdminShopOrder(order: ShopOrderView, reason: 'new_re
   if (!adminChat || !shopBotToken()) return;
   const amountLabel =
     order.currency === 'irt'
-      ? `${order.payableIrt.toLocaleString('en-US')} IRT`
+      ? order.paymentMethod === 'card'
+        ? `${computeUniqueCardAmount(order.payableIrt, order.id).toLocaleString('en-US')} IRT (exact card transfer)`
+        : `${order.payableIrt.toLocaleString('en-US')} IRT`
       : `$${(order.payableUsdMicros / 1_000_000).toFixed(2)}`;
   const supplierLine = order.supplierError
     ? `\n⚠️ خطای تأمین‌کننده: ${order.supplierError}`
