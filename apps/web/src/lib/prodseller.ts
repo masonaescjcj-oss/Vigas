@@ -710,6 +710,30 @@ export async function loadLiveStorefrontCatalog(db?: Db | null): Promise<{
   return { catalog: getPreviewShopCatalog(), source: 'preview', dbConnected };
 }
 
+/**
+ * For cached, prerendered shop pages: never wait longer than `ms` for the database or
+ * the ProdSeller API. A slow upstream otherwise fails the whole `next build`
+ * ("use cache" function took too long). Falls back to the preview catalog; the
+ * client re-hydrates live data from /api/shop/bootstrap.
+ */
+export async function loadStorefrontCatalogWithin(db: Db | null, ms = 20_000): Promise<ShopCatalogData> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fallback = new Promise<ShopCatalogData>((resolve) => {
+    timer = setTimeout(() => {
+      console.error(`[prodseller] Storefront catalog took longer than ${ms}ms; using preview catalog.`);
+      resolve(getPreviewShopCatalog());
+    }, ms);
+  });
+  try {
+    return await Promise.race([
+      loadLiveStorefrontCatalog(db).then((r) => r.catalog, () => getPreviewShopCatalog()),
+      fallback,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ── Automated Order Fulfillment & Activation Polling via ProdSeller ─────────
 
 function formatDeliveredPayload(res: ProdSellerOrderResponse): string {

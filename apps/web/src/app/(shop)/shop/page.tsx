@@ -5,7 +5,7 @@ import { WebShopClient } from '@/components/shop/web-shop-client';
 import { JsonLd } from '@/components/ui';
 import { absoluteUrl } from '@/lib/env';
 import { PREVIEW_MODE } from '@/lib/preview';
-import { loadLiveStorefrontCatalog } from '@/lib/prodseller';
+import { loadStorefrontCatalogWithin } from '@/lib/prodseller';
 
 export const metadata: Metadata = {
   title: 'ویگاس استور — خرید اشتراک ChatGPT Plus، CapCut Pro، Claude API و سرویس‌های دیجیتال',
@@ -20,7 +20,7 @@ async function loadCachedShopCatalog() {
   'use cache';
   cacheLife('minutes');
   cacheTag('shop');
-  const { catalog } = await loadLiveStorefrontCatalog(PREVIEW_MODE ? null : getDb());
+  const catalog = await loadStorefrontCatalogWithin(PREVIEW_MODE ? null : getDb());
   return catalog;
 }
 

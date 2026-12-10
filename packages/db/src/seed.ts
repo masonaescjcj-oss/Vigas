@@ -106,7 +106,7 @@ export async function seedDatabase(db: Db, opts: SeedOptions = {}): Promise<Seed
   const seedUpdatedMs = Date.parse(SEED_LEADERBOARD_UPDATED_AT);
   for (const c of LEADERBOARD_CATEGORIES) {
     const [existing] = await db.execute<{ n: number; updated_at: string | null }>(
-      sql`select count(*)::int as n, max(updated_at)::text as updated_at from leaderboard_entries where category = ${c.id}`,
+      sql`select count(*)::int as n, max(updated_at)::text as updated_at from vigas.leaderboard_entries where category = ${c.id}`,
     );
     const existingUpdatedMs = existing?.updated_at ? Date.parse(existing.updated_at) : 0;
     if (!existing || Number(existing.n) === 0 || existingUpdatedMs < seedUpdatedMs) {
