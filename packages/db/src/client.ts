@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { drizzle as drizzleProxy } from 'drizzle-orm/pg-proxy';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from './schema';
@@ -45,9 +46,30 @@ export function createDb(url: string = process.env.DATABASE_URL ?? '', opts: { m
 
 let shared: DbHandle | undefined;
 
+/**
+ * `next build` with Cache Components hangs on database queries inside "use cache"
+ * functions ("took too long during prerendering"): the postgres driver's sockets and
+ * timers never settle there, even when the connection fails. During the build every
+ * query therefore rejects at once, with no I/O, and pages prerender from their fallback
+ * data; at runtime they revalidate from the real database within minutes.
+ * Set VIGAS_DB_AT_BUILD=1 to query the real database during the build anyway.
+ */
+const NEXT_BUILD_WITHOUT_DB =
+  process.env.NEXT_PHASE === 'phase-production-build' && process.env.VIGAS_DB_AT_BUILD !== '1';
+
+function buildPhaseDb(): DbHandle {
+  const db = drizzleProxy(
+    async () => {
+      throw new Error('Database is not used during next build');
+    },
+    { schema },
+  ) as unknown as Db;
+  return { db, close: async () => {} };
+}
+
 /** Process-wide connection pool built from DATABASE_URL. */
 export function getDb(): Db {
-  shared ??= createDb();
+  shared ??= NEXT_BUILD_WITHOUT_DB ? buildPhaseDb() : createDb();
   return shared.db;
 }
 

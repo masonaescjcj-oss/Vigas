@@ -184,7 +184,7 @@ export async function adminListAuthors(db: Db) {
       name: authors.name,
       role: authors.role,
       color: authors.color,
-      articles: sql<number>`(select count(*)::int from articles a where a.author_slug = "authors"."slug")`,
+      articles: sql<number>`(select count(*)::int from vigas.articles a where a.author_slug = "authors"."slug")`,
     })
     .from(authors)
     .orderBy(authors.name);

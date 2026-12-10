@@ -161,7 +161,7 @@ const monthStart = () => {
 
 export async function listApiKeys(db: Db, accountId: string): Promise<ApiKeySummary[]> {
   // Column names are written out in full: drizzle leaves them unqualified in single-table selects.
-  const spent = sql<number>`coalesce((select sum(ue.cost_micros) from usage_events ue
+  const spent = sql<number>`coalesce((select sum(ue.cost_micros) from vigas.usage_events ue
     where ue.api_key_id = "api_keys"."id" and ue.created_at >= ${monthStart().toISOString()}), 0)::bigint`;
   const rows = await db
     .select({

@@ -76,7 +76,7 @@ export async function listArticleSitemap(db: Db): Promise<Array<{ slug: string; 
 // ── Tools ───────────────────────────────────────────────────────────────────
 
 // Qualified by hand: drizzle leaves column names unqualified in single-table selects.
-const voteCount = sql<number>`(select count(*)::int from tool_votes tv where tv.tool_slug = "tools"."slug")`;
+const voteCount = sql<number>`(select count(*)::int from vigas.tool_votes tv where tv.tool_slug = "tools"."slug")`;
 
 export type ToolSort = 'votes' | 'rating' | 'new';
 
@@ -92,7 +92,7 @@ export async function listTools(
     where.push(or(ilike(tools.name, like), ilike(tools.tagline, like), ilike(tools.category, like))!);
   }
   const voted = opts.userId
-    ? sql<boolean>`exists(select 1 from tool_votes tv where tv.tool_slug = "tools"."slug" and tv.user_id = ${opts.userId})`
+    ? sql<boolean>`exists(select 1 from vigas.tool_votes tv where tv.tool_slug = "tools"."slug" and tv.user_id = ${opts.userId})`
     : sql<boolean>`false`;
   const order =
     opts.sort === 'rating'
