@@ -288,6 +288,9 @@ export async function loadDynamicRoutingState(): Promise<{
   return { models: catalogModels, endpoints: catalogEndpoints, pools };
 }
 
+/** Models `vigas/auto` tries first, in order, before the general auto pool. */
+const AUTO_DEFAULT_MODEL_IDS = ['google/gemini-4-hydrogen', 'google/gemini-4-hydrogen:free'];
+
 /** Resolves a requested model ID (including `vigas/auto` or upstream aliases) to its live ModelInfo + ordered endpoints. */
 export function resolveDynamicModelRoute(
   requestedId: string,
@@ -304,8 +307,14 @@ export function resolveDynamicModelRoute(
   let targetModel: ModelInfo | undefined;
   if (trimmed === AUTO_MODEL_ID) {
     const autoModels = state.models.filter((m) => m.auto);
+    const routable = (m: ModelInfo) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e));
+    // Default for vigas/auto: Gemini 4 Hydrogen whenever its provider has a key.
+    const preferred = AUTO_DEFAULT_MODEL_IDS.map((id) => state.models.find((m) => m.id === id)).find(
+      (m): m is ModelInfo => Boolean(m && routable(m)),
+    );
     targetModel =
-      autoModels.find((m) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e))) ??
+      preferred ??
+      autoModels.find(routable) ??
       state.models.find((m) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e))) ??
       autoModels[0] ??
       state.models[0];
