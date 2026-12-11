@@ -229,7 +229,7 @@ export function ArticleEditor({
             Google SERP snippet preview
           </div>
           <div className="mn" style={{ fontSize: 12, color: 'var(--vg-ink3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            vigas.ai › news › {previewSlug}
+            vigas.app › news › {previewSlug}
           </div>
           <div style={{ fontSize: 18, lineHeight: 1.3, color: 'var(--vg-serp-link)', margin: '4px 0 4px', fontWeight: 500 }}>
             {(a.title.trim() || 'Your article headline').slice(0, 68)}

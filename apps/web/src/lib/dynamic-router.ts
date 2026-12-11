@@ -289,7 +289,7 @@ export async function loadDynamicRoutingState(): Promise<{
 }
 
 /** Models `vigas/auto` tries first, in order, before the general auto pool. */
-const AUTO_DEFAULT_MODEL_IDS = ['google/gemini-4-hydrogen', 'google/gemini-4-hydrogen:free'];
+const AUTO_DEFAULT_MODEL_IDS = ['google/gemini-4-hydrogen'];
 
 /** Resolves a requested model ID (including `vigas/auto` or upstream aliases) to its live ModelInfo + ordered endpoints. */
 export function resolveDynamicModelRoute(
@@ -322,7 +322,7 @@ export function resolveDynamicModelRoute(
     const resolvedId = resolveModelId(trimmed, state.models, state.endpoints) ?? trimmed.toLowerCase();
     targetModel =
       state.models.find((m) => m.id.toLowerCase() === resolvedId.toLowerCase()) ??
-      state.models.find((m) => m.id === 'google/gemini-4-hydrogen:free');
+      state.models.find((m) => m.id === 'google/gemini-4-hydrogen');
   }
 
   if (!targetModel) return null;

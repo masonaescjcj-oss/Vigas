@@ -19,7 +19,7 @@ const EN_PRIVACY: Array<{ title: string; body: string }> = [
   },
   {
     title: '4. Your choices & contact',
-    body: 'You may revoke API keys, inspect transaction ledgers in your dashboard, or request deletion of your account data at any time by writing to privacy@vigas.ai.',
+    body: 'You may revoke API keys, inspect transaction ledgers in your dashboard, or request deletion of your account data at any time by writing to privacy@vigas.app.',
   },
 ];
 
@@ -38,7 +38,7 @@ const FA_PRIVACY: Array<{ title: string; body: string }> = [
   },
   {
     title: '۴. کنترل داده‌ها و تماس',
-    body: 'هر زمان می‌توانید کلیدهای API را لغو کنید، سوابق تراکنش را در داشبورد ببینید یا با ارسال ایمیل به privacy@vigas.ai درخواست حذف اطلاعات حساب خود را ثبت نمایید.',
+    body: 'هر زمان می‌توانید کلیدهای API را لغو کنید، سوابق تراکنش را در داشبورد ببینید یا با ارسال ایمیل به privacy@vigas.app درخواست حذف اطلاعات حساب خود را ثبت نمایید.',
   },
 ];
 
@@ -57,7 +57,7 @@ const EN_TERMS: Array<{ title: string; body: string }> = [
   },
   {
     title: '4. Contact',
-    body: 'Questions about these terms or tool listings can be sent to legal@vigas.ai.',
+    body: 'Questions about these terms or tool listings can be sent to legal@vigas.app.',
   },
 ];
 
@@ -76,7 +76,7 @@ const FA_TERMS: Array<{ title: string; body: string }> = [
   },
   {
     title: '۴. ارتباط با ما',
-    body: 'پرسش‌های مربوط به قوانین استفاده یا ثبت ابزار را می‌توانید به آدرس legal@vigas.ai ارسال کنید.',
+    body: 'پرسش‌های مربوط به قوانین استفاده یا ثبت ابزار را می‌توانید به آدرس legal@vigas.app ارسال کنید.',
   },
 ];
 

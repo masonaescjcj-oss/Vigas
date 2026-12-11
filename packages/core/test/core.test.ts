@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BONUS_MODEL_PRICE_MULTIPLIER,
   AUTO_MODEL_ID,
   bradleyTerry,
   bradleyTerryWithIntervals,
@@ -133,9 +134,9 @@ describe('routing', () => {
     const plan = planRoute({ model: 'you/express', catalog: seedModels, endpoints: seedEndpoints });
     expect(plan[0]?.endpoint.provider).toBe('you');
     expect(plan[0]?.endpoint.upstreamModel).toBe('express');
-    const freePlan = planRoute({ model: 'you/express:free', catalog: seedModels, endpoints: seedEndpoints });
-    expect(freePlan[0]?.model.inputPerMillionMicros).toBe(0);
-    expect(freePlan[0]?.endpoint.upstreamModel).toBe('express');
+    // You Express is a bonus model: billed at the bonus multiplier, and its :free copy is switched off.
+    expect(plan[0]?.model.inputPerMillionMicros).toBe(usdToMicros(0.2 * BONUS_MODEL_PRICE_MULTIPLIER));
+    expect(() => planRoute({ model: 'you/express:free', catalog: seedModels, endpoints: seedEndpoints })).toThrow();
   });
 
   it('scopes Google free-tier catalog to Gemini 4 Hydrogen (paid + :free) without duplicate model IDs', async () => {
@@ -147,11 +148,10 @@ describe('routing', () => {
     const paidPlan = planRoute({ model: 'google/gemini-4-hydrogen', catalog: seedModels, endpoints: seedEndpoints });
     expect(paidPlan[0]?.endpoint.provider).toBe('google');
     expect(paidPlan[0]?.endpoint.upstreamModel).toBe('gemini-4-hydrogen');
-    expect(paidPlan[0]?.model.inputPerMillionMicros).toBe(usdToMicros(1.5));
+    expect(paidPlan[0]?.model.inputPerMillionMicros).toBe(usdToMicros(1.5 * BONUS_MODEL_PRICE_MULTIPLIER));
 
-    const freePlan = planRoute({ model: 'google/gemini-4-hydrogen:free', catalog: seedModels, endpoints: seedEndpoints });
-    expect(freePlan[0]?.endpoint.provider).toBe('google');
-    expect(freePlan[0]?.model.inputPerMillionMicros).toBe(0);
+    // The :free copy stays in the catalog but has no enabled endpoint: the bonus model replaces it.
+    expect(() => planRoute({ model: 'google/gemini-4-hydrogen:free', catalog: seedModels, endpoints: seedEndpoints })).toThrow();
   });
 });
 

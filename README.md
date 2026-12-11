@@ -30,13 +30,13 @@ With Docker instead: `docker compose up --build` (Postgres, migrations, gateway,
 ## Using the API
 
 ```bash
-curl https://api.vigas.ai/v1/chat/completions \
+curl https://vigas.app/api/v1/chat/completions \
   -H "Authorization: Bearer $VIGAS_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"model": "vigas/auto", "messages": [{"role": "user", "content": "Hello"}]}'
 ```
 
-Any OpenAI SDK works with `base_url = https://api.vigas.ai/v1`. Extensions:
+Any OpenAI SDK works with `base_url = https://vigas.app/api/v1`. Extensions:
 
 | Field | Meaning |
 |---|---|

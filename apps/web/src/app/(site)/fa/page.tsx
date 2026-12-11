@@ -130,7 +130,7 @@ export default async function PersianHomePage() {
               </div>
               <div className="hero-spec-strip">
                 <span className="mn" dir="ltr" style={{ color: 'var(--vg-ink2)' }}>
-                  api.vigas.ai/v1
+                  vigas.app/api/v1
                 </span>
                 <span>·</span>
                 <span>Failover خودکار</span>
@@ -509,7 +509,7 @@ export default async function PersianHomePage() {
               >{`from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://api.vigas.ai/v1",
+    base_url="https://vigas.app/api/v1",
     api_key="sk-vg-v1-••••••••",
 )
 

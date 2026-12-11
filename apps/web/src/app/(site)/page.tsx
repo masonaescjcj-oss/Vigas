@@ -99,7 +99,7 @@ export default async function HomePage() {
                 </Link>
               </div>
               <div className="mn hero-spec-strip">
-                <span style={{ color: 'var(--vg-ink2)' }}>api.vigas.ai/v1</span>
+                <span style={{ color: 'var(--vg-ink2)' }}>vigas.app/api/v1</span>
                 <span>·</span>
                 <span>Auto-failover</span>
                 <span>·</span>
@@ -488,7 +488,7 @@ export default async function HomePage() {
               >{`from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://api.vigas.ai/v1",
+    base_url="https://vigas.app/api/v1",
     api_key="sk-vg-v1-••••••••",
 )
 

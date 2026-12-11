@@ -18,25 +18,25 @@ const CONNECT_TABS: { id: ConnectClient; label: string; snippet: string; note: s
     id: 'cursor',
     label: 'Cursor',
     note: 'Settings → Models → OpenAI API Key → Override Base URL',
-    snippet: 'Base URL: https://api.vigas.ai/v1\nAPI Key:  vg_live_••••••••\nModel:    anthropic/claude-fable-5.2',
+    snippet: 'Base URL: https://vigas.app/api/v1\nAPI Key:  vg_live_••••••••\nModel:    anthropic/claude-fable-5.2',
   },
   {
     id: 'cline',
     label: 'Cline',
     note: 'API Provider: OpenAI Compatible',
-    snippet: 'Base URL: https://api.vigas.ai/v1\nAPI Key:  vg_live_••••••••\nModel ID: deepseek/v4.1-flash',
+    snippet: 'Base URL: https://vigas.app/api/v1\nAPI Key:  vg_live_••••••••\nModel ID: deepseek/v4.1-flash',
   },
   {
     id: 'claude',
     label: 'Claude Code',
     note: 'Drop into ~/.zshrc or .env',
-    snippet: 'export ANTHROPIC_BASE_URL="https://api.vigas.ai"\nexport ANTHROPIC_API_KEY="vg_live_••••••••"',
+    snippet: 'export ANTHROPIC_BASE_URL="https://vigas.app/api"\nexport ANTHROPIC_API_KEY="vg_live_••••••••"',
   },
   {
     id: 'n8n',
     label: 'n8n',
     note: 'OpenAI Credential → Base URL override',
-    snippet: 'Base URL: https://api.vigas.ai/v1\nAPI Key:  vg_live_••••••••\nAuto:     vigas/auto',
+    snippet: 'Base URL: https://vigas.app/api/v1\nAPI Key:  vg_live_••••••••\nAuto:     vigas/auto',
   },
 ];
 

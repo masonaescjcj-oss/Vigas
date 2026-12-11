@@ -12,10 +12,10 @@ cover: {"big":"BYOK","caption":"ONE GATEWAY KEY","color":"#5DB7B0"}
 image: "/news/ai-coding-tools-2026.webp"
 mentionedModelIds: ["anthropic/claude-fable-5.2","google/gemini-4-hydrogen","openai/gpt-6.1-terra"]
 pullQuote: {"text":"Builders stopped paying three overlapping $20–$200 tool seats once every major editor standardized on OpenAI-compatible BYOK endpoints.","cite":"Vigas Tools Review"}
-faq: [{"q":"How do I connect Cursor, Cline, or OpenCode to Vigas?","a":"Set your provider to OpenAI Compatible, point the base URL to https://api.vigas.ai/v1, paste your Vigas API key, and enter any model ID from vigas.app/models."},{"q":"Which coding editors support Vigas API in the tools directory?","a":"Cursor (#1), Cline (#3), OpenCode, Windsurf, Goose, Kilo Code, and over a dozen tools in our Vigas API collection work with one shared prepaid balance."},{"q":"Which models work best for coding editors right now?","a":"Claude Fable 5.2 leads the Coding Arena leaderboard (31.45% win share), while Gemini 4 Hydrogen ($0.50/$2.50) and GPT-6.1 Terra ($0.60/$4.80) offer dramatic daily savings."}]
+faq: [{"q":"How do I connect Cursor, Cline, or OpenCode to Vigas?","a":"Set your provider to OpenAI Compatible, point the base URL to https://vigas.app/api/v1, paste your Vigas API key, and enter any model ID from vigas.app/models."},{"q":"Which coding editors support Vigas API in the tools directory?","a":"Cursor (#1), Cline (#3), OpenCode, Windsurf, Goose, Kilo Code, and over a dozen tools in our Vigas API collection work with one shared prepaid balance."},{"q":"Which models work best for coding editors right now?","a":"Claude Fable 5.2 leads the Coding Arena leaderboard (31.45% win share), while Gemini 4 Hydrogen ($0.50/$2.50) and GPT-6.1 Terra ($0.60/$4.80) offer dramatic daily savings."}]
 ---
 
-A major workflow shift is playing out inside [our AI coding tools directory](/tools/category/coding): developers are replacing overlapping SaaS subscriptions with **Bring-Your-Own-Key (BYOK)** configurations wired into a single pass-through gateway. Instead of burning through fixed seat quotas, teams point their editor straight at `https://api.vigas.ai/v1` and switch models per task.
+A major workflow shift is playing out inside [our AI coding tools directory](/tools/category/coding): developers are replacing overlapping SaaS subscriptions with **Bring-Your-Own-Key (BYOK)** configurations wired into a single pass-through gateway. Instead of burning through fixed seat quotas, teams point their editor straight at `https://vigas.app/api/v1` and switch models per task.
 
 Across [the Vigas API compatible tools collection](/tools/collection/vigas-api), three tools showcase how flexible modern engineering stacks have become.
 
@@ -29,6 +29,6 @@ Across [the Vigas API compatible tools collection](/tools/collection/vigas-api),
 
 1. Create a key at [your Vigas dashboard signup page](/signup?next=/dashboard%23keys) — your first **$5 carries $0 markup**.
 2. Open Settings -> Models in Cursor, Cline, or OpenCode and choose **OpenAI Compatible**.
-3. Set Base URL to `https://api.vigas.ai/v1` and pick `vigas/auto` or copy any exact model slug from [Models & Pricing](/models).
+3. Set Base URL to `https://vigas.app/api/v1` and pick `vigas/auto` or copy any exact model slug from [Models & Pricing](/models).
 
 Whether refactoring full repositories or benchmarking edits against [the Coding Leaderboard](/leaderboard/coding), keeping your model router independent of your editor keeps both quality and monthly costs under control.

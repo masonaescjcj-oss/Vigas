@@ -1,13 +1,14 @@
 import { router, usePathname } from 'expo-router';
 import { useSyncExternalStore } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, SlideInLeft, SlideInRight } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dirProps, LANGS, useI18n } from '@/i18n';
 import { useAppConfig } from '@/lib/app-config';
 import { navStamp, usd } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
+import { usePresence } from '@/lib/motion';
 import { useSession, userInitials } from '@/lib/session';
 import { useWallet } from '@/lib/wallet';
 import { makeStyles, useTheme, type ThemeMode } from '@/theme';
@@ -72,8 +73,16 @@ export function MenuDrawer() {
   const wallet = useWallet();
   const config = useAppConfig();
   const { t, lang, setLang, dir, isRTL } = useI18n();
+  const { mounted, progress } = usePresence(visible);
+  /** Measured drawer width; slides fully off the start edge (the right edge in Persian). */
+  const drawerWidth = useSharedValue(340);
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const drawerStyle = useAnimatedStyle(() => {
+    const off = (drawerWidth.get() + 24) * (isRTL ? 1 : -1);
+    return { transform: [{ translateX: interpolate(progress.get(), [0, 1], [off, 0]) }] };
+  });
 
-  if (!visible) return null;
+  if (!mounted) return null;
 
   const go = (fn: () => void) => {
     closeMenu();
@@ -141,13 +150,14 @@ export function MenuDrawer() {
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={closeMenu}>
       <View {...dirProps(dir)} style={[styles.overlay, { direction: dir }]}>
-        <Animated.View entering={FadeIn.duration(180)} style={StyleSheet.absoluteFill}>
+        <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, scrimStyle]}>
           <Pressable accessibilityRole="button" accessibilityLabel={t('Close menu')} onPress={closeMenu} style={styles.scrim} />
         </Animated.View>
 
         <Animated.View
-          entering={(isRTL ? SlideInRight : SlideInLeft).springify().damping(24).stiffness(230)}
-          style={[styles.drawer, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) }]}
+          onLayout={(e) => drawerWidth.set(e.nativeEvent.layout.width)}
+          pointerEvents={visible ? 'auto' : 'none'}
+          style={[styles.drawer, { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom, 16) }, drawerStyle]}
         >
           <PressableScale
             accessibilityLabel={token ? t('Open wallet') : t('Sign in to Vigas')}
@@ -278,7 +288,7 @@ export function MenuDrawer() {
             <View style={styles.flex}>
               <T size={13}>Vigas API</T>
               <T size={12} color={colors.ink2}>
-                {t('api.vigas.ai/v1 · OpenAI-compatible')}
+                {t('vigas.app/api/v1 · OpenAI-compatible')}
               </T>
             </View>
             {token ? (

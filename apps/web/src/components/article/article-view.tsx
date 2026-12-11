@@ -365,7 +365,7 @@ export async function ArticleView({ slug }: { slug: string }) {
               <p style={{ margin: '8px 0 14px', fontSize: 14, color: 'var(--vg-ink2)', lineHeight: isFa ? 1.75 : 1.55 }}>
                 {isFa
                   ? 'همه مدل‌های برتر را از یک اندپوینت OpenAI-compatible با پایین‌ترین تأخیر لبه، Failover خودکار و ۰٪ کارمزد در ۵ دلار اول صدا بزنید.'
-                  : 'Route to any frontier model through api.vigas.ai/v1 with low-latency edge failover and wholesale token rates — $0 markup on your first $5.'}
+                  : 'Route to any frontier model through vigas.app/api/v1 with low-latency edge failover and wholesale token rates — $0 markup on your first $5.'}
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <Link href="/models#quickstart" className="btn key" style={{ width: '100%' }}>

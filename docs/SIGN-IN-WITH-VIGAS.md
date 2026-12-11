@@ -10,7 +10,7 @@ OpenRouter uses, so existing OpenRouter integrations need only the URLs changed.
 const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));          // keep it (e.g. sessionStorage)
 const challenge = base64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
 location.href =
-  `https://vigas.ai/auth?callback_url=${encodeURIComponent('https://retrobuild.space/auth/vigas')}` +
+  `https://vigas.app/auth?callback_url=${encodeURIComponent('https://retrobuild.space/auth/vigas')}` +
   `&code_challenge=${challenge}&code_challenge_method=S256&app=RetroBuild`;
 ```
 
@@ -24,7 +24,7 @@ location.href =
 ## 3. Exchange the code for a key (server side or in the browser)
 
 ```ts
-const res = await fetch('https://api.vigas.ai/v1/auth/keys', {
+const res = await fetch('https://vigas.app/api/v1/auth/keys', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ code, code_verifier: verifier }),
@@ -37,7 +37,7 @@ A wrong verifier burns the code.
 
 ## 4. Use the key
 
-It's a normal Vigas key: `POST https://api.vigas.ai/v1/chat/completions` with
+It's a normal Vigas key: `POST https://vigas.app/api/v1/chat/completions` with
 `Authorization: Bearer <key>`. `GET /v1/key` shows its usage and remaining monthly limit. The user
 can see and revoke it in their Vigas dashboard (it's named "RetroBuild (Sign in with Vigas)").
 

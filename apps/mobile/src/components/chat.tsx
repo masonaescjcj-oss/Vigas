@@ -1,4 +1,4 @@
-import { AUTO_MODEL_ID, formatContext, formatPricePerMillion, type ModelListItem } from '@vigas/core';
+import { AUTO_MODEL_ID, formatContext, formatPricePerMillion, groupModelsForPicker, isBonusModel, type ModelListItem } from '@vigas/core';
 import { useEffect } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import Animated, {
@@ -179,17 +179,31 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
   const styles = useStyles();
   const deals = useDeals();
   const dealById = new Map(deals.map((d) => [d.model.id, d]));
-  const data: (ModelListItem | null)[] = [null, ...models];
+  const data: PickerRow[] = [{ kind: 'auto', key: AUTO_MODEL_ID }];
+  for (const group of groupModelsForPicker(models)) {
+    data.push({ kind: 'header', key: `h:${group.id}`, label: group.label });
+    for (const m of group.models) data.push({ kind: 'model', key: m.id, item: m });
+  }
   return (
     <Sheet visible={visible} onClose={onClose} title={t('Choose a model')} maxHeight="80%">
       <FlatList
         data={data}
-        keyExtractor={(m) => m?.id ?? AUTO_MODEL_ID}
+        keyExtractor={(row) => row.key}
         contentContainerStyle={styles.pickerList}
-        renderItem={({ item }) => {
+        initialNumToRender={14}
+        renderItem={({ item: row }) => {
+          if (row.kind === 'header') {
+            return (
+              <T f="mono" size={11} color={colors.ink3} style={styles.groupHead}>
+                {t(row.label).toUpperCase()}
+              </T>
+            );
+          }
+          const item = row.kind === 'model' ? row.item : null;
           const id = item?.id ?? AUTO_MODEL_ID;
           const selected = id === value;
-          const deal = item ? dealById.get(item.id) : undefined;
+          const bonus = item ? isBonusModel(item.id) : false;
+          const deal = item && !bonus ? dealById.get(item.id) : undefined;
           return (
             <Pressable
               accessibilityRole="radio"
@@ -199,7 +213,7 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
                 haptics.select();
                 onPick(id);
               }}
-              style={styles.pickRow}
+              style={[styles.pickRow, selected && styles.pickRowOn]}
             >
               {item ? (
                 <OrgMonogram org={item.org} size={38} radius={11} />
@@ -209,8 +223,14 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
                 </View>
               )}
               <View style={styles.flex}>
-                <T f="sansMedium">{item ? item.name : t('Auto')}</T>
-                {deal ? (
+                <T f="sansMedium" numberOfLines={1}>
+                  {item ? item.name : t('Auto')}
+                </T>
+                {bonus ? (
+                  <T size={12} color={colors.ink3} numberOfLines={1}>
+                    {t('Paid from your $5 welcome bonus')}
+                  </T>
+                ) : deal ? (
                   <DealPriceLine deal={deal} size={12} />
                 ) : (
                   <T f="mono" size={12} color={colors.ink3} numberOfLines={1}>
@@ -224,7 +244,15 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
                   </T>
                 )}
               </View>
-              {deal ? <SavingsBadge pct={deal.pct} size={11} /> : null}
+              {bonus ? (
+                <View style={styles.bonusBadge}>
+                  <T f="sansMedium" size={11} color={colors.green}>
+                    {t('Free bonus')}
+                  </T>
+                </View>
+              ) : deal ? (
+                <SavingsBadge pct={deal.pct} size={11} />
+              ) : null}
               {selected ? <Icon name="check" size={20} color={colors.orange} /> : null}
             </Pressable>
           );
@@ -233,6 +261,11 @@ export function ModelPicker({ visible, onClose, models, value, onPick }: ModelPi
     </Sheet>
   );
 }
+
+type PickerRow =
+  | { kind: 'auto'; key: string }
+  | { kind: 'header'; key: string; label: string }
+  | { kind: 'model'; key: string; item: ModelListItem };
 
 const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, minWidth: 0 },
@@ -284,6 +317,16 @@ const useStyles = makeStyles((colors) => ({
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.ink2 },
   pickerList: { paddingBottom: 8 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: GUTTER, minHeight: 60 },
+  pickRowOn: { backgroundColor: colors.raised },
+  groupHead: { paddingHorizontal: GUTTER, paddingTop: 16, paddingBottom: 6, letterSpacing: 0.6 },
+  bonusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: withAlpha(colors.green, 0.12),
+    borderWidth: 1,
+    borderColor: withAlpha(colors.green, 0.35),
+  },
   autoTile: {
     width: 38,
     height: 38,

@@ -12,7 +12,7 @@ export const SITE_URL = (
 export const SITE_NAME = 'Vigas';
 
 /** The public API base URL shown in docs and quickstarts. */
-export const API_BASE_URL = 'https://api.vigas.ai/v1';
+export const API_BASE_URL = 'https://vigas.app/api/v1';
 
 const int = (value: string | undefined, fallback: number) => {
   const n = Number.parseInt(value ?? '', 10);

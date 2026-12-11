@@ -1,4 +1,4 @@
-import { AUTO_MODEL_ID, type ModelListItem } from '@vigas/core';
+import { AUTO_MODEL_ID, isBonusModel, isHiddenFromPicker, type ModelListItem } from '@vigas/core';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, TextInput, View } from 'react-native';
@@ -56,9 +56,10 @@ export default function ModelsScreen() {
         : filter === 'vision'
           ? m.tags.includes('vision')
           : filter === 'free'
-            ? !!m.isFree || m.tags.includes('free')
+            ? !!m.isFree || m.tags.includes('free') || isBonusModel(m.id)
             : true,
     )
+    .filter((m) => !isHiddenFromPicker(m.id))
     .sort((a, b) => {
       if (filter === 'cheapest') return blended(a) - blended(b);
       if (filter === 'popular') return Number(featuredIds.has(b.id)) - Number(featuredIds.has(a.id)) || a.name.localeCompare(b.name);
@@ -251,7 +252,13 @@ function ModelRow({ model, first, last }: { model: ModelListItem; first: boolean
           <T f="sansSemi" size={14} numberOfLines={1} style={styles.shrink}>
             {model.name}
           </T>
-          {deal ? <SavingsBadge pct={deal.pct} size={10} /> : null}
+          {isBonusModel(model.id) ? (
+            <T f="sansMedium" size={10} color={colors.green}>
+              {t('Free bonus')}
+            </T>
+          ) : deal ? (
+            <SavingsBadge pct={deal.pct} size={10} />
+          ) : null}
         </View>
         <T f="mono" size={11} color={colors.ink3} numberOfLines={1}>
           {model.id} · {contextLabel(model.contextLength)}
@@ -286,7 +293,7 @@ function CodeSample({ modelId }: { modelId: string }) {
   const { colors } = useTheme();
   const { t } = useI18n();
   const styles = useStyles();
-  const code = `client = OpenAI(\n  base_url="https://api.vigas.ai/v1",\n  api_key="sk-vg-v1-…")\nclient.chat.completions.create(\n  model="${modelId}", …)`;
+  const code = `client = OpenAI(\n  base_url="https://vigas.app/api/v1",\n  api_key="sk-vg-v1-…")\nclient.chat.completions.create(\n  model="${modelId}", …)`;
   return (
     <View style={styles.code}>
       <View style={styles.codeHead}>

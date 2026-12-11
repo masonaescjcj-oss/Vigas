@@ -21,7 +21,7 @@ import type { OpenAIToolCall } from './providers/anthropic';
 /**
  * Native Anthropic Messages API (`POST /v1/messages`) served by Vigas.
  *
- * Lets Claude Code and Anthropic SDK customers point `ANTHROPIC_BASE_URL=https://api.vigas.ai`
+ * Lets Claude Code and Anthropic SDK customers point `ANTHROPIC_BASE_URL=https://vigas.app/api`
  * with their Vigas key (`sk-vg-v1-...`). Vigas authenticates the key, bills credits, routes across
  * all configured upstream pools (including `sevenapi` and any OpenAI- or Anthropic-compatible
  * providers) with automatic failover, and never exposes upstream credentials or hosts.

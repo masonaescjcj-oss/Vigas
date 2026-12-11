@@ -39,7 +39,7 @@ export class ApiError extends Error {
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface VigasApiOptions {
-  /** e.g. "https://vigas.ai". Empty string means same origin (web). */
+  /** e.g. "https://vigas.app". Empty string means same origin (web). */
   baseUrl: string;
   /** Bearer token for the Android app. The web relies on the session cookie instead. */
   getToken?: () => string | null | undefined | Promise<string | null | undefined>;

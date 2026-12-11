@@ -20,7 +20,7 @@ import { useSession } from '@/lib/session';
 import { toolHost, useTools, useToolVote, visitTool } from '@/lib/tools';
 import { makeStyles, useTheme } from '@/theme';
 
-const API_BASE = 'https://api.vigas.ai/v1';
+const API_BASE = 'https://vigas.app/api/v1';
 
 /** One tool: facts, upvote, visit, and how to run it on a Vigas key. */
 export default function ToolDetailScreen() {

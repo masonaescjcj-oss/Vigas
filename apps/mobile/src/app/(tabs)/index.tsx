@@ -27,7 +27,7 @@ import { useSession } from '@/lib/session';
 import { useWallet } from '@/lib/wallet';
 import { makeStyles, useTheme } from '@/theme';
 
-const API_BASE = 'https://api.vigas.ai/v1';
+const API_BASE = 'https://vigas.app/api/v1';
 
 const openChat = (model?: string) => router.navigate({ pathname: '/chat', params: { model: model ?? '', t: navStamp() } });
 const enter = (i: number) => FadeInDown.duration(360).delay(30 + i * 45);

@@ -69,7 +69,7 @@ export async function POST(req: Request) {
   if (!parsed.ok) return parsed.res;
 
   const state = await loadDynamicRoutingState();
-  const requestedId = (parsed.data.model ?? 'google/gemini-4-hydrogen:free').trim();
+  const requestedId = (parsed.data.model ?? 'google/gemini-4-hydrogen').trim();
   const resolved = resolveDynamicModelRoute(requestedId, state);
   if (!resolved) {
     return apiError(404, 'model_not_found', `Model "${requestedId}" is not available.`);

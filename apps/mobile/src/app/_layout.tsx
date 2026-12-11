@@ -112,7 +112,7 @@ function ThemedApp() {
             screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: colors.bg },
-              animation: 'slide_from_right',
+              animation: dir === 'rtl' ? 'ios_from_left' : 'ios_from_right',
             }}
           >
             <Stack.Screen name="(tabs)" />

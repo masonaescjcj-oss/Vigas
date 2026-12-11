@@ -72,7 +72,7 @@ export default function ExploreScreen() {
   const listRef = useRef<FlatList<Row>>(null);
   useScrollToTop(listRef);
 
-  const news = useRemote('news', () => api.news({ limit: 60 }), { fallback: fallbackNews });
+  const news = useRemote('news', () => api.news({ limit: 50 }), { fallback: fallbackNews });
   const tools = useTools();
   const vote = useToolVote();
   const active = seg === 'tools' ? tools : news;

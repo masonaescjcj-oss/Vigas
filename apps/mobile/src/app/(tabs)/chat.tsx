@@ -27,7 +27,7 @@ const STARTERS: { icon: IconName; title: string; prompt: string }[] = [
   {
     icon: 'code',
     title: 'Write code',
-    prompt: 'Write an OpenAI SDK client in TypeScript pointing at https://api.vigas.ai/v1, with streaming.',
+    prompt: 'Write an OpenAI SDK client in TypeScript pointing at https://vigas.app/api/v1, with streaming.',
   },
   {
     icon: 'file',

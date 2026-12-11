@@ -45,7 +45,7 @@ const SEGMENTS = [
   { id: 'connect', label: 'Connect' },
 ] as const;
 
-const API_BASE = 'https://api.vigas.ai/v1';
+const API_BASE = 'https://vigas.app/api/v1';
 
 function sourceMeta(source: string, c: Palette): { label: string; color: string } {
   switch (source) {

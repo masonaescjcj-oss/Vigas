@@ -1,5 +1,5 @@
 # Vigas website — build from the repo root:
-#   docker build -f deploy/web.Dockerfile --build-arg NEXT_PUBLIC_SITE_URL=https://vigas.ai -t vigas-web .
+#   docker build -f deploy/web.Dockerfile --build-arg NEXT_PUBLIC_SITE_URL=https://vigas.app -t vigas-web .
 FROM node:22-slim
 WORKDIR /repo
 RUN corepack enable

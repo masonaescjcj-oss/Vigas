@@ -45,7 +45,7 @@ function monthlyMicros(modelId: string, inM: number, outM: number): number {
 
 /**
  * Zero-token-cost interactive API Cost & Savings Estimator.
- * Lets developers and visitors compare monthly spend across frontier labs on `api.vigas.ai/v1`.
+ * Lets developers and visitors compare monthly spend across frontier labs on `vigas.app/api/v1`.
  */
 export function CostCalculator({ compact = false }: { compact?: boolean }) {
   const { colors } = useTheme();
@@ -67,7 +67,7 @@ export function CostCalculator({ compact = false }: { compact?: boolean }) {
   const savingsPct = cheapest ? Math.max(0, Math.round((1 - cheapest.cost / baseline) * 100)) : 0;
 
   const snippet = [
-    'curl https://api.vigas.ai/v1/chat/completions \\',
+    'curl https://vigas.app/api/v1/chat/completions \\',
     '  -H "Authorization: Bearer $VIGAS_API_KEY" \\',
     '  -H "Content-Type: application/json" \\',
     `  -d '{"model":"${cheapest?.model.id ?? 'deepseek/v4.1-flash'}","messages":[{"role":"user","content":"Hello"}]}'`,

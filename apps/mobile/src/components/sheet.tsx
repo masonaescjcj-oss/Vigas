@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dirProps, useI18n } from '@/i18n';
+import { usePresence } from '@/lib/motion';
 import { makeStyles, useTheme } from '@/theme';
 
 import { IconButton } from './pressable';
@@ -18,19 +19,35 @@ export interface SheetProps {
   maxHeight?: `${number}%`;
 }
 
-/** Bottom sheet on a dimmed backdrop. Back button and backdrop tap close it. */
+/**
+ * Bottom sheet on a dimmed backdrop. Back button and backdrop tap close it. It glides in from the
+ * bottom edge and stops at its resting place (no spring overshoot), and animates out before unmounting.
+ */
 export function Sheet({ visible, onClose, title, children, maxHeight = '88%' }: SheetProps) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { dir, t } = useI18n();
   const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const { mounted, progress } = usePresence(visible);
+  /** Measured sheet height; the screen height stands in until the first layout. */
+  const sheetHeight = useSharedValue(screenHeight);
+
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(progress.get(), [0, 1], [sheetHeight.get() + 24, 0]) }],
+  }));
+
+  if (!mounted) return null;
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView {...dirProps(dir)} behavior="padding" style={[styles.root, { direction: dir }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} onPress={onClose} style={styles.backdrop} />
+        <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Close')} onPress={onClose} style={styles.backdrop} />
+        </Animated.View>
         <Animated.View
-          entering={SlideInDown.springify().damping(22).stiffness(200)}
-          style={[styles.sheet, { maxHeight, paddingBottom: Math.max(insets.bottom, 12) + 8 }]}
+          onLayout={(e) => sheetHeight.set(e.nativeEvent.layout.height)}
+          style={[styles.sheet, { maxHeight, paddingBottom: Math.max(insets.bottom, 12) + 8 }, sheetStyle]}
         >
           <View style={styles.handle} />
           {title ? (

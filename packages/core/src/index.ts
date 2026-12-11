@@ -10,3 +10,4 @@ export * from './avexpay';
 export * from './promo';
 export * from './key-rotation';
 export * from './app-config';
+export * from './model-groups';
