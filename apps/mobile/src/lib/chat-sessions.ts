@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
 
 import type { ChatMsg } from '@/components/chat';
 
@@ -22,7 +23,24 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-const fileFor = (userId: string) => new File(Paths.document, `chats-${userId.replace(/[^A-Za-z0-9_-]/g, '')}.json`);
+const storeName = (userId: string) => `chats-${userId.replace(/[^A-Za-z0-9_-]/g, '')}`;
+
+/** Saved chats live in a file in the app, and in localStorage in the web build. */
+async function readStore(userId: string): Promise<string | null> {
+  if (Platform.OS === 'web') return globalThis.localStorage?.getItem(`vigas.${storeName(userId)}`) ?? null;
+  const file = new File(Paths.document, `${storeName(userId)}.json`);
+  return file.exists ? file.text() : null;
+}
+
+function writeStore(userId: string, data: string) {
+  if (Platform.OS === 'web') {
+    globalThis.localStorage?.setItem(`vigas.${storeName(userId)}`, data);
+    return;
+  }
+  const file = new File(Paths.document, `${storeName(userId)}.json`);
+  if (!file.exists) file.create();
+  void file.write(data).catch(() => undefined);
+}
 
 export const newSessionId = () => `c_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -41,9 +59,9 @@ export async function loadChatSessions(userId: string | null): Promise<void> {
   emit();
   if (!userId) return;
   try {
-    const file = fileFor(userId);
-    if (file.exists) {
-      const parsed = JSON.parse(await file.text()) as ChatSession[];
+    const raw = await readStore(userId);
+    if (raw) {
+      const parsed = JSON.parse(raw) as ChatSession[];
       if (owner !== userId) return;
       // An answer that was still streaming when the app closed is kept as stopped.
       sessions = parsed
@@ -68,9 +86,7 @@ function scheduleSave() {
     saveTimer = null;
     const data = JSON.stringify(sessions);
     try {
-      const file = fileFor(userId);
-      if (!file.exists) file.create();
-      void file.write(data).catch(() => undefined);
+      writeStore(userId, data);
     } catch {
       // Storage full or unavailable: the chats stay in memory for this run.
     }

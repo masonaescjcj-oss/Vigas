@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as kv from '@/lib/kv';
 import { createContext, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Platform, StyleSheet, useColorScheme, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 
@@ -41,7 +41,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    SecureStore.getItemAsync(STORE_KEY)
+    kv.getItem(STORE_KEY)
       .then((v) => {
         if (alive && isMode(v)) setModeState(v);
       })
@@ -53,7 +53,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
-    SecureStore.setItemAsync(STORE_KEY, next).catch(() => undefined);
+    kv.setItem(STORE_KEY, next).catch(() => undefined);
   }, []);
 
   const scheme: ColorScheme = mode === 'system' ? (system === 'light' ? 'light' : 'dark') : mode;

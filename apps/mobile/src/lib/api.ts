@@ -1,12 +1,21 @@
 import { ApiError, VigasApi } from '@vigas/api-client';
 import { fetch as expoFetch } from 'expo/fetch';
+import { Platform } from 'react-native';
 
 import { tr } from '@/i18n';
 
 import { getToken } from './token';
 
-/** Base URL of the Vigas website/API, e.g. `http://10.0.2.2:3000` for the Android emulator. */
-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '');
+/**
+ * Base URL of the Vigas website/API, e.g. `http://10.0.2.2:3000` for the Android emulator.
+ * The web test build (EXPO_PUBLIC_WEB_SAME_ORIGIN_API=1) calls its own origin, whose host forwards
+ * `/api/*` to vigas.app, so the browser needs no cross-origin access to the API.
+ */
+const sameOriginApi =
+  Platform.OS === 'web' && process.env.EXPO_PUBLIC_WEB_SAME_ORIGIN_API === '1' && typeof window !== 'undefined';
+export const API_URL = sameOriginApi
+  ? window.location.origin
+  : (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '');
 
 /** Without an API URL every screen runs on the bundled demo data. */
 export const apiConfigured = API_URL.length > 0;

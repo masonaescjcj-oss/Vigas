@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as kv from '@/lib/kv';
 import { useEffect, useSyncExternalStore } from 'react';
 
 /** Remembers which remote announcements the user closed (by announcement id). */
@@ -11,7 +11,7 @@ const emit = () => listeners.forEach((l) => l());
 function loadOnce() {
   if (loaded) return;
   loaded = true;
-  SecureStore.getItemAsync(KEY)
+  kv.getItem(KEY)
     .then((raw) => {
       if (!raw) return;
       const ids = JSON.parse(raw) as unknown;
@@ -26,7 +26,7 @@ function loadOnce() {
 export function dismiss(id: string) {
   dismissed = new Set([...dismissed, id]);
   emit();
-  SecureStore.setItemAsync(KEY, JSON.stringify([...dismissed].slice(-20))).catch(() => undefined);
+  kv.setItem(KEY, JSON.stringify([...dismissed].slice(-20))).catch(() => undefined);
 }
 
 export function useDismissed(id: string): boolean {
