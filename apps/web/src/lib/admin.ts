@@ -103,7 +103,8 @@ function readCookieValue(cookieHeader: string | null, name: string): string | nu
 
 export function isAdminEmail(email: string): boolean {
   const target = email.trim().toLowerCase();
-  if (DEFAULT_ADMIN_EMAILS.includes(target)) return true;
+  // Admin by e-mail comes only from ADMIN_EMAILS. Sign-up does not verify e-mail ownership, so a
+  // hard-coded address that has no account yet could be claimed by anyone.
   const raw = (process.env.ADMIN_EMAILS ?? '').trim();
   if (!raw) return false;
   return raw
