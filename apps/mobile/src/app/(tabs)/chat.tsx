@@ -13,7 +13,7 @@ import { Icon, StopGlyph, type IconName } from '@/components/icons';
 import { PressableScale } from '@/components/pressable';
 import { Span, T } from '@/components/text';
 import { useI18n } from '@/i18n';
-import { api, errorMessage, isUnauthorized } from '@/lib/api';
+import { api, errorMessage, isNetworkError, isUnauthorized } from '@/lib/api';
 import { useAppConfig } from '@/lib/app-config';
 import { loadChatSessions, newSessionId, saveChatSession, type ChatSession } from '@/lib/chat-sessions';
 import { fallbackModels } from '@/lib/fallback';
@@ -48,8 +48,10 @@ const STARTERS: { icon: IconName; title: string; prompt: string }[] = [
   },
 ];
 
-/** Abort streams that produce nothing for this long. */
+/** Abort streams that produce nothing for this long (the server gives up on its fallbacks at ~75 s). */
 const FIRST_BYTE_MS = 90_000;
+/** Tries per message when the request can't reach Vigas at all (DNS, dropped connection). */
+const NETWORK_ATTEMPTS = 3;
 /** Messages sent as context with each turn: the whole conversation, up to this many recent messages. */
 const CONTEXT_MESSAGES = 40;
 
@@ -156,8 +158,8 @@ export default function ChatScreen() {
       if (chunk) updateMsg(assistantId, (m) => ({ content: m.content + chunk }));
     };
 
-    try {
-      const res = await api.chat(
+    const request = () =>
+      api.chat(
         {
           model: targetModel,
           messages: history.slice(-CONTEXT_MESSAGES).map((m) => ({ role: m.role, content: m.content })),
@@ -180,6 +182,21 @@ export default function ChatScreen() {
           },
         },
       );
+
+    try {
+      let res!: Awaited<ReturnType<typeof request>>;
+      for (let attempt = 1; ; attempt++) {
+        try {
+          res = await request();
+          break;
+        } catch (e) {
+          // A dropped connection or a DNS hiccup before anything arrived: nothing was billed or
+          // shown, so try again on our own before showing an error.
+          if (attempt >= NETWORK_ATTEMPTS || gotFirst || ctrl.signal.aborted || !isNetworkError(e)) throw e;
+          await new Promise((r) => setTimeout(r, 1200 * attempt));
+          if (ctrl.signal.aborted) throw e;
+        }
+      }
       if (flushTimer) clearTimeout(flushTimer);
       flush();
       updateMsg(assistantId, (m) => ({

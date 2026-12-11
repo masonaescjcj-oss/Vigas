@@ -6,6 +6,7 @@ import {
   dealSavingsPercent,
   MAX_DEAL_PERCENT,
   DEFAULT_APP_CONFIG,
+  DEFAULT_AUTO_MODEL_ID,
   formatPricePerMillion,
   microsToUsd,
   usdToMicros,
@@ -278,6 +279,22 @@ export function AppConfigManager({ initial, models }: { initial: AppConfigRespon
               </option>
             ))}
           </select>
+        </label>
+        <label className="adm-field">
+          <span>Model behind Auto (vigas/auto)</span>
+          <select className="adm-input" value={config.autoModel} onChange={(e) => patch('autoModel', e.target.value)}>
+            {models.some((m) => m.id === config.autoModel) ? null : <option value={config.autoModel}>{config.autoModel}</option>}
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} · {m.org}
+                {m.id === DEFAULT_AUTO_MODEL_ID ? ' (default)' : ''}
+              </option>
+            ))}
+          </select>
+          <span style={{ fontSize: 12, color: 'var(--vg-ink3)' }}>
+            Answers every chat and API call that asks for Auto, in the app, on the web and through the API. If this model has no working
+            provider key, Auto falls back to Gemini 4 Hydrogen, then to the other auto models. Takes effect within about 15 seconds.
+          </span>
         </label>
       </Section>
 

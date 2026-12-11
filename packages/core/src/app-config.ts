@@ -36,6 +36,9 @@ export const modelDealSchema = z.object({
 
 export type ModelDeal = z.infer<typeof modelDealSchema>;
 
+/** What `vigas/auto` answers with until an admin picks another model. */
+export const DEFAULT_AUTO_MODEL_ID = 'google/gemini-4-hydrogen';
+
 export const appRemoteConfigSchema = z.object({
   /** Builds older than this must update before they can be used. Empty = no forced update. */
   minAppVersion: z.union([versionString, z.literal('')]).default(''),
@@ -93,6 +96,11 @@ export const appRemoteConfigSchema = z.object({
   requireSignIn: z.boolean().default(true),
   /** Model a new chat starts with. Empty = the server's default. */
   defaultChatModel: z.string().trim().max(120).default(''),
+  /**
+   * Model that answers when someone picks `vigas/auto` (app, web chat and the API). When it has no
+   * working provider key, auto falls back to the other auto-eligible models.
+   */
+  autoModel: z.string().trim().min(1).max(120).catch(DEFAULT_AUTO_MODEL_ID).default(DEFAULT_AUTO_MODEL_ID),
   /** Hide whole sections without shipping a build. */
   features: z
     .object({

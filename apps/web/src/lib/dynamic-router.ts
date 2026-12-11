@@ -1,5 +1,6 @@
 import {
   AUTO_MODEL_ID,
+  DEFAULT_AUTO_MODEL_ID,
   cursorAfterSuccess,
   isKeyRotationStrategy,
   orderKeyAttempts,
@@ -10,6 +11,7 @@ import {
 } from '@vigas/core';
 import { seedEndpoints, seedModels } from '@vigas/core/seed';
 import {
+  getAppConfig,
   getDb,
   listEndpoints,
   listModels,
@@ -202,15 +204,44 @@ function anthropicEndpoint(baseUrl: string, suffix: '/messages' | '/models'): st
   return `${clean}/v1${suffix}`;
 }
 
-/**
- * Loads the live routing catalog (models, endpoints, and merged DB + env upstream provider pools).
- * Any provider, key, model, or price edited in `/admin` takes effect immediately with zero redeploy.
- */
-export async function loadDynamicRoutingState(): Promise<{
+export interface DynamicRoutingState {
   models: ModelInfo[];
   endpoints: ProviderEndpoint[];
   pools: Map<string, ResolvedProviderPool>;
-}> {
+  /** What `vigas/auto` answers with (admin setting, Gemini 4 Hydrogen by default). */
+  autoModelId?: string;
+}
+
+/**
+ * Each chat used to read models, endpoints, providers (decrypting every key) and settings from the
+ * database before the first token. One instance now reuses that for a few seconds, so back-to-back
+ * messages start at once; an edit in `/admin` still applies within ROUTING_STATE_TTL_MS.
+ */
+const ROUTING_STATE_TTL_MS = 15_000;
+let routingCache: { at: number; promise: Promise<DynamicRoutingState> } | null = null;
+
+/** Drops the cached routing state, so the next request reads the admin's latest settings. */
+export function invalidateDynamicRoutingState(): void {
+  routingCache = null;
+}
+
+/**
+ * Loads the live routing catalog (models, endpoints, and merged DB + env upstream provider pools).
+ * Any provider, key, model, or price edited in `/admin` takes effect within ROUTING_STATE_TTL_MS, with no redeploy.
+ */
+export function loadDynamicRoutingState(): Promise<DynamicRoutingState> {
+  const now = Date.now();
+  if (routingCache && now - routingCache.at < ROUTING_STATE_TTL_MS) return routingCache.promise;
+  const promise = readDynamicRoutingState();
+  routingCache = { at: now, promise };
+  // A failed read must not be served to the next requests.
+  promise.catch(() => {
+    if (routingCache?.promise === promise) routingCache = null;
+  });
+  return promise;
+}
+
+async function readDynamicRoutingState(): Promise<DynamicRoutingState> {
   const pools = new Map<string, ResolvedProviderPool>();
 
   // 1. Seed env-configured fallback pools first.
@@ -237,17 +268,20 @@ export async function loadDynamicRoutingState(): Promise<{
 
   let catalogModels: ModelInfo[] = [];
   let catalogEndpoints: ProviderEndpoint[] = [];
+  let autoModelId = DEFAULT_AUTO_MODEL_ID;
 
   if (process.env.DATABASE_URL) {
     try {
       const db = getDb();
-      const [dbModels, dbEndpoints, dbProviders] = await Promise.all([
+      const [dbModels, dbEndpoints, dbProviders, appConfig] = await Promise.all([
         listModels(db).catch(() => []),
         listEndpoints(db).catch(() => []),
         loadActiveUpstreamProviders(db).catch(() => []),
+        getAppConfig(db).catch(() => null),
       ]);
       catalogModels = dbModels;
       catalogEndpoints = dbEndpoints;
+      if (appConfig?.config.autoModel) autoModelId = appConfig.config.autoModel;
 
       for (const row of dbProviders) {
         const envPool = pools.get(row.slug);
@@ -285,16 +319,13 @@ export async function loadDynamicRoutingState(): Promise<{
   if (catalogModels.length === 0) catalogModels = [...seedModels];
   if (catalogEndpoints.length === 0) catalogEndpoints = [...seedEndpoints];
 
-  return { models: catalogModels, endpoints: catalogEndpoints, pools };
+  return { models: catalogModels, endpoints: catalogEndpoints, pools, autoModelId };
 }
-
-/** Models `vigas/auto` tries first, in order, before the general auto pool. */
-const AUTO_DEFAULT_MODEL_IDS = ['google/gemini-4-hydrogen'];
 
 /** Resolves a requested model ID (including `vigas/auto` or upstream aliases) to its live ModelInfo + ordered endpoints. */
 export function resolveDynamicModelRoute(
   requestedId: string,
-  state: { models: ModelInfo[]; endpoints: ProviderEndpoint[]; pools: Map<string, ResolvedProviderPool> },
+  state: DynamicRoutingState,
 ): { model: ModelInfo; candidates: Array<{ endpoint: ProviderEndpoint; pool: ResolvedProviderPool }> } | null {
   const trimmed = requestedId.trim();
   const isRoutableEndpoint = (e: ProviderEndpoint) => {
@@ -308,10 +339,11 @@ export function resolveDynamicModelRoute(
   if (trimmed === AUTO_MODEL_ID) {
     const autoModels = state.models.filter((m) => m.auto);
     const routable = (m: ModelInfo) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e));
-    // Default for vigas/auto: Gemini 4 Hydrogen whenever its provider has a key.
-    const preferred = AUTO_DEFAULT_MODEL_IDS.map((id) => state.models.find((m) => m.id === id)).find(
-      (m): m is ModelInfo => Boolean(m && routable(m)),
-    );
+    // vigas/auto answers with the admin's pick (Gemini 4 Hydrogen by default) whenever it has a key;
+    // otherwise the default, then the auto pool.
+    const preferred = [state.autoModelId, DEFAULT_AUTO_MODEL_ID]
+      .map((id) => (id ? state.models.find((m) => m.id === id) : undefined))
+      .find((m): m is ModelInfo => Boolean(m && routable(m)));
     targetModel =
       preferred ??
       autoModels.find(routable) ??
@@ -322,7 +354,7 @@ export function resolveDynamicModelRoute(
     const resolvedId = resolveModelId(trimmed, state.models, state.endpoints) ?? trimmed.toLowerCase();
     targetModel =
       state.models.find((m) => m.id.toLowerCase() === resolvedId.toLowerCase()) ??
-      state.models.find((m) => m.id === 'google/gemini-4-hydrogen');
+      state.models.find((m) => m.id === DEFAULT_AUTO_MODEL_ID);
   }
 
   if (!targetModel) return null;
@@ -345,6 +377,7 @@ async function callSingleUpstream(
   systemPrompt: string,
   turns: ChatTurn[],
   maxTokens: number,
+  timeoutMs = CALL_TIMEOUT_MS,
 ): Promise<{
   ok: true;
   text: string;
@@ -357,21 +390,25 @@ async function callSingleUpstream(
   rawBody: string;
 }> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45_000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     if (pool.kind === 'gemini') {
       const url = `${pool.baseUrl}/models/${encodeURIComponent(upstreamModel)}:generateContent`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
-          generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 },
-        }),
-        signal: ctrl.signal,
-        cache: 'no-store',
-      });
+      const send = (thinking: boolean) =>
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify(geminiBody(upstreamModel, systemPrompt, turns, maxTokens, thinking)),
+          signal: ctrl.signal,
+          cache: 'no-store',
+        });
+      let res = await send(true);
+      if (res.status === 400 && geminiThinkingConfig(upstreamModel)) {
+        const raw = await res.text().catch(() => '');
+        if (!/thinking/i.test(raw)) return { ok: false, status: 400, message: extractErrMsg(raw, 400), rawBody: raw };
+        geminiNoThinking.add(upstreamModel);
+        res = await send(false);
+      }
       if (!res.ok) {
         const rawBody = await res.text().catch(() => '');
         return { ok: false, status: res.status, message: extractErrMsg(rawBody, res.status), rawBody };
@@ -566,9 +603,47 @@ const parseJson = <T,>(s: string): T | null => {
   }
 };
 
-/** Wait for the first token, then allow this long between tokens. */
-const STREAM_FIRST_TOKEN_MS = 45_000;
+/**
+ * Wait this long for the first token, then allow STREAM_IDLE_MS between tokens. Short, so a stuck
+ * provider hands over to the next fallback quickly instead of leaving the user staring at dots.
+ * Any SSE event (reasoning chunks included) counts as life.
+ */
+const STREAM_FIRST_TOKEN_MS = 25_000;
 const STREAM_IDLE_MS = 60_000;
+/** A whole non-streamed answer may take longer than a first token. */
+const CALL_TIMEOUT_MS = 45_000;
+/**
+ * All fallbacks of one request together get this long before the first token. The app gives up at
+ * 90 s, so the server answers with a clear error before that instead of the app timing out.
+ */
+const FIRST_TOKEN_BUDGET_MS = 75_000;
+/** Below this, another attempt can't produce an answer in time; stop and report. */
+const MIN_ATTEMPT_MS = 5_000;
+
+/** Upstream Gemini models that rejected our thinking setting; sent without it from then on. */
+const geminiNoThinking = new Set<string>();
+
+/**
+ * Gemini models think before the first visible token, which is most of the wait on a short chat
+ * message. Chat replies don't need deep reasoning, so ask for the lightest setting each family accepts.
+ * Anything a model rejects (HTTP 400 naming thinking) is retried once without it and remembered.
+ */
+function geminiThinkingConfig(upstreamModel: string): Record<string, unknown> | null {
+  if (geminiNoThinking.has(upstreamModel)) return null;
+  const m = upstreamModel.toLowerCase();
+  if (/gemini-2\.5-flash/.test(m)) return { thinkingBudget: 0 };
+  if (/gemini-(?:[3-9]|\d{2})/.test(m)) return { thinkingLevel: 'low' };
+  return null;
+}
+
+function geminiBody(upstreamModel: string, systemPrompt: string, turns: ChatTurn[], maxTokens: number, thinking: boolean) {
+  const thinkingConfig = thinking ? geminiThinkingConfig(upstreamModel) : null;
+  return {
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
+    generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7, ...(thinkingConfig ? { thinkingConfig } : {}) },
+  };
+}
 
 /**
  * Streaming variant of callSingleUpstream: text is passed to `onDelta` as the provider produces it.
@@ -583,16 +658,17 @@ async function callSingleUpstreamStream(
   turns: ChatTurn[],
   maxTokens: number,
   onDelta: (text: string) => void,
+  firstTokenMs = STREAM_FIRST_TOKEN_MS,
 ): Promise<UpstreamOutcome> {
   if (pool.kind === 'youcom') {
     // You.com agents answer in one piece; pass it on as a single delta.
-    const out = await callSingleUpstream(pool, apiKey, upstreamModel, systemPrompt, turns, maxTokens);
+    const out = await callSingleUpstream(pool, apiKey, upstreamModel, systemPrompt, turns, maxTokens, Math.max(firstTokenMs, MIN_ATTEMPT_MS));
     if (out.ok) onDelta(out.text);
     return out;
   }
 
   const ctrl = new AbortController();
-  let timer = setTimeout(() => ctrl.abort(), STREAM_FIRST_TOKEN_MS);
+  let timer = setTimeout(() => ctrl.abort(), firstTokenMs);
   const touch = () => {
     clearTimeout(timer);
     timer = setTimeout(() => ctrl.abort(), STREAM_IDLE_MS);
@@ -621,15 +697,15 @@ async function callSingleUpstreamStream(
   try {
     let res: Response;
     if (pool.kind === 'gemini') {
-      res = await request(
-        {
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
-          generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 },
-        },
-        `${pool.baseUrl}/models/${encodeURIComponent(upstreamModel)}:streamGenerateContent?alt=sse`,
-        { 'x-goog-api-key': apiKey },
-      );
+      const url = `${pool.baseUrl}/models/${encodeURIComponent(upstreamModel)}:streamGenerateContent?alt=sse`;
+      const auth = { 'x-goog-api-key': apiKey };
+      res = await request(geminiBody(upstreamModel, systemPrompt, turns, maxTokens, true), url, auth);
+      if (res.status === 400 && geminiThinkingConfig(upstreamModel)) {
+        const raw = await res.text().catch(() => '');
+        if (!/thinking/i.test(raw)) return { ok: false, status: 400, message: extractErrMsg(raw, 400), rawBody: raw };
+        geminiNoThinking.add(upstreamModel);
+        res = await request(geminiBody(upstreamModel, systemPrompt, turns, maxTokens, false), url, auth);
+      }
     } else if (pool.kind === 'anthropic') {
       res = await request(
         {
@@ -746,6 +822,7 @@ export async function executeDynamicCompletion(opts: {
 }): Promise<DynamicCompletionResult> {
   const maxTokens = opts.maxTokens ?? 2048;
   let lastError = `No active provider key is configured for "${opts.model.id}".`;
+  const deadline = Date.now() + FIRST_TOKEN_BUDGET_MS;
 
   for (const { endpoint, pool } of opts.candidates) {
     const keys = pool.keys;
@@ -768,11 +845,22 @@ export async function executeDynamicCompletion(opts: {
       });
 
       for (const idx of order) {
+        const left = deadline - Date.now();
+        if (left < MIN_ATTEMPT_MS) throw new Error(`${lastError} (gave up after trying every fallback)`);
         const spec = keys[idx]!;
         keyUses.set(spec.key, (keyUses.get(spec.key) ?? 0) + 1);
         const out = opts.onDelta
-          ? await callSingleUpstreamStream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens, opts.onDelta)
-          : await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens);
+          ? await callSingleUpstreamStream(
+              pool,
+              spec.key,
+              upstreamModel,
+              opts.systemPrompt,
+              opts.turns,
+              maxTokens,
+              opts.onDelta,
+              Math.min(STREAM_FIRST_TOKEN_MS, left),
+            )
+          : await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens, Math.min(CALL_TIMEOUT_MS, left));
         if (out.ok) {
           providerCursor.set(pool.slug, cursorAfterSuccess(pool.keyStrategy, idx, keys.length));
           return {

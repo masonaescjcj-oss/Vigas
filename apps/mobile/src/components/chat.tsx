@@ -116,7 +116,18 @@ export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwit
         <T f="mono" size={12} color={colors.ink3} numberOfLines={1} style={styles.flex}>
           {requested === AUTO_MODEL_ID ? (
             <>
-              auto → <Span color={colors.sand}>{routed ?? t('routing…')}</Span>
+              auto
+              {routed ? (
+                <>
+                  {' → '}
+                  <Span color={colors.sand}>{routed}</Span>
+                </>
+              ) : msg.status === 'streaming' ? (
+                <>
+                  {' → '}
+                  <Span color={colors.sand}>{t('routing…')}</Span>
+                </>
+              ) : null}
             </>
           ) : (
             <Span color={colors.sand}>{routed ?? modelSlug(requested)}</Span>
