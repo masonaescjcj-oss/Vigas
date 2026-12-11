@@ -114,7 +114,7 @@ export default function ExploreScreen() {
       />
       <View style={styles.head}>
         <Segmented
-          options={SEGMENTS}
+          options={SEGMENTS.map((s) => ({ ...s, label: i18n.t(s.label) }))}
           value={seg}
           onChange={(s) => setSeg(s)}
           accessibilityLabel={i18n.t('Section')}
