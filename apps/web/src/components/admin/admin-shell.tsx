@@ -12,16 +12,17 @@ import { Icon, LogoMark, type IconName } from '../ui';
 import { AdminClientGate } from './admin-client-gate';
 import { AdminDbBanner } from './admin-db-banner';
 
-export type AdminSection = 'providers' | 'app' | 'models' | 'shop' | 'users' | 'articles' | 'inbox' | 'tools';
+export type AdminSection = 'providers' | 'app' | 'reports' | 'models' | 'shop' | 'users' | 'articles' | 'inbox' | 'tools';
 
 const RAIL_CONTROL: ReadonlyArray<{
-  id: 'providers' | 'app' | 'models' | 'shop' | 'users' | 'content';
+  id: 'providers' | 'app' | 'reports' | 'models' | 'shop' | 'users' | 'content';
   label: string;
   href: string;
   icon: IconName;
 }> = [
   { id: 'providers', label: 'Providers & Keys', href: '/admin/providers', icon: 'key' },
   { id: 'app', label: 'Mobile app', href: '/admin/app', icon: 'phone' },
+  { id: 'reports', label: 'Reports', href: '/admin/reports', icon: 'shield' },
   { id: 'models', label: 'Models & Routing', href: '/admin/models', icon: 'cube' },
   { id: 'shop', label: 'TG Shop & Store', href: '/admin/shop', icon: 'briefcase' },
   { id: 'users', label: 'Users & Credits', href: '/admin/users', icon: 'users' },
@@ -37,6 +38,7 @@ const CONTENT_SUBTABS: ReadonlyArray<{ id: 'articles' | 'inbox' | 'tools'; label
 const SECTION_PATH: Record<AdminSection, string> = {
   providers: 'vigas.app/admin/providers',
   app: 'vigas.app/admin/app',
+  reports: 'vigas.app/admin/reports',
   models: 'vigas.app/admin/models',
   shop: 'vigas.app/admin/shop',
   users: 'vigas.app/admin/users',

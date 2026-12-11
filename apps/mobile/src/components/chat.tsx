@@ -67,6 +67,8 @@ export interface AssistantMessageProps {
   onShare: () => void;
   onRegenerate: () => void;
   onSwitchModel: () => void;
+  /** Flags the answer for review (shown on finished answers). */
+  onReport?: () => void;
   canAct: boolean;
 }
 
@@ -98,7 +100,7 @@ export function useTypewriter(text: string, animate: boolean): { shown: string; 
 
 const CURSOR = '▍';
 
-export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwitchModel, canAct }: AssistantMessageProps) {
+export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwitchModel, onReport, canAct }: AssistantMessageProps) {
   const { colors } = useTheme();
   const { t } = useI18n();
   const styles = useStyles();
@@ -163,6 +165,9 @@ export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwit
             onPress={onRegenerate}
             disabled={!canAct}
           />
+          {msg.content && msg.status !== 'error' && onReport ? (
+            <IconButton icon="flag" iconSize={17} color={colors.ink3} accessibilityLabel={t('Report answer')} onPress={onReport} />
+          ) : null}
           {msg.status !== 'error' ? (
             <Pressable
               accessibilityRole="button"

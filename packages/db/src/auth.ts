@@ -1,6 +1,7 @@
 import { and, eq, gt, lt } from 'drizzle-orm';
 import type { PublicUser } from '@vigas/core';
 import { generateSessionToken, randomBase62, randomId, sha256Hex } from '@vigas/core/server';
+import { wasEmailDeleted } from './account';
 import type { Db } from './client';
 import { accounts, ledgerEntries, sessions, users } from './schema';
 
@@ -35,10 +36,12 @@ export async function createUser(
     welcomeReference?: string;
   },
 ): Promise<SessionUser> {
-  const bonus =
+  let bonus =
     typeof input.welcomeBonusMicros === 'number' && Number.isFinite(input.welcomeBonusMicros) && input.welcomeBonusMicros > 0
       ? Math.round(input.welcomeBonusMicros)
       : 0;
+  // The welcome credit is once per person: an email whose account was deleted starts at zero.
+  if (bonus > 0 && (await wasEmailDeleted(db, input.email))) bonus = 0;
   return db.transaction(async (tx) => {
     const id = randomId('usr');
     const accountId = randomId('acc');

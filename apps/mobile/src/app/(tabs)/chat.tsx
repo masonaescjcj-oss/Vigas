@@ -13,6 +13,7 @@ import { Icon, StopGlyph, type IconName } from '@/components/icons';
 import { PressableScale } from '@/components/pressable';
 import { Span, T } from '@/components/text';
 import { useI18n } from '@/i18n';
+import { reportAnswer } from '@/components/report-sheet';
 import { api, errorMessage, isNetworkError, isUnauthorized } from '@/lib/api';
 import { useAppConfig } from '@/lib/app-config';
 import { loadChatSessions, newSessionId, saveChatSession, type ChatSession } from '@/lib/chat-sessions';
@@ -400,6 +401,14 @@ export default function ChatScreen() {
                 onShare={() => void Share.share({ message: item.content }).catch(() => undefined)}
                 onRegenerate={() => regenerate(item.id)}
                 onSwitchModel={() => setPicker(true)}
+                onReport={() => {
+                  const at = messages.findIndex((m) => m.id === item.id);
+                  const prompt = messages
+                    .slice(0, at)
+                    .reverse()
+                    .find((m) => m.role === 'user')?.content;
+                  reportAnswer({ answer: item.content, prompt, model: item.model ?? item.requested });
+                }}
               />
             )
           }

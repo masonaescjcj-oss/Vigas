@@ -604,9 +604,8 @@ const parseJson = <T,>(s: string): T | null => {
 };
 
 /**
- * Wait this long for the first token, then allow STREAM_IDLE_MS between tokens. Short, so a stuck
+ * Wait this long for the first token, then allow STREAM_IDLE_MS between events. Short, so a stuck
  * provider hands over to the next fallback quickly instead of leaving the user staring at dots.
- * Any SSE event (reasoning chunks included) counts as life.
  */
 const STREAM_FIRST_TOKEN_MS = 25_000;
 const STREAM_IDLE_MS = 60_000;
@@ -682,6 +681,7 @@ async function callSingleUpstreamStream(
     const next = text ? piece : piece.replace(/^\s+/, '');
     if (!next) return;
     text += next;
+    touch();
     onDelta(next);
   };
 
@@ -744,7 +744,10 @@ async function callSingleUpstreamStream(
     }
 
     for await (const data of sseData(res.body)) {
-      touch();
+      // Once text flows, any event keeps the stream alive. Before that only the first-token deadline
+      // counts: a model that sends empty events (thought signatures, keep-alives) for minutes must
+      // still hand over to the next fallback in time.
+      if (text) touch();
       if (data === '[DONE]') break;
       if (pool.kind === 'gemini') {
         const chunk = parseJson<{

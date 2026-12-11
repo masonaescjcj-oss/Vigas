@@ -26,6 +26,7 @@ import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { ErrorCard, SignInCard } from '@/components/states';
 import { T } from '@/components/text';
 import { DOCK_CLEARANCE } from '@/components/tab-bar';
+import { confirmDeleteAccount } from '@/components/delete-account-sheet';
 import { confirmSignOut } from '@/components/sign-out-sheet';
 import { useI18n } from '@/i18n';
 import { api, errorMessage, isUnauthorized, withTimeout } from '@/lib/api';
@@ -142,8 +143,20 @@ export default function WalletScreen() {
 
         {seg === 'console' && token && user?.email ? (
           <T f="mono" size={12} color={colors.ink3} align="center" style={styles.signedAs}>
-            Signed in as {user.email}
+            {t('Signed in as {email}', { email: user.email })}
           </T>
+        ) : null}
+        {seg === 'console' && token ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={confirmDeleteAccount}
+            hitSlop={8}
+            style={({ pressed }) => [styles.deleteLink, pressed && { opacity: 0.6 }]}
+          >
+            <T size={13} color={colors.red} align="center">
+              {t('Delete account')}
+            </T>
+          </Pressable>
         ) : null}
       </ScrollView>
       <StatusScrim />
@@ -629,6 +642,7 @@ const useStyles = makeStyles((colors) => ({
   top: { marginTop: 18 },
   calcWrap: { marginTop: 22 },
   signedAs: { marginTop: 24 },
+  deleteLink: { marginTop: 14, alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
   perks: { marginTop: 18, marginHorizontal: GUTTER, gap: 4 },
   perk: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.lineSoft },
   perkIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.indigoSoft },

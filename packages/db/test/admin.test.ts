@@ -130,3 +130,27 @@ describe('mobile app remote config', () => {
     expect(again.config.announcement.text.fa).toBe('سلام');
   });
 });
+
+describe('account deletion and reports', () => {
+  it('deletes personal data, keeps billing rows, and gives no second welcome credit', async () => {
+    const { createUser, createSession, getSessionUser, deleteUserAccount, findUserByEmail, createContentReport, listContentReports } =
+      await import('../src');
+    const user = await createUser(h.db, { email: 'Leaver@Example.com', name: 'Leaver', passwordHash: 'x', welcomeBonusMicros: 5_000_000 });
+    const token = await createSession(h.db, user.id);
+    expect(await getSessionUser(h.db, token)).not.toBeNull();
+    const reportId = await createContentReport(h.db, { userId: user.id, modelId: 'vigas/auto', reason: 'harmful', answer: 'bad answer', prompt: 'q' });
+
+    expect(await deleteUserAccount(h.db, user.id)).toBe(true);
+    expect(await getSessionUser(h.db, token)).toBeNull();
+    expect(await findUserByEmail(h.db, 'leaver@example.com')).toBeNull();
+    const ledger = await h.db.execute(sql`select count(*)::int as n from vigas.ledger_entries where account_id = ${user.accountId}`);
+    expect(Number((ledger as unknown as Array<{ n: number }>)[0]?.n)).toBe(1);
+    const reports = await listContentReports(h.db);
+    expect(reports.find((r) => r.id === reportId)?.email).toMatch(/@deleted\.vigas\.app$/);
+
+    const again = await createUser(h.db, { email: 'leaver@example.com', passwordHash: 'y', welcomeBonusMicros: 5_000_000 });
+    const bal = await h.db.execute(sql`select balance_micros::bigint as b from vigas.accounts where id = ${again.accountId}`);
+    expect(Number((bal as unknown as Array<{ b: number }>)[0]?.b)).toBe(0);
+    expect(await deleteUserAccount(h.db, again.id)).toBe(true);
+  });
+});

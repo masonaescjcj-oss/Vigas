@@ -142,6 +142,16 @@ export class VigasApi {
   exchange = (accessToken: string) => this.request<AuthResponse>('POST', '/api/auth/exchange', { accessToken });
   logout = () => this.request<{ ok: true }>('POST', '/api/auth/logout', {});
   me = () => this.request<{ user: PublicUser }>('GET', '/api/auth/me');
+  /** Deletes the signed-in account for good (personal data, sessions and API keys). */
+  deleteAccount = () => this.request<{ ok: true }>('POST', '/api/app/account/delete', { confirm: true });
+  /** Flags an AI answer for review. */
+  report = (b: {
+    reason: 'harmful' | 'hateful' | 'sexual' | 'incorrect' | 'other';
+    answer: string;
+    prompt?: string;
+    model?: string;
+    comment?: string;
+  }) => this.request<{ ok: true; id: string }>('POST', '/api/app/report', b);
 
   // Wallet & keys
   wallet = () => this.request<WalletResponse>('GET', '/api/app/wallet');

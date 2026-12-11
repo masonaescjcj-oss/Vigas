@@ -122,6 +122,25 @@ export function deleteChatSession(id: string) {
   scheduleSave();
 }
 
+/** Removes every saved chat of this account from the device (used when the account is deleted). */
+export function clearChatSessions(userId: string) {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  if (owner === userId) {
+    sessions = [];
+    emit();
+  }
+  try {
+    if (Platform.OS === 'web') globalThis.localStorage?.removeItem(`vigas.${storeName(userId)}`);
+    else {
+      const file = new File(Paths.document, `${storeName(userId)}.json`);
+      if (file.exists) file.delete();
+    }
+  } catch {
+    // Nothing saved, or storage unavailable.
+  }
+}
+
 export function getChatSession(id: string): ChatSession | undefined {
   return sessions.find((s) => s.id === id);
 }

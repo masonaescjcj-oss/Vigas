@@ -17,3 +17,4 @@ export * from './app-settings';
 export { seedDatabase } from './seed';
 export { migrateDatabase } from './migrate';
 export { ensureVigasSchema } from './bootstrap';
+export * from './account';

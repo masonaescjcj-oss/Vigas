@@ -1,4 +1,4 @@
-import { formatPricePerMillion, groupModelsForPicker, isBonusModel } from '@vigas/core';
+import { formatPricePerMillion, isBonusModel, type ModelListItem } from '@vigas/core';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -225,15 +225,30 @@ function StepDeals() {
  * Shown on the deals step when no deal is set: real models from the live catalogue with their real
  * prices: the two paid from the welcome bonus first, then the cheapest everyday models.
  */
+/** Strong models people know, at a low Vigas price: two from Anthropic and two from OpenAI. */
+const SHOWCASE_MODEL_IDS = ['anthropic/claude-opus-5', 'openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5', 'openai/gpt-5.5'];
+
+function showcaseModels(models: ModelListItem[]): ModelListItem[] {
+  const chat = models.filter(
+    (m) => m.outputPerMillionMicros > 0 && !isBonusModel(m.id) && !/image|imagine|banana|seedream|krea/i.test(m.id),
+  );
+  const picks = SHOWCASE_MODEL_IDS.map((id) => chat.find((m) => m.id === id)).filter((m): m is ModelListItem => Boolean(m));
+  // A model that left the catalog is replaced by that maker's cheapest chat model.
+  for (const org of ['Anthropic', 'OpenAI']) {
+    const spare = chat
+      .filter((m) => m.org === org && !picks.includes(m))
+      .sort((a, b) => a.outputPerMillionMicros - b.outputPerMillionMicros);
+    while (picks.filter((m) => m.org === org).length < 2 && spare.length > 0) picks.push(spare.shift()!);
+  }
+  return picks.slice(0, 4);
+}
+
 function PriceCompareFallback() {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useI18n();
   const models = useModels().data?.items ?? [];
-  const groups = groupModelsForPicker(models);
-  const bonus = groups.find((g) => g.id === 'bonus')?.models ?? [];
-  const cheap = groups.find((g) => g.id === 'budget')?.models.filter((m) => m.outputPerMillionMicros > 0) ?? [];
-  const picks = [...bonus.slice(0, 2), ...cheap.slice(0, 4 - Math.min(2, bonus.length))];
+  const picks = showcaseModels(models);
   if (picks.length === 0) return null;
   return (
     <>

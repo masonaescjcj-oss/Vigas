@@ -27,6 +27,9 @@ const schema = z.object({
 /** Long answers stream for a while; give the function room to finish and settle billing. */
 export const maxDuration = 300;
 
+/** Keep-alive comment while waiting for the model (proxies drop connections that stay silent). */
+const PING_MS = 8_000;
+
 const toUsd = (micros: number) => Number((micros / 1_000_000).toFixed(8));
 
 function shouldTryExternalGateway(): boolean {
@@ -121,9 +124,10 @@ export async function POST(req: Request) {
   const encoder = new TextEncoder();
   const systemPrompt = systemParts.join('\n\n') || 'You are Vigas AI, a helpful assistant.';
 
-  // Tokens go to the client as the provider produces them, so the answer types out live and a long
-  // answer never waits in silence. The response starts with the first token: when every provider
-  // fails before answering, the client still gets a plain HTTP error. Billing settles at the end.
+  // The response starts at once: a first chunk names the routed model (the app shows "auto → model"
+  // right away), comment pings keep proxies from closing a quiet connection while the model thinks,
+  // and tokens follow as the provider produces them. A failure is sent in the stream as an `error`
+  // chunk, which the client turns into an error message. Billing settles at the end.
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const sse = new ReadableStream<Uint8Array>({
     start(c) {
@@ -141,6 +145,7 @@ export async function POST(req: Request) {
   };
   const send = (payload: unknown) => write(`data: ${JSON.stringify(payload)}\n\n`);
   const close = () => {
+    clearInterval(ping);
     if (!open) return;
     open = false;
     try {
@@ -150,14 +155,7 @@ export async function POST(req: Request) {
     }
   };
 
-  let streaming = false;
-  let markStreaming!: () => void;
-  const firstToken = new Promise<'streaming'>((resolve) => {
-    markStreaming = () => {
-      streaming = true;
-      resolve('streaming');
-    };
-  });
+  const ping = setInterval(() => write(': ping\n\n'), PING_MS);
 
   const run = async (): Promise<{ error: string } | null> => {
     try {
@@ -169,7 +167,6 @@ export async function POST(req: Request) {
         maxTokens: 2048,
         onDelta: (text) => {
           send({ id: genId, object: 'chat.completion.chunk', created, model: model.id, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] });
-          if (!streaming) markStreaming();
         },
       });
 
@@ -222,19 +219,15 @@ export async function POST(req: Request) {
         status: 'error',
         errorCode: 'upstream_error',
       }).catch(() => {});
-      if (streaming) {
-        send({ choices: [], error: { code: 'upstream_error', message } });
-        close();
-      }
+      console.warn('[api/app/chat] failed', model.id, `${Date.now() - started}ms`, message);
+      send({ choices: [], error: { code: 'upstream_error', message } });
+      close();
       return { error: message };
     }
   };
 
-  const first = await Promise.race([firstToken, run()]);
-  if (first !== 'streaming' && first?.error && !streaming) {
-    close();
-    return apiError(502, 'upstream_error', first.error);
-  }
+  send({ id: genId, object: 'chat.completion.chunk', created, model: model.id, choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] });
+  void run();
 
   return new Response(sse, {
     status: 200,

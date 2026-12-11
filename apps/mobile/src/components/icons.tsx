@@ -32,6 +32,7 @@ export const ICONS = {
   share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v12M7 8l5-5 5 5',
   key: 'M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM10.8 12.2 20 3M17 6l2.5 2.5M14.5 8.5l2 2',
   close: 'M6 6l12 12M18 6 6 18',
+  flag: 'M5 21V4M5 4h12l-2.5 4L17 12H5',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',

@@ -26,6 +26,8 @@ import { useEffect, useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { AppGate } from '@/components/app-gate';
+import { DeleteAccountSheet } from '@/components/delete-account-sheet';
+import { ReportSheet } from '@/components/report-sheet';
 import { SignOutSheet } from '@/components/sign-out-sheet';
 import { MenuDrawer } from '@/components/menu-drawer';
 import { ToastHost } from '@/components/toast-host';
@@ -133,6 +135,8 @@ function ThemedApp() {
           </Stack>
           {gate.locked ? null : <MenuDrawer />}
           {gate.locked ? null : <SignOutSheet />}
+          {gate.locked ? null : <DeleteAccountSheet />}
+          {gate.locked ? null : <ReportSheet />}
           <AccountLock locked={gate.locked} />
         </AppGate>
         <ToastHost />
