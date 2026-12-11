@@ -172,16 +172,21 @@ export class VigasApi {
     });
     if (!res.ok || !res.body) throw await toApiError(res);
     const out: ChatResult = { content: '', model: null, provider: null, promptTokens: 0, completionTokens: 0, costUsd: null };
+    let streamError: { code?: string; message?: string } | null = null;
     await readSse(res.body, (data) => {
-      let chunk: ChatCompletionChunk;
+      let chunk: ChatCompletionChunk & { error?: { code?: string; message?: string } };
       try {
-        chunk = JSON.parse(data) as ChatCompletionChunk;
+        chunk = JSON.parse(data) as ChatCompletionChunk & { error?: { code?: string; message?: string } };
       } catch {
+        return;
+      }
+      if (chunk.error) {
+        streamError = chunk.error;
         return;
       }
       out.model ??= chunk.model;
       out.provider ??= chunk.provider ?? null;
-      const delta = chunk.choices[0]?.delta?.content;
+      const delta = chunk.choices?.[0]?.delta?.content;
       if (delta) {
         out.content += delta;
         handlers.onDelta?.(delta);
@@ -193,6 +198,9 @@ export class VigasApi {
       }
       handlers.onChunk?.(chunk);
     });
+    const failed = streamError as { code?: string; message?: string } | null;
+    // A provider that fails after part of the answer arrived keeps that part; with nothing to show, it is an error.
+    if (failed && !out.content) throw new ApiError(502, failed.code ?? 'upstream_error', failed.message ?? 'Model request failed.');
     return out;
   }
 }

@@ -1,6 +1,6 @@
 import { router, usePathname } from 'expo-router';
 import { useSyncExternalStore } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,6 +15,7 @@ import { makeStyles, useTheme, type ThemeMode } from '@/theme';
 
 import { Icon, type IconName } from './icons';
 import { IconButton, PressableScale } from './pressable';
+import { confirmSignOut } from './sign-out-sheet';
 import { T } from './text';
 
 /** Tiny global toggle so any screen's header button can open the slide-over drawer. */
@@ -69,7 +70,7 @@ export function MenuDrawer() {
   const visible = useMenuOpen();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const { token, user, signOut } = useSession();
+  const { token, user } = useSession();
   const wallet = useWallet();
   const config = useAppConfig();
   const { t, lang, setLang, dir, isRTL } = useI18n();
@@ -299,19 +300,10 @@ export function MenuDrawer() {
                 variant="tile"
                 accessibilityLabel={t('Sign out')}
                 color={colors.ink2}
-                onPress={() =>
-                  Alert.alert(t('Sign out?'), user?.email ? t('You’re signed in as {email}.', { email: user.email }) : undefined, [
-                    { text: t('Cancel'), style: 'cancel' },
-                    {
-                      text: t('Sign out'),
-                      style: 'destructive',
-                      onPress: () => {
-                        closeMenu();
-                        void signOut();
-                      },
-                    },
-                  ])
-                }
+                onPress={() => {
+                  closeMenu();
+                  confirmSignOut();
+                }}
               />
             ) : null}
           </View>

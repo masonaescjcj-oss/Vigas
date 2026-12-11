@@ -15,6 +15,8 @@ export interface FeedItem {
   title: string;
   url: string;
   summary: string;
+  /** Lead image the feed offers for the item (https only), or null. */
+  imageUrl: string | null;
   publishedAt: Date | null;
 }
 
@@ -45,6 +47,39 @@ function date(s: string | null): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)(\?|$)/i;
+
+/**
+ * The item's lead image: media:content / media:thumbnail, an image enclosure, or the first <img>
+ * in its HTML. Tracking pixels and non-https links are skipped.
+ */
+function imageOf(block: string): string | null {
+  const found: string[] = [];
+  const attr = (tagSrc: string, name: string) => {
+    const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]+)"|'([^']+)')`, 'i').exec(tagSrc);
+    return m ? decode(m[1] ?? m[2] ?? '') : null;
+  };
+  for (const m of block.matchAll(/<media:(?:content|thumbnail)\b[^>]*>/gi)) {
+    const tagSrc = m[0];
+    const url = attr(tagSrc, 'url');
+    const medium = attr(tagSrc, 'medium') ?? '';
+    const type = attr(tagSrc, 'type') ?? '';
+    if (url && (medium === 'image' || type.startsWith('image/') || IMAGE_EXT.test(url) || /thumbnail/i.test(tagSrc))) found.push(url);
+  }
+  for (const m of block.matchAll(/<enclosure\b[^>]*>/gi)) {
+    const url = attr(m[0], 'url');
+    const type = attr(m[0], 'type') ?? '';
+    if (url && (type.startsWith('image/') || IMAGE_EXT.test(url))) found.push(url);
+  }
+  const html = decode(tag(block, 'content:encoded') ?? tag(block, 'content') ?? tag(block, 'description') ?? tag(block, 'summary') ?? '');
+  for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
+    const url = attr(m[0], 'src');
+    if (url && !/width\s*=\s*["']?1["'\s>]/i.test(m[0])) found.push(url);
+  }
+  const ok = found.map((u) => u.trim().replace(/^\/\//, 'https://')).find((u) => /^https:\/\//i.test(u) && !/pixel|feedburner|tracking|spacer|1x1/i.test(u));
+  return ok ? ok.slice(0, 1000) : null;
+}
+
 /** Parses RSS 2.0 and Atom feeds. Items without a title or link are skipped. */
 export function parseFeed(xml: string): FeedItem[] {
   const out: FeedItem[] = [];
@@ -64,7 +99,7 @@ export function parseFeed(xml: string): FeedItem[] {
     const guid = stripTags(tag(b, isAtom ? 'id' : 'guid') ?? '') || url;
     const summary = stripTags(tag(b, isAtom ? 'summary' : 'description') ?? tag(b, 'content') ?? '').slice(0, 2000);
     const publishedAt = date(isAtom ? (tag(b, 'published') ?? tag(b, 'updated')) : (tag(b, 'pubDate') ?? tag(b, 'dc:date')));
-    out.push({ guid: guid.slice(0, 500), title: title.slice(0, 300), url, summary, publishedAt });
+    out.push({ guid: guid.slice(0, 500), title: title.slice(0, 300), url, summary, imageUrl: imageOf(b), publishedAt });
   }
   return out;
 }

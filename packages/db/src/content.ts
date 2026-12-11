@@ -13,6 +13,8 @@ const toListItem = (a: ArticleRow, au: AuthorRow): NewsListItem => ({
   category: a.category as NewsCategory,
   lang: a.lang,
   flag: (a.flag as NewsListItem['flag']) ?? null,
+  ...(a.imageUrl ? { imageUrl: a.imageUrl } : {}),
+  ...(a.sourceName && a.sourceUrl ? { source: { name: a.sourceName, url: a.sourceUrl } } : {}),
   author: { slug: au.slug, name: au.name, role: au.role, color: au.color } satisfies Author,
   publishedAt: a.publishedAt.toISOString(),
   readingMinutes: a.readingMinutes,

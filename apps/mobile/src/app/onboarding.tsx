@@ -1,3 +1,4 @@
+import { formatPricePerMillion, groupModelsForPicker, isBonusModel } from '@vigas/core';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -205,7 +206,7 @@ function StepDeals() {
           <PriceCompareFallback />
         )}
       </View>
-      <Kicker>{t('Deals · updated by our team')}</Kicker>
+      <Kicker live={deals.length === 0}>{deals.length > 0 ? t('Deals · updated by our team') : t('Live prices · pay per token')}</Kicker>
       <T f="serif" size={44} lh={1.04} accessibilityRole="header">
         {t('Same models,')}
         {'\n'}
@@ -220,27 +221,51 @@ function StepDeals() {
   );
 }
 
-/** Shown on the deals step when no deal is set: the per-token pricing idea without numbers. */
+/**
+ * Shown on the deals step when no deal is set: real models from the live catalogue with their real
+ * prices: the two paid from the welcome bonus first, then the cheapest everyday models.
+ */
 function PriceCompareFallback() {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useI18n();
-  const rows: { icon: IconName; text: string }[] = [
-    { icon: 'stack', text: t('Per-token prices for every model') },
-    { icon: 'pulse', text: t('Automatic fallback when a provider is down') },
-    { icon: 'receipt', text: t('Usage per key, live') },
-  ];
+  const models = useModels().data?.items ?? [];
+  const groups = groupModelsForPicker(models);
+  const bonus = groups.find((g) => g.id === 'bonus')?.models ?? [];
+  const cheap = groups.find((g) => g.id === 'budget')?.models.filter((m) => m.outputPerMillionMicros > 0) ?? [];
+  const picks = [...bonus.slice(0, 2), ...cheap.slice(0, 4 - Math.min(2, bonus.length))];
+  if (picks.length === 0) return null;
   return (
-    <View style={styles.dealCard}>
-      <View style={styles.flex}>
-        {rows.map((r) => (
-          <View key={r.icon} style={styles.featureRow}>
-            <Icon name={r.icon} size={18} color={colors.green} />
-            <T size={14}>{r.text}</T>
-          </View>
-        ))}
-      </View>
-    </View>
+    <>
+      {picks.map((m, i) => {
+        const icon = orgIcon(m.org);
+        const isBonus = isBonusModel(m.id);
+        return (
+          <Animated.View
+            key={m.id}
+            entering={FadeInDown.duration(380).delay(80 + i * 90)}
+            style={[styles.dealCard, i === 0 && styles.dealCardTop]}
+          >
+            {icon ? <LogoTile source={icon} size={40} radius={12} /> : <OrgMonogram org={m.org} size={40} radius={12} />}
+            <View style={styles.flex}>
+              <T f="sansSemi" size={15} numberOfLines={1}>
+                {m.name}
+              </T>
+              <T f="mono" size={12} color={colors.ink3} numberOfLines={1}>
+                {t('{in} / {out} per 1M', { in: formatPricePerMillion(m.inputPerMillionMicros), out: formatPricePerMillion(m.outputPerMillionMicros) })}
+              </T>
+            </View>
+            {isBonus ? (
+              <View style={styles.offBadge}>
+                <T f="monoSemi" size={12} lh={1.2} color={colors.green}>
+                  {t('Free bonus')}
+                </T>
+              </View>
+            ) : null}
+          </Animated.View>
+        );
+      })}
+    </>
   );
 }
 

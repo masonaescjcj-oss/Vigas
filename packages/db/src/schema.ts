@@ -218,6 +218,11 @@ export const articles = vigasTable(
     faq: jsonb('faq').$type<FaqItem[]>().notNull().default([]),
     mentionedModelIds: text('mentioned_model_ids').array().notNull().default(sql`'{}'::text[]`),
     pullQuote: jsonb('pull_quote').$type<{ text: string; cite: string } | null>(),
+    /** Lead image (an absolute URL, or a path under /public). */
+    imageUrl: text('image_url'),
+    /** For news curated from another outlet: where the story comes from. */
+    sourceName: text('source_name'),
+    sourceUrl: text('source_url'),
   },
   (t) => [index('articles_published_idx').on(t.status, t.publishedAt), index('articles_category_idx').on(t.category, t.publishedAt)],
 );
@@ -242,6 +247,7 @@ export const newsItems = vigasTable(
     title: text('title').notNull(),
     url: text('url').notNull(),
     summary: text('summary').notNull().default(''),
+    imageUrl: text('image_url'),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     status: text('status', { enum: ['new', 'drafted', 'ignored', 'error'] }).notNull().default('new'),
     articleSlug: text('article_slug'),

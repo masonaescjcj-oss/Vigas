@@ -26,6 +26,7 @@ import { Skeleton, SkeletonRow } from '@/components/skeleton';
 import { ErrorCard, SignInCard } from '@/components/states';
 import { T } from '@/components/text';
 import { DOCK_CLEARANCE } from '@/components/tab-bar';
+import { confirmSignOut } from '@/components/sign-out-sheet';
 import { useI18n } from '@/i18n';
 import { api, errorMessage, isUnauthorized, withTimeout } from '@/lib/api';
 import { useAppConfig } from '@/lib/app-config';
@@ -76,7 +77,7 @@ export default function WalletScreen() {
   const styles = useStyles();
   const { t } = useI18n();
   const params = useLocalSearchParams<{ seg?: string; t?: string }>();
-  const { token, user, signOut } = useSession();
+  const { token, user } = useSession();
   const wallet = useWallet();
   const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
@@ -98,12 +99,7 @@ export default function WalletScreen() {
               <PillIcon
                 icon="logout"
                 accessibilityLabel={t('Sign out')}
-                onPress={() =>
-                  Alert.alert(t('Sign out?'), user?.email ? t('You’re signed in as {email}.', { email: user.email }) : undefined, [
-                    { text: t('Cancel'), style: 'cancel' },
-                    { text: t('Sign out'), style: 'destructive', onPress: () => void signOut() },
-                  ])
-                }
+                onPress={confirmSignOut}
               />
             </IconPill>
           ) : undefined

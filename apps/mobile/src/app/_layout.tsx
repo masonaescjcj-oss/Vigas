@@ -26,6 +26,7 @@ import { useEffect, useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { AppGate } from '@/components/app-gate';
+import { SignOutSheet } from '@/components/sign-out-sheet';
 import { MenuDrawer } from '@/components/menu-drawer';
 import { ToastHost } from '@/components/toast-host';
 import { dirProps, I18nProvider, useI18n } from '@/i18n';
@@ -131,6 +132,7 @@ function ThemedApp() {
             />
           </Stack>
           {gate.locked ? null : <MenuDrawer />}
+          {gate.locked ? null : <SignOutSheet />}
           <AccountLock locked={gate.locked} />
         </AppGate>
         <ToastHost />

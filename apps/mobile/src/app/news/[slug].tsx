@@ -1,8 +1,10 @@
 import type { Article, Cover, LeaderboardEntry, ModelListItem } from '@vigas/core';
 import { formatPricePerMillion, initials } from '@vigas/core';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, type ReactNode } from 'react';
-import { Share, View } from 'react-native';
+import { openBrowserAsync } from 'expo-web-browser';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -20,7 +22,8 @@ import Svg, { Circle, Rect } from 'react-native-svg';
 import { KeyButton } from '@/components/buttons';
 import { Markdown, parseBlocks } from '@/components/markdown';
 import { Avatar } from '@/components/monogram';
-import { DotGrid } from '@/components/news-cover';
+import { Icon } from '@/components/icons';
+import { DotGrid, newsImageUri } from '@/components/news-cover';
 import { IconButton } from '@/components/pressable';
 import { Skeleton } from '@/components/skeleton';
 import { EmptyState, OfflineNote } from '@/components/states';
@@ -248,10 +251,35 @@ function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[
         </View>
       </View>
 
-      <Hero cover={a.cover} />
+      <Hero cover={a.cover} imageUrl={a.imageUrl} />
 
       <View style={styles.pad}>
-        <Markdown text={a.body} variant="article" dropCap inserts={inserts} />
+        <Markdown
+          text={a.source ? a.body.replace(/\n*\[Read the full story on [^\]]+\]\([^)]+\)\s*$/, '') : a.body}
+          variant="article"
+          dropCap
+          inserts={inserts}
+        />
+        {a.source ? (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => {
+              haptics.tap();
+              void openBrowserAsync(a.source!.url).catch(() => undefined);
+            }}
+            style={({ pressed }) => [styles.source, pressed && { opacity: 0.8 }]}
+          >
+            <View style={styles.flexCol}>
+              <T f="mono" size={11} color={colors.ink3}>
+                {t('SOURCE')}
+              </T>
+              <T f="sansSemi" size={15} numberOfLines={1}>
+                {t('Read the full story on {source}', { source: a.source.name })}
+              </T>
+            </View>
+            <Icon name="arrowUpRight" size={18} color={colors.ink2} />
+          </Pressable>
+        ) : null}
         {a.faq.length ? (
           <View style={styles.faq}>
             <Heading size={26}>{t('Questions')}</Heading>
@@ -272,8 +300,13 @@ function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[
   );
 }
 
-/** The design's cover art: sun discs in the story color behind the Vigas colonnade, on a dot grid. */
-function Hero({ cover }: { cover: Cover }) {
+/**
+ * The story's photo when it has one; otherwise the design's cover art: sun discs in the story color
+ * behind the Vigas colonnade, on a dot grid.
+ */
+function Hero({ cover, imageUrl }: { cover: Cover; imageUrl?: string }) {
+  const uri = newsImageUri(imageUrl);
+  const [failed, setFailed] = useState(false);
   const { colors } = useTheme();
   const styles = useStyles();
   return (
@@ -298,6 +331,16 @@ function Hero({ cover }: { cover: Cover }) {
           {cover.big}
         </T>
       </View>
+      {uri && !failed ? (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={250}
+          cachePolicy="memory-disk"
+          onError={() => setFailed(true)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -392,9 +435,21 @@ const useStyles = makeStyles((colors) => ({
   title: { marginTop: 14, marginBottom: 12 },
   dek: { marginBottom: 18 },
   byline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  source: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line2,
+  },
+  flexCol: { flex: 1, minWidth: 0, gap: 3 },
   hero: {
     marginVertical: 20,
-    height: 200,
+    height: 220,
     backgroundColor: colors.cover,
     borderTopWidth: 1,
     borderBottomWidth: 1,

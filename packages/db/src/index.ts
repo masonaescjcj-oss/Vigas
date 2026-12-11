@@ -10,6 +10,7 @@ export * from './admin';
 export * from './providers';
 export * from './oauth';
 export * from './news-ingest';
+export * from './news-live';
 export * from './shop';
 export * from './shop-engagement';
 export * from './app-settings';

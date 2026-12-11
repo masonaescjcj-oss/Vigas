@@ -1,5 +1,18 @@
 /** Persian translations, keyed by the English text used in the code. Missing keys show English. */
 export const FA: Record<string, string> = {
+  'SOURCE': 'منبع',
+  'Read the full story on {source}': 'خواندن کامل خبر در {source}',
+  'Chats': 'گفتگوها',
+  'Untitled chat': 'گفتگوی بدون عنوان',
+  '{n} messages': '{n} پیام',
+  'Delete chat': 'حذف گفتگو',
+  'Your conversations are saved here. Open one to continue where you left off.': 'گفتگوهایتان اینجا ذخیره می‌شوند. هرکدام را باز کنید تا از همان‌جا ادامه دهید.',
+  'Sign out of Vigas?': 'از ویگاس خارج می‌شوید؟',
+  'Your credit and API keys stay in your account, and your chats stay on this phone. Sign in again any time to pick up where you left off.': 'اعتبار و کلیدهای API در حسابتان می‌ماند و گفتگوهایتان روی همین گوشی. هر وقت دوباره وارد شوید، از همان‌جا ادامه می‌دهید.',
+  'Signing out…': 'در حال خروج…',
+  'Stay signed in': 'می‌مانم',
+  '{in} / {out} per 1M': '{in} / {out} برای هر ۱M',
+  'Live prices · pay per token': 'قیمت زنده · پرداخت به ازای توکن',
   'Free with your bonus': 'رایگان با بونوس',
   'Budget': 'اقتصادی',
   'Balanced': 'متعادل',

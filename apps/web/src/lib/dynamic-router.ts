@@ -530,6 +530,195 @@ async function callSingleUpstream(
   }
 }
 
+type UpstreamOutcome =
+  | { ok: true; text: string; inputTokens: number; outputTokens: number }
+  | { ok: false; status: number; message: string; rawBody: string };
+
+/** Yields the `data:` payloads of a server-sent-events body. */
+async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).replace(/\r$/, '');
+        buf = buf.slice(nl + 1);
+        if (line.startsWith('data:')) yield line.slice(5).trimStart();
+      }
+    }
+    const tail = buf.trim();
+    if (tail.startsWith('data:')) yield tail.slice(5).trimStart();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+const parseJson = <T,>(s: string): T | null => {
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return null;
+  }
+};
+
+/** Wait for the first token, then allow this long between tokens. */
+const STREAM_FIRST_TOKEN_MS = 45_000;
+const STREAM_IDLE_MS = 60_000;
+
+/**
+ * Streaming variant of callSingleUpstream: text is passed to `onDelta` as the provider produces it.
+ * A failure before the first token returns ok:false so the caller can fail over; a failure after
+ * text was shown keeps what arrived (the user already saw it) and returns ok:true.
+ */
+async function callSingleUpstreamStream(
+  pool: ResolvedProviderPool,
+  apiKey: string,
+  upstreamModel: string,
+  systemPrompt: string,
+  turns: ChatTurn[],
+  maxTokens: number,
+  onDelta: (text: string) => void,
+): Promise<UpstreamOutcome> {
+  if (pool.kind === 'youcom') {
+    // You.com agents answer in one piece; pass it on as a single delta.
+    const out = await callSingleUpstream(pool, apiKey, upstreamModel, systemPrompt, turns, maxTokens);
+    if (out.ok) onDelta(out.text);
+    return out;
+  }
+
+  const ctrl = new AbortController();
+  let timer = setTimeout(() => ctrl.abort(), STREAM_FIRST_TOKEN_MS);
+  const touch = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ctrl.abort(), STREAM_IDLE_MS);
+  };
+  let text = '';
+  let inputTokens = 0;
+  let outputTokens = 0;
+  const emit = (piece: string | undefined) => {
+    if (!piece) return;
+    // Drop leading whitespace before the first visible character, like the non-streaming path's trim().
+    const next = text ? piece : piece.replace(/^\s+/, '');
+    if (!next) return;
+    text += next;
+    onDelta(next);
+  };
+
+  const request = (body: unknown, url: string, headers: Record<string, string>) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...headers },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+      cache: 'no-store',
+    });
+
+  try {
+    let res: Response;
+    if (pool.kind === 'gemini') {
+      res = await request(
+        {
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
+          generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 },
+        },
+        `${pool.baseUrl}/models/${encodeURIComponent(upstreamModel)}:streamGenerateContent?alt=sse`,
+        { 'x-goog-api-key': apiKey },
+      );
+    } else if (pool.kind === 'anthropic') {
+      res = await request(
+        {
+          model: upstreamModel,
+          max_tokens: maxTokens,
+          system: systemPrompt,
+          stream: true,
+          messages: turns.map((t) => ({ role: t.role, content: t.content })),
+        },
+        anthropicEndpoint(pool.baseUrl, '/messages'),
+        { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      );
+    } else {
+      const body = {
+        model: upstreamModel,
+        max_tokens: maxTokens,
+        temperature: 0.7,
+        stream: true,
+        stream_options: { include_usage: true },
+        messages: [{ role: 'system', content: systemPrompt }, ...turns.map((t) => ({ role: t.role, content: t.content }))],
+      };
+      const url = `${pool.baseUrl}/chat/completions`;
+      const auth = { Authorization: `Bearer ${apiKey}` };
+      res = await request(body, url, auth);
+      if (res.status === 400) {
+        // Some OpenAI-compatible relays reject stream_options; retry once without it.
+        const raw = await res.text().catch(() => '');
+        if (!/stream_options|include_usage/i.test(raw)) return { ok: false, status: 400, message: extractErrMsg(raw, 400), rawBody: raw };
+        res = await request({ ...body, stream_options: undefined }, url, auth);
+      }
+    }
+
+    if (!res.ok || !res.body) {
+      const rawBody = await res.text().catch(() => '');
+      return { ok: false, status: res.status || 502, message: extractErrMsg(rawBody, res.status), rawBody };
+    }
+
+    for await (const data of sseData(res.body)) {
+      touch();
+      if (data === '[DONE]') break;
+      if (pool.kind === 'gemini') {
+        const chunk = parseJson<{
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+          usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+        }>(data);
+        if (!chunk) continue;
+        for (const part of chunk.candidates?.[0]?.content?.parts ?? []) if (!part.thought) emit(part.text);
+        if (chunk.usageMetadata) {
+          inputTokens = Number(chunk.usageMetadata.promptTokenCount ?? inputTokens);
+          outputTokens = Number(chunk.usageMetadata.candidatesTokenCount ?? outputTokens);
+        }
+      } else if (pool.kind === 'anthropic') {
+        const ev = parseJson<{
+          type?: string;
+          delta?: { type?: string; text?: string };
+          message?: { usage?: { input_tokens?: number } };
+          usage?: { output_tokens?: number };
+        }>(data);
+        if (!ev) continue;
+        if (ev.type === 'message_start') inputTokens = Number(ev.message?.usage?.input_tokens ?? 0);
+        else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') emit(ev.delta.text);
+        else if (ev.type === 'message_delta') outputTokens = Number(ev.usage?.output_tokens ?? outputTokens);
+      } else {
+        const chunk = parseJson<{
+          choices?: Array<{ delta?: { content?: string | null } }>;
+          usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
+          error?: { message?: string };
+        }>(data);
+        if (!chunk) continue;
+        if (chunk.error && !text) return { ok: false, status: 502, message: chunk.error.message ?? 'Upstream error.', rawBody: data };
+        emit(chunk.choices?.[0]?.delta?.content ?? undefined);
+        if (chunk.usage) {
+          inputTokens = Number(chunk.usage.prompt_tokens ?? inputTokens);
+          outputTokens = Number(chunk.usage.completion_tokens ?? outputTokens);
+        }
+      }
+    }
+  } catch (err) {
+    if (!text) {
+      return { ok: false, status: 504, message: err instanceof Error ? err.message : 'Upstream request timed out.', rawBody: '' };
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!text) return { ok: false, status: 502, message: 'Model returned an empty response.', rawBody: '' };
+  return { ok: true, text, inputTokens, outputTokens };
+}
+
 function extractErrMsg(rawBody: string, status: number): string {
   try {
     const parsed = JSON.parse(rawBody) as { error?: { message?: string } | string; message?: string };
@@ -552,6 +741,8 @@ export async function executeDynamicCompletion(opts: {
   systemPrompt: string;
   turns: ChatTurn[];
   maxTokens?: number;
+  /** When set, the answer is streamed: text reaches this callback as the provider produces it. */
+  onDelta?: (text: string) => void;
 }): Promise<DynamicCompletionResult> {
   const maxTokens = opts.maxTokens ?? 2048;
   let lastError = `No active provider key is configured for "${opts.model.id}".`;
@@ -579,7 +770,9 @@ export async function executeDynamicCompletion(opts: {
       for (const idx of order) {
         const spec = keys[idx]!;
         keyUses.set(spec.key, (keyUses.get(spec.key) ?? 0) + 1);
-        const out = await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens);
+        const out = opts.onDelta
+          ? await callSingleUpstreamStream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens, opts.onDelta)
+          : await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens);
         if (out.ok) {
           providerCursor.set(pool.slug, cursorAfterSuccess(pool.keyStrategy, idx, keys.length));
           return {

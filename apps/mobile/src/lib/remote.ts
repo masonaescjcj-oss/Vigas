@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 
-import { apiConfigured, errorMessage, withTimeout } from './api';
+import { ApiError, apiConfigured, errorMessage, withTimeout } from './api';
 
 /**
  * Tiny keyed data store: stale-while-revalidate, request de-duplication and a seed-data fallback,
@@ -65,6 +65,15 @@ export interface LoadOptions<T> {
   refresh?: boolean;
 }
 
+/** Network failures, timeouts and server errors are retried once after a short pause; 4xx are not. */
+function fetchWithRetry<T>(fetcher: () => Promise<T>): Promise<T> {
+  return withTimeout(fetcher()).catch(async (e: unknown) => {
+    if (e instanceof ApiError && e.status < 500) throw e;
+    await new Promise((r) => setTimeout(r, 900));
+    return withTimeout(fetcher());
+  });
+}
+
 export function load<T>(key: string, fetcher: () => Promise<T>, opts: LoadOptions<T> = {}): Promise<void> {
   const running = inflight.get(key);
   if (running) return running;
@@ -77,7 +86,7 @@ export function load<T>(key: string, fetcher: () => Promise<T>, opts: LoadOption
   }
 
   write<T>(key, { loading: current.data === null, refreshing: !!opts.refresh, error: null });
-  const p = withTimeout(fetcher())
+  const p = fetchWithRetry(fetcher)
     .then((data) => {
       write<T>(key, { data, offline: false, error: null, cause: null, loading: false, refreshing: false, updatedAt: Date.now() });
     })

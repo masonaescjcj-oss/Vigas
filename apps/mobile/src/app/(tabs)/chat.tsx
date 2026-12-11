@@ -8,12 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyButton } from '@/components/buttons';
 import { CircleButton } from '@/components/chrome';
 import { AssistantMessage, ModelPicker, UserBubble, modelSlug, type ChatMsg } from '@/components/chat';
+import { ChatHistory } from '@/components/chat-history';
 import { Icon, StopGlyph, type IconName } from '@/components/icons';
 import { PressableScale } from '@/components/pressable';
 import { Span, T } from '@/components/text';
 import { useI18n } from '@/i18n';
 import { api, errorMessage, isUnauthorized } from '@/lib/api';
 import { useAppConfig } from '@/lib/app-config';
+import { loadChatSessions, newSessionId, saveChatSession, type ChatSession } from '@/lib/chat-sessions';
 import { fallbackModels } from '@/lib/fallback';
 import { greeting, intl, usdFromDollars } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
@@ -48,6 +50,8 @@ const STARTERS: { icon: IconName; title: string; prompt: string }[] = [
 
 /** Abort streams that produce nothing for this long. */
 const FIRST_BYTE_MS = 90_000;
+/** Messages sent as context with each turn: the whole conversation, up to this many recent messages. */
+const CONTEXT_MESSAGES = 40;
 
 let seq = 0;
 const uid = () => `${Date.now().toString(36)}-${(++seq).toString(36)}`;
@@ -57,7 +61,7 @@ export default function ChatScreen() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardVisible();
-  const { token, expire } = useSession();
+  const { token, user, expire } = useSession();
   const params = useLocalSearchParams<{
     prompt?: string;
     model?: string;
@@ -74,6 +78,16 @@ export default function ChatScreen() {
   const [streaming, setStreaming] = useState(false);
   const [usage, setUsage] = useState({ tokens: 0, cost: 0 });
   const [picker, setPicker] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [sessionId, setSessionId] = useState(newSessionId);
+
+  // Each account's conversations are saved on the device and listed under History.
+  useEffect(() => {
+    void loadChatSessions(user?.id ?? null);
+  }, [user?.id]);
+  useEffect(() => {
+    if (messages.length > 0) saveChatSession({ id: sessionId, model, messages });
+  }, [messages, model, sessionId]);
 
   // Links from Home, Ranks and the menu (prompt / model / new chat) apply each time they're followed.
   const [lastNav, setLastNav] = useState(params.t);
@@ -82,6 +96,7 @@ export default function ChatScreen() {
     if (params.fresh && !streaming) {
       setMessages([]);
       setUsage({ tokens: 0, cost: 0 });
+      setSessionId(newSessionId());
     }
     if (params.model) setModel(params.model);
     if (params.prompt) setDraft(params.prompt);
@@ -145,7 +160,7 @@ export default function ChatScreen() {
       const res = await api.chat(
         {
           model: targetModel,
-          messages: history.map((m) => ({ role: m.role, content: m.content })),
+          messages: history.slice(-CONTEXT_MESSAGES).map((m) => ({ role: m.role, content: m.content })),
         },
         {
           signal: ctrl.signal,
@@ -277,6 +292,19 @@ export default function ChatScreen() {
     haptics.select();
     setMessages([]);
     setUsage({ tokens: 0, cost: 0 });
+    setSessionId(newSessionId());
+    setHistoryOpen(false);
+  };
+
+  const openSession = (s: ChatSession) => {
+    if (streaming) abortRef.current?.abort();
+    setHistoryOpen(false);
+    if (s.id === sessionId) return;
+    atBottom.current = true;
+    setSessionId(s.id);
+    setMessages(s.messages);
+    setModel(s.model);
+    setUsage({ tokens: 0, cost: s.messages.reduce((n, m) => n + (m.costUsd ?? 0), 0) });
   };
 
   const modelLabel = modelInfo?.name ?? modelSlug(model);
@@ -309,7 +337,10 @@ export default function ChatScreen() {
             </T>
           ) : null}
         </View>
-        <CircleButton icon="plus" size={44} iconSize={20} accessibilityLabel={t('New chat')} onPress={newConversation} />
+        <View style={styles.headerEnd}>
+          <CircleButton icon="history" size={44} iconSize={20} accessibilityLabel={t('Chats')} onPress={() => setHistoryOpen(true)} />
+          <CircleButton icon="plus" size={44} iconSize={20} accessibilityLabel={t('New chat')} onPress={newConversation} />
+        </View>
       </View>
 
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
@@ -405,6 +436,14 @@ export default function ChatScreen() {
         </View>
       </KeyboardAvoidingView>
 
+      <ChatHistory
+        visible={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        activeId={sessionId}
+        onOpen={openSession}
+        onNew={newConversation}
+      />
+
       <ModelPicker
         visible={picker}
         onClose={() => setPicker(false)}
@@ -480,6 +519,7 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: 12,
   },
   headerMid: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3 },
+  headerEnd: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   modelBtn: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -10,7 +10,9 @@ import {
   getArticle,
   listNewItems,
   migrateDatabase,
+  listArticles,
   parseFeed,
+  refreshLiveNews,
   storeFeedItems,
   type DbHandle,
 } from '../src';
@@ -28,7 +30,23 @@ const ATOM = `<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.o
 <link rel="alternate" href="https://lab.example/posts/agents"/><id>tag:lab.example,2026:1</id>
 <updated>2026-11-04T10:00:00Z</updated><summary>How our agents use tools.</summary></entry></feed>`;
 
+const MEDIA_RSS = `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+<item><title>Media tag</title><link>https://n.example/1</link><media:content url="https://img.example/a.jpg" medium="image" width="1200"/></item>
+<item><title>Enclosure</title><link>https://n.example/2</link><enclosure url='https://img.example/b.png' type='image/png' length='1'/></item>
+<item><title>Inline img</title><link>https://n.example/3</link><content:encoded><![CDATA[<img src="https://pixel.example/p.gif" width="1"><p>x</p><img src="https://img.example/c.webp">]]></content:encoded></item>
+<item><title>Insecure only</title><link>https://n.example/4</link><media:thumbnail url="http://img.example/d.jpg"/></item>
+</channel></rss>`;
+
 describe('feed parsing', () => {
+  it('finds each item\'s lead image and skips pixels and http links', () => {
+    expect(parseFeed(MEDIA_RSS).map((i) => i.imageUrl)).toEqual([
+      'https://img.example/a.jpg',
+      'https://img.example/b.png',
+      'https://img.example/c.webp',
+      null,
+    ]);
+  });
+
   it('reads RSS with CDATA, entities and fallbacks', () => {
     const items = parseFeed(RSS);
     expect(items).toHaveLength(2);
@@ -39,7 +57,7 @@ describe('feed parsing', () => {
 
   it('reads Atom and prefers the alternate link', () => {
     expect(parseFeed(ATOM)).toEqual([
-      { guid: 'tag:lab.example,2026:1', title: 'Agents & tools', url: 'https://lab.example/posts/agents', summary: 'How our agents use tools.', publishedAt: new Date('2026-11-04T10:00:00Z') },
+      { guid: 'tag:lab.example,2026:1', title: 'Agents & tools', url: 'https://lab.example/posts/agents', summary: 'How our agents use tools.', imageUrl: null, publishedAt: new Date('2026-11-04T10:00:00Z') },
     ]);
   });
 });
@@ -95,5 +113,42 @@ describe('pipeline', () => {
     expect(bad).toEqual({ error: 'Model reply had no JSON object' });
     expect(await listNewItems(h.db)).toHaveLength(0);
     expect(await draftArticleFromItem(h.db, first!.item.id, model, { authorSlug: 'vigas-newsroom' })).toEqual({ error: 'Item not found or already handled' });
+  });
+
+  it('publishes recent feed items as credited briefs with their images, once', async () => {
+    const now = new Date('2026-11-06T12:00:00Z');
+    const feed = `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>
+<item><title>Startup raises $40M for coding agents</title><link>https://live.example/funding</link><guid>live-1</guid>
+<pubDate>Fri, 06 Nov 2026 09:00:00 GMT</pubDate><description>The round values the company at $400M. It plans to hire. The post Startup raises appeared first on Live.</description>
+<media:content url="https://img.live.example/f.jpg" medium="image"/></item>
+<item><title>Old story</title><link>https://live.example/old</link><guid>live-2</guid><pubDate>Mon, 05 Oct 2026 09:00:00 GMT</pubDate></item>
+</channel></rss>`;
+    const fetched: string[] = [];
+    const fakeFetch = (async (url: string) => {
+      fetched.push(url);
+      return url.includes('live.example') ? new Response(feed, { status: 200 }) : new Response('nope', { status: 503 });
+    }) as unknown as typeof fetch;
+    await addNewsSource(h.db, 'Live Wire', 'https://live.example/feed.xml');
+
+    const r = await refreshLiveNews(h.db, { fetch: fakeFetch, now });
+    expect(r.published).toBe(1);
+    expect(r.errors.some((e) => e.startsWith('AI Wire'))).toBe(true); // one feed failing does not stop the others
+    expect(fetched).toContain('https://live.example/feed.xml');
+
+    const items = await listArticles(h.db, { limit: 10 });
+    const brief = items.find((a) => a.source?.url === 'https://live.example/funding');
+    expect(brief).toMatchObject({
+      title: 'Startup raises $40M for coding agents',
+      category: 'Funding',
+      imageUrl: 'https://img.live.example/f.jpg',
+      source: { name: 'Live Wire', url: 'https://live.example/funding' },
+      author: { slug: 'vigas-wire' },
+    });
+    expect(brief!.dek).toBe('The round values the company at $400M. It plans to hire.');
+    const full = await getArticle(h.db, brief!.slug);
+    expect(full!.body).toContain('[Read the full story on Live Wire](https://live.example/funding)');
+    expect(items.some((a) => a.title === 'Old story')).toBe(false);
+
+    expect((await refreshLiveNews(h.db, { fetch: fakeFetch, now })).published).toBe(0);
   });
 });

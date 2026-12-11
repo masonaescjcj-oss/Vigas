@@ -34,7 +34,7 @@ export class OfflineError extends Error {
 }
 
 /** Rejects after `ms` so a dead server never leaves a screen spinning. */
-export function withTimeout<T>(promise: Promise<T>, ms = 9000): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, ms = 15_000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new OfflineError('The request timed out.')), ms);
     promise.then(

@@ -348,7 +348,7 @@ function NewsRow({ item, index }: { item: NewsListItem; index: number }) {
             {shortTitle(item.title)}
           </T>
         </View>
-        <NewsCover cover={item.cover} variant="thumb" />
+        <NewsCover cover={item.cover} imageUrl={item.imageUrl} variant="thumb" />
       </PressableScale>
     </Animated.View>
   );

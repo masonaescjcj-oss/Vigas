@@ -24,6 +24,7 @@ export const ICONS = {
   check: 'M5 12.5 10 17l9-10',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   regenerate: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+  history: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2',
   plus: 'M12 5v14M5 12h14',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5',
   flame: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z',

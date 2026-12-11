@@ -24,6 +24,9 @@ const schema = z.object({
   stream: z.boolean().optional(),
 });
 
+/** Long answers stream for a while; give the function room to finish and settle billing. */
+export const maxDuration = 300;
+
 const toUsd = (micros: number) => Number((micros / 1_000_000).toFixed(8));
 
 function shouldTryExternalGateway(): boolean {
@@ -115,92 +118,132 @@ export async function POST(req: Request) {
   const started = Date.now();
   const genId = `gen-${randomBase62(24)}`;
   const created = Math.floor(started / 1000);
+  const encoder = new TextEncoder();
+  const systemPrompt = systemParts.join('\n\n') || 'You are Vigas AI, a helpful assistant.';
 
-  try {
-    const out = await executeDynamicCompletion({
-      model,
-      candidates,
-      systemPrompt: systemParts.join('\n\n') || 'You are Vigas AI, a helpful assistant.',
-      turns,
-      maxTokens: 2048,
-    });
+  // Tokens go to the client as the provider produces them, so the answer types out live and a long
+  // answer never waits in silence. The response starts with the first token: when every provider
+  // fails before answering, the client still gets a plain HTTP error. Billing settles at the end.
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const sse = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  let open = true;
+  const write = (raw: string) => {
+    if (!open) return;
+    try {
+      controller.enqueue(encoder.encode(raw));
+    } catch {
+      open = false; // The client went away; the call still finishes so it is billed correctly.
+    }
+  };
+  const send = (payload: unknown) => write(`data: ${JSON.stringify(payload)}\n\n`);
+  const close = () => {
+    if (!open) return;
+    open = false;
+    try {
+      controller.close();
+    } catch {
+      // Already closed.
+    }
+  };
 
-    const promptTokens = out.inputTokens || promptEstimate;
-    const completionTokens = out.outputTokens || Math.max(1, estimateTokens(out.text));
-    const billedMicros = isFree ? 0 : costMicros({ promptTokens, completionTokens }, price);
-    const latencyMs = Date.now() - started;
+  let streaming = false;
+  let markStreaming!: () => void;
+  const firstToken = new Promise<'streaming'>((resolve) => {
+    markStreaming = () => {
+      streaming = true;
+      resolve('streaming');
+    };
+  });
 
-    await settleUsage(db, {
-      holdId,
-      accountId: auth.user.accountId,
-      apiKeyId: null,
-      source: 'chat',
-      modelId: model.id,
-      provider: out.providerSlug,
-      promptTokens,
-      completionTokens,
-      costMicros: billedMicros,
-      latencyMs,
-      status: 'ok',
-    }).catch((err) => console.error('[api/app/chat] settleUsage failed', err));
+  const run = async (): Promise<{ error: string } | null> => {
+    try {
+      const out = await executeDynamicCompletion({
+        model,
+        candidates,
+        systemPrompt,
+        turns,
+        maxTokens: 2048,
+        onDelta: (text) => {
+          send({ id: genId, object: 'chat.completion.chunk', created, model: model.id, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] });
+          if (!streaming) markStreaming();
+        },
+      });
 
-    const encoder = new TextEncoder();
-    const sse = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const send = (payload: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
-        const chunkSize = 48;
-        for (let i = 0; i < out.text.length; i += chunkSize) {
-          send({
-            id: genId,
-            object: 'chat.completion.chunk',
-            created,
-            model: model.id,
-            choices: [{ index: 0, delta: { content: out.text.slice(i, i + chunkSize) }, finish_reason: null }],
-          });
-        }
-        send({
-          id: genId,
-          object: 'chat.completion.chunk',
-          created,
-          model: model.id,
-          choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-          usage: {
-            prompt_tokens: promptTokens,
-            completion_tokens: completionTokens,
-            total_tokens: promptTokens + completionTokens,
-            cost: toUsd(billedMicros),
-          },
-        });
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-        controller.close();
-      },
-    });
+      const promptTokens = out.inputTokens || promptEstimate;
+      const completionTokens = out.outputTokens || Math.max(1, estimateTokens(out.text));
+      const billedMicros = isFree ? 0 : costMicros({ promptTokens, completionTokens }, price);
+      await settleUsage(db, {
+        holdId,
+        accountId: auth.user.accountId,
+        apiKeyId: null,
+        source: 'chat',
+        modelId: model.id,
+        provider: out.providerSlug,
+        promptTokens,
+        completionTokens,
+        costMicros: billedMicros,
+        latencyMs: Date.now() - started,
+        status: 'ok',
+      }).catch((err) => console.error('[api/app/chat] settleUsage failed', err));
 
-    return new Response(sse, {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        'X-Accel-Buffering': 'no',
-        'X-Vigas-Model': model.id,
-        'X-Vigas-Provider': 'vigas-edge',
-      },
-    });
-  } catch (err) {
-    await settleUsage(db, {
-      holdId,
-      accountId: auth.user.accountId,
-      apiKeyId: null,
-      source: 'chat',
-      modelId: model.id,
-      provider: candidates[0]?.pool.slug ?? 'unknown',
-      promptTokens: 0,
-      completionTokens: 0,
-      costMicros: 0,
-      latencyMs: Date.now() - started,
-      status: 'error',
-      errorCode: 'upstream_error',
-    }).catch(() => {});
-    return apiError(502, 'upstream_error', err instanceof Error ? err.message : 'Model request failed.');
+      send({
+        id: genId,
+        object: 'chat.completion.chunk',
+        created,
+        model: model.id,
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        usage: {
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          total_tokens: promptTokens + completionTokens,
+          cost: toUsd(billedMicros),
+        },
+      });
+      write('data: [DONE]\n\n');
+      close();
+      return null;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Model request failed.';
+      await settleUsage(db, {
+        holdId,
+        accountId: auth.user.accountId,
+        apiKeyId: null,
+        source: 'chat',
+        modelId: model.id,
+        provider: candidates[0]?.pool.slug ?? 'unknown',
+        promptTokens: 0,
+        completionTokens: 0,
+        costMicros: 0,
+        latencyMs: Date.now() - started,
+        status: 'error',
+        errorCode: 'upstream_error',
+      }).catch(() => {});
+      if (streaming) {
+        send({ choices: [], error: { code: 'upstream_error', message } });
+        close();
+      }
+      return { error: message };
+    }
+  };
+
+  const first = await Promise.race([firstToken, run()]);
+  if (first !== 'streaming' && first?.error && !streaming) {
+    close();
+    return apiError(502, 'upstream_error', first.error);
   }
+
+  return new Response(sse, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
+      'X-Vigas-Model': model.id,
+      'X-Vigas-Provider': 'vigas-edge',
+    },
+  });
 }

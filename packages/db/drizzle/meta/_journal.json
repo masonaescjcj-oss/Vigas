@@ -8,6 +8,13 @@
       "when": 1795519885212,
       "tag": "0000_vigas_schema_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796990416233,
+      "tag": "0001_short_puff_adder",
+      "breakpoints": true
     }
   ]
 }

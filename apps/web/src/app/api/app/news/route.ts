@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { NEWS_CATEGORIES, type NewsCategory } from '@vigas/core';
 import { getNews } from '@/lib/data';
 import { apiError, publicJson } from '@/lib/http';
+import { scheduleLiveNewsRefresh } from '@/lib/live-news';
 
 const toInt = (v: string | null, fallback: number) => {
   if (v === null || v === '') return fallback;
@@ -23,5 +24,6 @@ export async function GET(req: NextRequest) {
   // Larger pages are capped rather than refused: released app builds ask for more than the cap.
   const limit = Math.min(requested, MAX_NEWS_LIMIT);
   if (!(offset >= 0 && offset <= 100_000)) return apiError(400, 'invalid_request', 'offset must be a non-negative integer.');
+  scheduleLiveNewsRefresh();
   return publicJson(await getNews({ category: category as NewsCategory | null, limit, offset }));
 }

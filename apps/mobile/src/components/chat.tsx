@@ -1,5 +1,5 @@
 import { AUTO_MODEL_ID, formatContext, formatPricePerMillion, groupModelsForPicker, isBonusModel, type ModelListItem } from '@vigas/core';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import Animated, {
   FadeIn,
@@ -70,13 +70,45 @@ export interface AssistantMessageProps {
   canAct: boolean;
 }
 
+/**
+ * Reveals `text` a few characters at a time, like a terminal typing it out. The pace adapts to the
+ * backlog, so a fast stream never falls far behind. Messages that were already complete when they
+ * appeared (restored chats) show at once.
+ */
+export function useTypewriter(text: string, animate: boolean): { shown: string; typing: boolean } {
+  const [count, setCount] = useState(animate ? 0 : text.length);
+  const target = text.length;
+  useEffect(() => {
+    if (count >= target) return;
+    const id = setTimeout(() => {
+      setCount((c) => {
+        const backlog = target - c;
+        let next = Math.min(target, c + Math.max(1, Math.ceil(backlog / 10)));
+        // Never split an emoji's surrogate pair.
+        const code = text.charCodeAt(next - 1);
+        if (code >= 0xd800 && code <= 0xdbff && next < target) next += 1;
+        return next;
+      });
+    }, 22);
+    return () => clearTimeout(id);
+  }, [count, target, text]);
+  const shown = count >= target ? text : text.slice(0, count);
+  return { shown, typing: count < target };
+}
+
+const CURSOR = '▍';
+
 export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwitchModel, canAct }: AssistantMessageProps) {
   const { colors } = useTheme();
   const { t } = useI18n();
   const styles = useStyles();
   const requested = msg.requested ?? AUTO_MODEL_ID;
   const routed = msg.model ? modelSlug(msg.model) : null;
-  const done = msg.status === 'done' || msg.status === 'stopped';
+  // Only answers that arrive while the screen is open type out; restored ones show at once.
+  const [animate] = useState(msg.status === 'streaming');
+  const { shown, typing } = useTypewriter(msg.content, animate);
+  const live = typing || msg.status === 'streaming';
+  const done = (msg.status === 'done' || msg.status === 'stopped') && !typing;
   return (
     <Animated.View entering={FadeIn.duration(220)}>
       <View style={styles.metaRow}>
@@ -92,7 +124,7 @@ export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwit
         </T>
       </View>
       <View style={styles.answer}>
-        {msg.content ? <Markdown text={msg.content} /> : msg.status === 'streaming' ? <TypingDots /> : null}
+        {shown ? <Markdown text={live ? shown + CURSOR : shown} /> : msg.status === 'streaming' ? <TypingDots /> : null}
         {msg.status === 'stopped' ? (
           <T f="mono" size={12} color={colors.ink3}>
             {t('Stopped.')}
@@ -107,7 +139,7 @@ export function AssistantMessage({ msg, costLabel, onShare, onRegenerate, onSwit
           </View>
         ) : null}
       </View>
-      {done || msg.status === 'error' ? (
+      {done || (msg.status === 'error' && !typing) ? (
         <View style={styles.actions}>
           {msg.content ? (
             <IconButton icon="share" iconSize={18} color={colors.ink3} accessibilityLabel={t('Share reply')} onPress={onShare} />
