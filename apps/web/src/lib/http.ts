@@ -42,6 +42,16 @@ export async function readJson<S extends z.ZodType>(
   return { ok: true, data: parsed.data };
 }
 
+/**
+ * Our own front ends on another host that forward `/api/*` here: the web test build of the mobile
+ * app (vigas-app-web.vercel.app). More can be added with TRUSTED_APP_ORIGINS (comma-separated hosts).
+ */
+const TRUSTED_APP_ORIGIN_HOSTS = new Set(
+  ['vigas-app-web.vercel.app', ...(process.env.TRUSTED_APP_ORIGINS ?? '').split(',')]
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
+);
+
 function requestHost(req: Request): string | null {
   return req.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || req.headers.get('host');
 }
@@ -59,6 +69,7 @@ export function originMismatch(req: Request): NextResponse | null {
   } catch {
     return apiError(403, 'bad_origin', 'Cross-site request rejected.');
   }
+  if (TRUSTED_APP_ORIGIN_HOSTS.has(originHost)) return null;
   const host = requestHost(req);
   if (!host || originHost !== host) return apiError(403, 'bad_origin', 'Cross-site request rejected.');
   return null;
