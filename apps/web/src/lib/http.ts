@@ -16,8 +16,11 @@ export function privateJson(body: unknown, init: { status?: number } = {}): Next
 
 /** JSON response for public data that may be cached briefly by browsers and CDNs. */
 export function publicJson(body: unknown, maxAge = 60): NextResponse {
+  // Browsers keep it for maxAge; the CDN keeps it longer and serves a stale copy while it
+  // refreshes, so app traffic rarely reaches a function.
+  const cdn = Math.max(maxAge, 300);
   return NextResponse.json(body, {
-    headers: { 'Cache-Control': `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 5}` },
+    headers: { 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${cdn}, stale-while-revalidate=${cdn * 12}` },
   });
 }
 

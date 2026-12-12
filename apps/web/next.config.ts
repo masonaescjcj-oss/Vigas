@@ -10,10 +10,16 @@ const nextConfig: NextConfig = {
     '/*': ['../../content/articles/**/*', './src/assets/fonts/**/*'],
   },
   cacheLife: {
-    /** Public content (news, leaderboard, prices): served from cache, refreshed every few minutes. */
-    content: { stale: 300, revalidate: 300, expire: 86_400 },
+    /**
+     * Public content (news, leaderboard, prices). Admin edits and new stories refresh it at once
+     * through cache tags, so the timed refresh only has to catch slow drift. Every refresh renders
+     * pages again and costs function CPU, so it runs hourly, not every few minutes.
+     */
+    content: { stale: 300, revalidate: 3_600, expire: 604_800 },
     /** Slower-moving catalogue data (tools directory). */
-    catalog: { stale: 300, revalidate: 900, expire: 86_400 },
+    catalog: { stale: 300, revalidate: 21_600, expire: 604_800 },
+    /** "Live" blocks such as recent sessions. */
+    live: { stale: 60, revalidate: 900, expire: 3_600 },
   },
   async headers() {
     return [

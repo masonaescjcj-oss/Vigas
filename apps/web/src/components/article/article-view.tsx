@@ -53,7 +53,9 @@ const fmtTime = (iso: string, isFa: boolean) =>
 export async function ArticleView({ slug }: { slug: string }) {
   'use cache';
   cacheLife('content');
-  cacheTag('news', `article:${slug}`, 'leaderboard', 'models');
+  // Not tagged 'news': a new story must not render every article again. The related lists
+  // refresh hourly; edits to this article still refresh it at once through its own tag.
+  cacheTag(`article:${slug}`);
 
   const article = await getArticleBySlug(slug);
   if (!article) notFound();

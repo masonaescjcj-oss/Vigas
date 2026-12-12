@@ -121,7 +121,9 @@ const TICKER_CAT_FA: Record<string, string> = {
 async function Ticker({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
   'use cache';
   cacheLife('content');
-  cacheTag('news', 'leaderboard', 'models', 'tools');
+  // The header is on every page. A tag here would make every page render again whenever a
+  // story is published, so the ticker refreshes on its own hourly lifetime instead.
+  cacheTag('models');
   const [feed, models] = await Promise.all([getHomeFeed({ lang }), getModels()]);
   const isFa = lang === 'fa';
   const catBadge = (cat: string) => (isFa ? (TICKER_CAT_FA[cat] ?? cat) : cat.toUpperCase());

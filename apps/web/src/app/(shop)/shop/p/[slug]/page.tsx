@@ -12,7 +12,8 @@ export const instant = false;
 
 async function loadCatalog() {
   'use cache';
-  cacheLife('minutes');
+  // Admin edits and the stock sync refresh the shop through the 'shop' tag.
+  cacheLife('content');
   cacheTag('shop');
   const catalog = await loadStorefrontCatalogWithin(PREVIEW_MODE ? null : getDb());
   return catalog;

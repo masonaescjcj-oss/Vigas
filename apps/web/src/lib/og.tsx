@@ -6,7 +6,8 @@ import { getArticleBySlug, getLeaderboardData, getToolBySlug } from '@/lib/data'
 
 const SIZE = { width: 1200, height: 630 };
 const CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
+  // Social cards are drawn with a font renderer, the costliest work on the site: keep them at the CDN for a week.
+  'Cache-Control': 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800',
 };
 
 type OgFontOption = NonNullable<ConstructorParameters<typeof ImageResponse>[1]>['fonts'];

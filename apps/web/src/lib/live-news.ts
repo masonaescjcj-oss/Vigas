@@ -2,8 +2,11 @@ import { revalidateTag } from 'next/cache';
 import { after } from 'next/server';
 import { getDb, lastLiveNewsRun, refreshLiveNews } from '@vigas/db';
 
-/** How often the outlets' feeds are fetched. */
-const EVERY_MS = 30 * 60_000;
+/**
+ * How often the outlets' feeds are fetched. Each run that publishes refreshes every news page,
+ * so this stays at a few runs a day.
+ */
+const EVERY_MS = 3 * 60 * 60_000;
 
 let running = false;
 let lastCheck = 0;

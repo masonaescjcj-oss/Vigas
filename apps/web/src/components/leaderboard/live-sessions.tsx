@@ -16,10 +16,10 @@ function ago(t: string, isFa: boolean): string {
   return `${m[1]} ${units[m[2]!.toLowerCase()] ?? ''}`.trim();
 }
 
-/** Latest requests across Vigas, anonymized. Re-rendered at most every 30 seconds. */
+/** Latest requests across Vigas, anonymized. Re-rendered at most every 15 minutes. */
 export async function LiveSessions({ lang = 'en' }: { lang?: 'en' | 'fa' } = {}) {
   'use cache';
-  cacheLife({ stale: 30, revalidate: 30, expire: 300 });
+  cacheLife('live');
   cacheTag('sessions');
   const isFa = lang === 'fa';
   const [sessions, models] = await Promise.all([getRecentSessions(), getModels()]);

@@ -202,8 +202,8 @@ export async function getLeaderboardData(category: LeaderboardCategory): Promise
 
 export async function getRecentSessions(): Promise<RecentSession[]> {
   'use cache';
-  // Short-lived so the block feels live, but long enough (expire >= 5 min) to stay in static output.
-  cacheLife({ stale: 30, revalidate: 30, expire: 300 });
+  // A 30-second lifetime made every leaderboard page render again twice a minute.
+  cacheLife('live');
   cacheTag('sessions');
   if (PREVIEW_MODE) return [];
   try {
