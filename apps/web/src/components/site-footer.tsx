@@ -185,7 +185,7 @@ export function SiteFooter({ lang = 'en', altHref }: { lang?: 'en' | 'fa'; altHr
           {isFa ? 'ویگاس' : 'vigas'}
         </div>
         <div
-          className="mn"
+          className="mn vp-footer-base"
           style={{
             display: 'flex',
             justifyContent: 'space-between',

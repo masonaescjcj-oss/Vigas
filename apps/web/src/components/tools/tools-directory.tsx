@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError } from '@vigas/api-client';
 import type { ToolCategory, ToolItem } from '@vigas/core';
 import { api, useSignedInHint } from '@/lib/client/session';
@@ -10,19 +10,11 @@ import { toolImageUrl } from '@/lib/media';
 import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
 import { localizeTool } from '@/lib/tools-fa';
 import { Icon, ToolMark } from '../ui';
+import { CATEGORY_ICONS, faDigits, PRICING_FA, ToolBadges, toRoman } from './tool-bits';
 import { VoteButton, type VoteState } from './vote-button';
 
 type Sort = 'votes' | 'rating' | 'new';
 const PAGE = 40;
-
-const PRICING_FA: Record<string, string> = {
-  Free: 'رایگان',
-  Freemium: 'فریمیوم',
-  Paid: 'پولی',
-  free: 'رایگان',
-  freemium: 'فریمیوم',
-  paid: 'پولی',
-};
 
 export function ToolsDirectory({
   tools,
@@ -33,6 +25,9 @@ export function ToolsDirectory({
   initialSort = 'votes',
   categoryMode = 'filter',
   lang = 'en',
+  layout = 'ranked',
+  hero,
+  aside,
 }: {
   tools: ToolItem[];
   categories: readonly ToolCategory[];
@@ -42,6 +37,12 @@ export function ToolsDirectory({
   initialSort?: Sort;
   categoryMode?: 'filter' | 'link';
   lang?: 'en' | 'fa';
+  /** `index` groups tools by category under a hero; `ranked` is one numbered list. */
+  layout?: 'index' | 'ranked';
+  /** Headline of the index hero, rendered on the server. */
+  hero?: ReactNode;
+  /** Picture beside the index hero (the top-three podium). */
+  aside?: ReactNode;
 }) {
   const isFa = lang === 'fa';
   const router = useRouter();
@@ -75,6 +76,7 @@ export function ToolsDirectory({
     if (sp.get('pricing')) setPricing(sp.get('pricing'));
     if (sp.get('vigas') === '1') setVigasOnly(true);
     /* eslint-enable react-hooks/set-state-in-effect */
+    if (['category', 'q', 'sort', 'pricing', 'vigas'].some((k) => sp.has(k))) document.getElementById('dir')?.scrollIntoView();
   }, [categories]);
 
   // The signed-in user's own votes are fetched live (never from the shared cache).
@@ -136,266 +138,289 @@ export function ToolsDirectory({
     }
   };
 
-  const filtersOn = categoryMode === 'filter' && (pricing || vigasOnly);
+  const num = (n: number) => (isFa ? faDigits(n) : String(n));
+  const filtering = cat !== 'All' || q.trim() !== '' || Boolean(pricing) || vigasOnly || sort !== 'votes';
+  const reset = () => setLimit(PAGE);
 
-  return (
-    <>
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <label className="field" style={{ flex: '1 1 280px', minWidth: 0, height: 46 }}>
-          <Icon name="search" size={17} />
-          <span className="sr-only">{isFa ? 'جستجوی ابزارها' : 'Search tools'}</span>
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setLimit(PAGE);
-            }}
-            placeholder={
-              isFa
-                ? `جستجو بین ${tools.length} ابزار هوش مصنوعی — «کدنویسی»، «ویدیو»، «رایگان»…`
-                : `Search ${tools.length} AI apps — “coding”, “video”, “free”…`
-            }
-            style={{ font: isFa ? '14.5px var(--vg-font-fa)' : '15px var(--vg-font-sans)' }}
-          />
-        </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--vg-ink2)' }}>
-          {isFa ? 'مرتب‌سازی' : 'Sort'}
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            style={{
-              height: 46,
-              borderRadius: 12,
-              background: 'var(--vg-surface)',
-              border: '1px solid var(--vg-line2)',
-              color: 'var(--vg-ink)',
-              padding: '0 12px',
-              font: isFa ? '14px var(--vg-font-fa)' : '14px var(--vg-font-sans)',
-            }}
-          >
-            <option value="votes">{isFa ? 'پررأی‌ترین' : 'Most upvoted'}</option>
-            <option value="rating">{isFa ? 'بالاترین امتیاز' : 'Top rated'}</option>
-            <option value="new">{isFa ? 'جدیدترین' : 'Newest'}</option>
-          </select>
-        </label>
-      </div>
-      <div role="group" aria-label={isFa ? 'فیلترهای دسته‌بندی و ابزارها' : 'Category and app filters'} className="scroll-x" style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
-        {(['All', ...categories] as const).map((c) =>
-          categoryMode === 'link' ? (
-            <Link
-              key={c}
-              href={c === 'All' ? '/tools#dir' : `/tools/category/${c.toLowerCase()}`}
-              className="chip"
-              aria-current={cat === c ? 'page' : undefined}
-              style={{ minHeight: 36, padding: '0 14px' }}
-            >
-              {catLabel(c)}
-            </Link>
-          ) : (
-            <button
-              key={c}
-              type="button"
-              className="chip"
-              aria-pressed={cat === c}
-              onClick={() => {
-                setCat(c);
-                setLimit(PAGE);
-              }}
-              style={{ minHeight: 36, padding: '0 14px' }}
-            >
-              {catLabel(c)}
-            </button>
-          ),
+  const voteButton = (t: ToolItem) => <VoteButton name={t.name} state={stateOf(t)} busy={busy === t.slug} onClick={() => vote(t)} lang={lang} />;
+
+  const nameLink = (t: ToolItem) => (
+    <Link href={`/tools/${t.slug}`}>
+      <bdi dir="ltr">{t.name}</bdi>
+    </Link>
+  );
+
+  const shot = (t: ToolItem) => {
+    const src = toolImageUrl(t.slug, t.imageUrl);
+    return (
+      <Link href={`/tools/${t.slug}`} className="shot" tabIndex={-1} aria-hidden="true">
+        {src ? (
+          <img src={src} alt={isFa ? `نمای ${t.name} در دسته ${catLabel(t.category)}` : `${t.name} — ${t.category} AI app screenshot`} width={640} height={360} loading="lazy" />
+        ) : (
+          <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={96} radius={26} fontSize={40} />
         )}
-        {categoryMode === 'filter' && (
+      </Link>
+    );
+  };
+
+  const feature = (t: ToolItem) => (
+    <article key={t.slug} className="vp-card vp-feat vp-hover">
+      {shot(t)}
+      <div className="body">
+        <div className="top">
+          <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={60} radius={16} fontSize={26} />
+          <div className="who">
+            <h3>{nameLink(t)}</h3>
+            <ToolBadges tool={t} lang={lang} />
+          </div>
+          {voteButton(t)}
+        </div>
+        <p>{localizeTool(t, lang).tagline}</p>
+      </div>
+    </article>
+  );
+
+  const row = (t: ToolItem) => (
+    <li key={t.slug} className="vp-card vp-row vp-hover">
+      <Link href={`/tools/${t.slug}`} className="main">
+        <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={52} radius={14} fontSize={22} />
+        <span className="who">
+          <span className="line">
+            <h3>
+              <bdi dir="ltr">{t.name}</bdi>
+            </h3>
+            <ToolBadges tool={t} lang={lang} pricing={false} />
+          </span>
+          <span className="tagline">{localizeTool(t, lang).tagline}</span>
+        </span>
+      </Link>
+      {voteButton(t)}
+    </li>
+  );
+
+  const chips = (
+    <div role="group" aria-label={isFa ? 'فیلترهای دسته‌بندی و ابزارها' : 'Category and app filters'} className="vp-chips">
+      {(['All', ...categories] as const).map((c) => {
+        const content = (
           <>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={pricing === 'free'}
-              onClick={() => {
-                setPricing((p) => (p === 'free' ? null : 'free'));
-                setLimit(PAGE);
-              }}
-              style={{ minHeight: 36, padding: '0 14px' }}
-            >
-              {isFa ? 'رایگان / فریمیوم' : 'Free / Freemium'}
-            </button>
-            <button
-              type="button"
-              className="chip"
-              aria-pressed={vigasOnly}
-              onClick={() => {
-                setVigasOnly((v) => !v);
-                setLimit(PAGE);
-              }}
-              style={{ minHeight: 36, padding: '0 14px' }}
-            >
-              {isFa ? 'API ویگاس' : 'Vigas API'}
-            </button>
+            {c !== 'All' && <Icon name={CATEGORY_ICONS[c]} size={17} />}
+            {catLabel(c)}
           </>
-        )}
-        {filtersOn && pricing && pricing !== 'free' && (
+        );
+        return categoryMode === 'link' ? (
+          <Link key={c} href={c === 'All' ? '/tools#dir' : `/tools/category/${c.toLowerCase()}`} className="vp-chip" aria-current={cat === c ? 'page' : undefined}>
+            {content}
+          </Link>
+        ) : (
           <button
+            key={c}
             type="button"
-            className="chip"
+            className="vp-chip"
+            aria-pressed={cat === c}
             onClick={() => {
-              setPricing(null);
-              setVigasOnly(false);
+              setCat(c);
+              reset();
             }}
-            style={{ minHeight: 36, padding: '0 14px', color: 'var(--vg-orange-text)', borderColor: 'var(--vg-orange-edge)' }}
           >
-            {isFa ? `ابزارهای ${pricingLabel(pricing)}` : `${pricing} tools`}
-            <Icon name="x" size={13} />
-            <span className="sr-only">{isFa ? 'حذف فیلتر' : 'Clear filter'}</span>
+            {content}
           </button>
-        )}
-      </div>
+        );
+      })}
+      <button
+        type="button"
+        className="vp-chip"
+        aria-pressed={pricing?.toLowerCase() === 'free'}
+        onClick={() => {
+          setPricing((p) => (p ? null : 'free'));
+          reset();
+        }}
+      >
+        {isFa ? 'رایگان / فریمیوم' : 'Free / Freemium'}
+      </button>
+      <button
+        type="button"
+        className="vp-chip"
+        aria-pressed={vigasOnly}
+        onClick={() => {
+          setVigasOnly((v) => !v);
+          reset();
+        }}
+      >
+        {isFa ? 'API ویگاس' : 'Vigas API'}
+      </button>
+      {pricing && pricing.toLowerCase() !== 'free' && (
+        <button type="button" className="vp-chip" aria-pressed onClick={() => setPricing(null)}>
+          {isFa ? `ابزارهای ${pricingLabel(pricing)}` : `${pricing} tools`}
+          <Icon name="x" size={13} />
+          <span className="sr-only">{isFa ? 'حذف فیلتر' : 'Clear filter'}</span>
+        </button>
+      )}
+    </div>
+  );
+
+  const sortSelect = (
+    <label className="vp-sort">
+      <span>{isFa ? 'مرتب‌سازی' : 'Sort'}</span>
+      <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+        <option value="votes">{isFa ? 'پررأی‌ترین' : 'Most upvoted'}</option>
+        <option value="rating">{isFa ? 'بالاترین امتیاز' : 'Top rated'}</option>
+        <option value="new">{isFa ? 'جدیدترین' : 'Newest'}</option>
+      </select>
+    </label>
+  );
+
+  const search = (
+    <form
+      role="search"
+      className="vp-search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        document.getElementById('dir')?.scrollIntoView({ behavior: 'smooth' });
+      }}
+    >
+      <Icon name="search" size={20} />
+      <label className="sr-only" htmlFor="tool-search">
+        {isFa ? 'جستجوی ابزارها' : 'Search tools'}
+      </label>
+      <input
+        id="tool-search"
+        type="search"
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          reset();
+        }}
+        placeholder={isFa ? `جستجو بین ${num(tools.length)} ابزار، مثلاً «ویدیو»` : `Search ${tools.length} tools, e.g. “video”`}
+      />
+    </form>
+  );
+
+  const status = (
+    <>
       {error && (
-        <p className="notice err" role="alert" style={{ marginTop: 0 }}>
+        <p className="notice err" role="alert">
           {error}
         </p>
       )}
       <p className="sr-only" role="status">
-        {isFa ? `${rows.length} ابزار نمایش داده شد` : `${rows.length} tools shown`}
+        {isFa ? `${num(rows.length)} ابزار نمایش داده شد` : `${rows.length} tools shown`}
       </p>
-      {rows.length === 0 ? (
-        <p style={{ padding: '40px 0', textAlign: 'center', color: 'var(--vg-ink2)' }}>
-          {isFa ? 'ابزاری با این مشخصات پیدا نشد. عبارت یا دسته دیگری را امتحان کنید.' : 'No tools match. Try another search or category.'}
-        </p>
-      ) : (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(290px,100%),1fr))', gap: 16 }}>
-          {rows.slice(0, limit).map((t) => {
-            const st = stateOf(t);
-            const previewUrl = toolImageUrl(t.slug, t.imageUrl);
-            const localized = localizeTool(t, lang);
-            return (
-              <li key={t.slug} className="lift card" style={{ borderRadius: 18, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                {previewUrl && (
-                  <Link href={`/tools/${t.slug}`} className="tool-thumb" aria-label={isFa ? `مشاهده جزئیات ${t.name}` : `Open ${t.name} details`}>
-                    <img
-                      src={previewUrl}
-                      alt={isFa ? `تصویر واقعی رابط کاربری ${t.name} در دسته ${catLabel(t.category)}` : `${t.name} — ${t.category} AI app screenshot`}
-                      width={640}
-                      height={360}
-                      loading="lazy"
-                    />
-                  </Link>
-                )}
-                <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-                  <div style={{ display: 'flex', gap: 11, alignItems: 'flex-start' }}>
-                    <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={42} radius={11} fontSize={18} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <Link href={`/tools/${t.slug}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {t.name}
-                        </Link>
-                        {t.runsOnVigas && <Icon name="verified" size={14} style={{ color: 'var(--vg-blue)' }} label={isFa ? 'متصل به API ویگاس' : 'Runs on the Vigas API'} />}
-                      </h3>
-                      <p
-                        dir={isFa ? 'rtl' : 'ltr'}
-                        style={{
-                          margin: '4px 0 0',
-                          color: 'var(--vg-ink2)',
-                          fontSize: 13.5,
-                          lineHeight: isFa ? 1.65 : 1.45,
-                          textAlign: isFa ? 'right' : undefined,
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden',
-                        }}
-                      >
-                        {localized.tagline}
-                      </p>
-                    </div>
-                    <VoteButton name={t.name} state={st} busy={busy === t.slug} onClick={() => vote(t)} lang={lang} />
-                  </div>
-                  <details style={{ borderTop: '1px solid var(--vg-line)', paddingTop: 8 }}>
-                    <summary
-                      style={{
-                        listStyle: 'none',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: 12.5,
-                        color: 'var(--vg-ink3)',
-                        fontWeight: 500,
-                      }}
-                    >
-                      <span>{isFa ? 'توضیحات بیشتر و ویژگی‌ها' : 'More details & highlights'}</span>
-                      <Icon name="chevDown" size={13} style={{ color: 'var(--vg-ink3)' }} />
-                    </summary>
-                    <p
-                      dir={isFa ? 'rtl' : 'ltr'}
-                      style={{
-                        margin: '8px 0 6px',
-                        fontSize: 12.8,
-                        lineHeight: isFa ? 1.75 : 1.55,
-                        color: 'var(--vg-ink2)',
-                      }}
-                    >
-                      {localized.description}
-                    </p>
-                    {localized.highlights.length > 0 && (
-                      <ul
-                        style={{
-                          margin: '4px 0 6px',
-                          paddingInlineStart: 16,
-                          fontSize: 12.2,
-                          lineHeight: isFa ? 1.7 : 1.5,
-                          color: 'var(--vg-ink3)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 2,
-                        }}
-                      >
-                        {localized.highlights.map((h) => (
-                          <li key={h}>{h}</li>
-                        ))}
-                      </ul>
-                    )}
-                    <Link href={`/tools/${t.slug}`} style={{ fontSize: 12.5, color: 'var(--vg-orange-text)', fontWeight: 600 }}>
-                      {isFa ? `مشاهده بررسی کامل ${t.name} ←` : `Read full ${t.name} review →`}
-                    </Link>
-                  </details>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 'auto', paddingTop: 2 }}>
-                    <Link href={`/tools/category/${t.category.toLowerCase()}`} className="pill" style={{ color: 'var(--vg-ink2)' }}>
-                      {catLabel(t.category)}
-                    </Link>
-                    <span className="pill" style={{ color: t.pricing === 'Free' ? 'var(--vg-green)' : undefined }}>
-                      {pricingLabel(t.pricing)}
-                    </span>
-                    {t.runsOnVigas && (
-                      <Link href="/tools/collection/vigas-api" className="pill" style={{ background: 'var(--vg-orange-soft)', color: 'var(--vg-orange-text)' }}>
-                        {isFa ? 'API ویگاس' : 'Vigas API'}
-                      </Link>
-                    )}
-                    {t.isNew && (
-                      <span className="pill" style={{ color: 'var(--vg-sand)' }}>
-                        {isFa ? 'جدید' : 'New'}
-                      </span>
-                    )}
-                    <span className="mn" dir="ltr" style={{ marginInlineStart: 'auto', fontSize: 12, color: 'var(--vg-sand)' }}>
-                      <span aria-hidden="true">★</span> {t.rating.toFixed(1)}
-                      <span className="sr-only">{isFa ? ' از ۵' : ' out of 5'}</span>
-                    </span>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {rows.length > limit && (
-        <div style={{ textAlign: 'center', marginTop: 24 }}>
-          <button type="button" className="btn gh" onClick={() => setLimit((l) => l + PAGE)}>
-            {isFa ? `نمایش ${Math.min(PAGE, rows.length - limit)} مورد بیشتر` : `Show ${Math.min(PAGE, rows.length - limit)} more`}
-          </button>
+    </>
+  );
+
+  const empty = (
+    <p className="vp-empty">{isFa ? 'ابزاری با این مشخصات پیدا نشد. عبارت یا دسته دیگری را امتحان کنید.' : 'No tools match. Try another search or category.'}</p>
+  );
+
+  const more = rows.length > limit && (
+    <div style={{ textAlign: 'center', marginTop: 28 }}>
+      <button type="button" className="vp-btn vp-btn-ghost vp-btn-sm" onClick={() => setLimit((l) => l + PAGE)}>
+        {isFa ? `نمایش ${num(Math.min(PAGE, rows.length - limit))} مورد بیشتر` : `Show ${Math.min(PAGE, rows.length - limit)} more`}
+      </button>
+    </div>
+  );
+
+  if (layout === 'index') {
+    return (
+      <>
+        <section className="vp-hero vp-hero-tools">
+          <div className="vp-wrap vp-hero-grid">
+            <div className="vp-hero-copy">
+              {hero}
+              {search}
+              {q.trim() !== '' && (
+                <p className="vp-found">
+                  <a href="#dir">{isFa ? `${num(rows.length)} نتیجه — دیدن` : `${rows.length} results — see them`}</a>
+                </p>
+              )}
+            </div>
+            {aside}
+          </div>
+        </section>
+        <div id="dir" className="vp-band vp-filterbar">
+          <div className="vp-wrap">
+            {chips}
+            {sortSelect}
+          </div>
         </div>
+        <div className="vp-wrap">
+          {status}
+          {rows.length === 0 ? (
+            empty
+          ) : filtering ? (
+            <div className="vp-sec">
+              <div className="vp-results">{rows.slice(0, limit).map(feature)}</div>
+              {more}
+            </div>
+          ) : (
+            categories.map((c) => {
+              const list = rows.filter((t) => t.category === c);
+              const [first, ...rest] = list;
+              if (!first) return null;
+              return (
+                <section key={c} className="vp-sec" aria-labelledby={`cat-${c}`}>
+                  <div className="vp-cat-head">
+                    <span className="ico">
+                      <Icon name={CATEGORY_ICONS[c]} size={24} />
+                    </span>
+                    <h2 id={`cat-${c}`} className="vp-h3">
+                      {catLabel(c)}
+                    </h2>
+                    <span className="count">{isFa ? `${num(list.length)} ابزار` : `${list.length} ${list.length === 1 ? 'tool' : 'tools'}`}</span>
+                    <span className="rule" />
+                    <Link href={`/tools/category/${c.toLowerCase()}`} className="vp-link">
+                      {isFa ? 'دیدن دسته' : 'See category'}
+                    </Link>
+                  </div>
+                  <div className={`vp-cat-grid${rest.length === 1 ? ' pair' : ''}`}>
+                    {feature(first)}
+                    {rest.length === 1 ? feature(rest[0]!) : <ul className={`vp-cat-rows${rest.length > 2 ? ' two' : ''}`}>{rest.map(row)}</ul>}
+                  </div>
+                </section>
+              );
+            })
+          )}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="vp-toolbar">
+        {chips}
+        <div className="tools">
+          {search}
+          {sortSelect}
+        </div>
+      </div>
+      {status}
+      {rows.length === 0 ? (
+        empty
+      ) : (
+        <ol className="vp-ranked">
+          {rows.slice(0, limit).map((t, i) => (
+            <li key={t.slug} className="vp-card vp-rank vp-hover" data-place={i < 1 ? 'first' : i < 3 ? 'podium' : undefined}>
+              <span className="num" dir="ltr" aria-hidden="true">
+                {toRoman(i + 1)}
+              </span>
+              <div className="body">
+                <div className="top">
+                  <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={56} radius={15} fontSize={24} />
+                  <div className="who">
+                    <h2>{nameLink(t)}</h2>
+                    <ToolBadges tool={t} lang={lang} />
+                  </div>
+                  {voteButton(t)}
+                </div>
+                <p>{localizeTool(t, lang).tagline}</p>
+              </div>
+              {shot(t)}
+            </li>
+          ))}
+        </ol>
       )}
+      {more}
     </>
   );
 }

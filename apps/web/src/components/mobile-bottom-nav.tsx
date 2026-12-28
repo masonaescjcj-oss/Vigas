@@ -22,7 +22,7 @@ const HIDDEN_PREFIXES = ['/embed', '/signin', '/signup', '/auth', '/fa-app/signi
 
 /**
  * Unified Context-Aware Floating Glass Bottom Dock (mobile `<= 860px`).
- * - ONLY shown when the user is signed in (logged-out visitors should never see Wallet / API Keys tabs).
+ * - Signed-out visitors get Home, Models, Tools, News and Chat; they never see Wallet / API Keys tabs.
  * - Inside `/admin/*`: transforms into the Admin Control Plane dock (Providers, Models, Users, Content, Exit App).
  * - Hidden on `/chat` (which uses its own slim top Return Rail so the chat composer is never obstructed).
  */
@@ -33,7 +33,9 @@ export function MobileBottomNav() {
   const [isFa, setIsFa] = useState(false);
 
   const hiddenRoute = HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
-  const shouldRender = signedIn && !hiddenRoute;
+  const inAccount = ['/admin', '/dashboard'].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // Visitors get the public dock; the account dock (keys, wallet) needs a session.
+  const shouldRender = !hiddenRoute && (signedIn || !inAccount);
 
   useEffect(() => {
     const syncHash = () => setHash(window.location.hash.replace(/^#/, '').toLowerCase());
@@ -42,7 +44,8 @@ export function MobileBottomNav() {
         document.documentElement.lang === 'fa' ||
         document.documentElement.dir === 'rtl' ||
         document.cookie.includes('vg_lang=fa') ||
-        Boolean(document.querySelector('[lang="fa"][dir="rtl"]'));
+        // The page wrapper, not the "فارسی" links that English pages also carry.
+        Boolean(document.querySelector('div[lang="fa"][dir="rtl"]'));
       const pathFa = pathname === '/fa' || pathname.startsWith('/news/fa') || pathname.startsWith('/fa-app');
       setIsFa(docFa || pathFa);
     };
@@ -69,7 +72,17 @@ export function MobileBottomNav() {
 
   const inAdmin = pathname === '/admin' || pathname.startsWith('/admin/');
 
-  const items: DockItem[] = inAdmin
+  const publicItems: DockItem[] = [
+    { id: 'home', href: isFa ? '/fa' : '/', en: 'Home', fa: 'خانه', icon: 'home' },
+    { id: 'models', href: '/models', en: 'Models', fa: 'مدل‌ها', icon: 'cpu' },
+    { id: 'tools', href: '/tools', en: 'Tools', fa: 'ابزارها', icon: 'grid' },
+    { id: 'news', href: isFa ? '/news/fa' : '/news', en: 'News', fa: 'اخبار', icon: 'text' },
+    { id: 'chat', href: '/chat', en: 'Chat', fa: 'چت', icon: 'chat' },
+  ];
+
+  const items: DockItem[] = !signedIn
+    ? publicItems
+    : inAdmin
     ? [
         { id: 'adm_providers', href: '/admin/providers', en: 'Providers', fa: 'ارائه‌دهنده', icon: 'key' },
         { id: 'adm_models', href: '/admin/models', en: 'Models', fa: 'مدل‌ها', icon: 'cpu' },
@@ -101,6 +114,9 @@ export function MobileBottomNav() {
       }
       return false;
     }
+    if (item.id === 'home') return pathname === '/' || pathname === '/fa';
+    if (item.id === 'tools') return pathname.startsWith('/tools') || pathname.startsWith('/fa-app/tools');
+    if (item.id === 'news') return pathname.startsWith('/news');
     if (item.id === 'chat') return pathname.startsWith('/chat');
     if (item.id === 'keys') return pathname === '/dashboard' && (hash === 'keys' || hash === 'connect' || hash === 'overview' || hash === '');
     if (item.id === 'wallet') return pathname === '/dashboard' && hash === 'credits';
@@ -133,7 +149,7 @@ export function MobileBottomNav() {
     <nav
       aria-label={inAdmin ? (isFa ? 'ناوبری پنل ادمین' : 'Admin navigation') : isFa ? 'ناوبری موبایل' : 'Mobile navigation'}
       dir={isFa ? 'rtl' : 'ltr'}
-      className={`vg-bnav${isFa ? ' fa-ui' : ''}`}
+      className={`vg-bnav${signedIn ? '' : ' public'}${isFa ? ' fa-ui' : ''}`}
     >
       <div className="vg-bnav-inner">
         {items.map((item) => {
@@ -141,7 +157,7 @@ export function MobileBottomNav() {
           const content = (
             <>
               <Icon name={item.icon} size={19} />
-              {active && <span className="vg-bnav-lbl">{isFa ? item.fa : item.en}</span>}
+              {(active || !signedIn) && <span className="vg-bnav-lbl">{isFa ? item.fa : item.en}</span>}
             </>
           );
 

@@ -7,6 +7,7 @@ import { SITE_NAME, SITE_URL } from '@/lib/env';
 import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
 import { DEFAULT_DESCRIPTION } from '@/lib/seo';
 import './globals.css';
+import './premium.css';
 
 const serif = Instrument_Serif({
   weight: '400',
@@ -23,7 +24,7 @@ const display = Bricolage_Grotesque({
 });
 const sans = Geist({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const mono = Geist_Mono({ subsets: ['latin'], variable: '--font-mono', display: 'swap' });
-const fa = Vazirmatn({ subsets: ['arabic', 'latin'], weight: ['400', '500', '700', '800'], variable: '--font-fa', display: 'swap' });
+const fa = Vazirmatn({ subsets: ['arabic', 'latin'], weight: ['400', '500', '700', '800', '900'], variable: '--font-fa', display: 'swap' });
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
