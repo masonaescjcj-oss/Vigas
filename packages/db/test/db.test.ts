@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { usdToMicros } from '@vigas/core';
+import { seedEndpoints, seedModels, seedTools } from '@vigas/core/seed';
 import { hashPassword } from '@vigas/core/server';
 import {
   authenticateApiKey,
@@ -46,9 +47,7 @@ let h: DbHandle;
 
 beforeAll(async () => {
   h = createDb(url, { max: 5 });
-  await h.db.execute(sql`drop schema if exists public cascade`);
-  await h.db.execute(sql`drop schema if exists drizzle cascade`);
-  await h.db.execute(sql`create schema public`);
+  await h.db.execute(sql`drop schema if exists vigas cascade`);
   await migrateDatabase(h.db);
   await seedDatabase(h.db, { demoUser: { email: 'demo@vigas.ai', password: 'demo-password-1' } });
   // Seeding twice must be safe.
@@ -65,8 +64,9 @@ async function newUser(email: string) {
 
 describe('catalogue and content', () => {
   it('serves seeded models, endpoints, news, tools and leaderboards', async () => {
-    expect((await listModels(h.db)).length).toBe(25);
-    expect((await listEndpoints(h.db)).filter((e) => e.modelId === 'deepseek/v4.1-flash')).toHaveLength(2);
+    expect((await listModels(h.db)).length).toBe(seedModels.length);
+    const flash = (e: { modelId: string }) => e.modelId === 'deepseek/v4.1-flash';
+    expect((await listEndpoints(h.db)).filter(flash)).toHaveLength(seedEndpoints.filter(flash).length);
     const news = await listArticles(h.db, { limit: 5 });
     expect(news).toHaveLength(5);
     expect(news[0]!.publishedAt >= news[1]!.publishedAt).toBe(true);
@@ -75,7 +75,8 @@ describe('catalogue and content', () => {
     expect(article?.body.length).toBeGreaterThan(20);
     expect(await getArticle(h.db, 'does-not-exist')).toBeNull();
     const coding = await listTools(h.db, { category: 'Coding' });
-    expect(coding.map((t) => t.slug)).toEqual(['cursor', 'claude-code', 'openai-codex', 'opencode', 'windsurf', 'v0', 'kilo-code']);
+    const codingByVotes = seedTools.filter((t) => t.category === 'Coding').sort((a, b) => b.votes - a.votes);
+    expect(coding.map((t) => t.slug)).toEqual(codingByVotes.map((t) => t.slug));
     expect((await listTools(h.db, { q: 'video' })).map((t) => t.slug)).toContain('runway');
     const lb = await getLeaderboard(h.db, 'overall');
     expect(lb.entries[0]!.modelId).toBe('anthropic/claude-fable-5.2');

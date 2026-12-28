@@ -54,9 +54,7 @@ describe('pipeline', () => {
     if ((await admin`select 1 from pg_database where datname = ${DB_NAME}`).length === 0) await admin.unsafe(`create database ${DB_NAME}`);
     await admin.end();
     h = createDb(ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`), { max: 3 });
-    await h.db.execute(sql`drop schema if exists public cascade`);
-    await h.db.execute(sql`drop schema if exists drizzle cascade`);
-    await h.db.execute(sql`create schema public`);
+    await h.db.execute(sql`drop schema if exists vigas cascade`);
     await migrateDatabase(h.db);
     await adminSaveAuthor(h.db, { slug: 'vigas-newsroom', name: 'Vigas Newsroom', role: 'Newsroom', color: '#FF6A1A' });
   }, 60_000);

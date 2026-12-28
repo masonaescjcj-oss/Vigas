@@ -31,9 +31,7 @@ beforeAll(async () => {
   if ((await admin`select 1 from pg_database where datname = ${DB_NAME}`).length === 0) await admin.unsafe(`create database ${DB_NAME}`);
   await admin.end();
   h = createDb(url, { max: 3 });
-  await h.db.execute(sql`drop schema if exists public cascade`);
-  await h.db.execute(sql`drop schema if exists drizzle cascade`);
-  await h.db.execute(sql`create schema public`);
+  await h.db.execute(sql`drop schema if exists vigas cascade`);
   await migrateDatabase(h.db);
   await seedDatabase(h.db);
 }, 60_000);
