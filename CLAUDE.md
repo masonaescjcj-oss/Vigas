@@ -50,7 +50,7 @@ pnpm + Turborepo monorepo (`node-linker=hoisted` for React Native). Roadmap and 
 | Developers' API keys | gateway `/v1/*` | gateway, real streaming | ledger |
 | Developers' API keys | web `/v1/*` | web router; the reply is chunked only after it is complete | ledger |
 | Android chat | `/api/app/chat` | gateway if configured, else web router | ledger |
-| Web `/chat` | `/api/app/chat-ask` | web router, no streaming | **not the ledger** (separate promo credit, `lib/welcome-wallet.ts`) |
+| Web `/chat` | `/api/app/chat-ask` | web router, no streaming | ledger (`lib/billing-account.ts` resolves the account) |
 
 Upstream providers, keys, models and prices are editable at `/admin/providers` and `/admin/models` (stored in Postgres, keys encrypted with `UPSTREAM_KEYS_SECRET`), with env variables as fallback.
 
@@ -78,7 +78,7 @@ Workspace packages export TypeScript source (no build step); the gateway bundles
 - Local DB: `pnpm db:up` (Postgres 16 on port 5433, data in `.pgdata`, no Docker), then `pnpm db:migrate && pnpm db:seed`. Demo login `demo@vigas.ai` / `vigas-demo-2026`.
 - `pnpm dev`, `pnpm typecheck`, `pnpm test`, `pnpm build`. Tests need Postgres: db tests use `vigas_test`, gateway tests create `vigas_gateway_test`. Each run drops the `vigas` schema in its test database, so never point the `TEST_*` URLs at real data.
 - All tables live in the Postgres schema `vigas`. Core schema change: edit `packages/db/src/schema.ts`, run `pnpm db:generate`, commit the SQL in `packages/db/drizzle/`, **and** mirror it in `packages/db/src/bootstrap.ts` (the DDL used on serverless). Store tables are only in `shop.ts` / `shop-engagement.ts`.
-- In raw SQL, qualify table names (`"vigas"."tool_votes"`). Some existing queries don't, and they only work where `search_path` includes `vigas` (locally it does, because the DB user is named `vigas`).
+- In raw SQL, qualify table names (interpolate the drizzle table, `from ${toolVotes} tv`, or write `"vigas"."tool_votes"`). Locally unqualified names work because the DB user is named `vigas`; in production they may not. Tests connect with `search_path=public` to catch this.
 - New API key: `pnpm --filter @vigas/db create-key <email> [name]`.
 - News pipeline: `pnpm --filter @vigas/db ingest-news` (feeds in `NEWS_FEEDS`; drafting needs `NEWS_DRAFT_ACCOUNT_ID` + `INTERNAL_SERVICE_TOKEN`).
 - Admin UI at `/admin` for users with `role = 'admin'`. The "Sign in with Vigas" consent page is `/auth` (see `docs/SIGN-IN-WITH-VIGAS.md`).

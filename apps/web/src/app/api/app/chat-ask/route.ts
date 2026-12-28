@@ -1,15 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { costMicros as computeTokenCostMicros } from '@vigas/core';
-import { getRequestAuth } from '@/lib/auth';
+import { costMicros as computeTokenCostMicros, estimateMaxCostMicros, estimateTokens } from '@vigas/core';
+import { getAccount, getDb, reserveCredits, settleUsage } from '@vigas/db';
+import { resolveSpender } from '@/lib/billing-account';
 import { executeDynamicCompletion, loadDynamicRoutingState, resolveDynamicModelRoute } from '@/lib/dynamic-router';
 import { apiError, rateLimit, readJson } from '@/lib/http';
-import {
-  debitPromoWallet,
-  readPromoWalletFromRequest,
-  setPromoWalletCookie,
-  verifySupabaseBearerUser,
-} from '@/lib/welcome-wallet';
 
 const turnSchema = z.object({
   role: z.enum(['user', 'assistant']),
@@ -24,6 +19,7 @@ const requestSchema = z.object({
 });
 
 const FOLLOW_UP_MARKER = '###FOLLOWUPS###';
+const MAX_TOKENS = 2048;
 
 const SYSTEM_PROMPT = [
   'You are Vigas AI, a fast, helpful general and coding assistant.',
@@ -45,21 +41,25 @@ function splitFollowUps(raw: string): { text: string; followUps: string[] } {
   return { text: text || raw.trim(), followUps };
 }
 
+function billingUnavailable() {
+  return apiError(503, 'billing_unavailable', 'Paid models are unavailable while billing is offline. Switch to a Free model.');
+}
+
 /**
  * Dynamic multi-provider chat endpoint used by `/chat` (web & mobile).
  * Reads live models, retail pricing (Free vs Paid), endpoints, and encrypted upstream provider pools
  * directly from Postgres (+ env fallback) so adding/editing providers, keys, models, or prices in
  * `/admin` works immediately with zero code changes or app updates.
+ *
+ * Paid models are billed to the user's ledger account: the maximum cost is reserved before the
+ * upstream call and the real cost settled after it.
  */
 export async function POST(req: Request) {
-  const pgAuth = await getRequestAuth(req).catch(() => null);
-  const supaUser = pgAuth ? null : await verifySupabaseBearerUser(req);
-  const userId = pgAuth?.user.id ?? supaUser?.id ?? null;
-  if (!userId) {
-    return apiError(401, 'unauthorized', 'Please sign in to chat with Vigas models.');
-  }
+  const spender = await resolveSpender(req);
+  if (spender instanceof Response) return spender;
+  const { accountId } = spender;
 
-  const limited = rateLimit(`chat-ask:${userId}`, 30, 60_000);
+  const limited = rateLimit(`chat-ask:${spender.userId}`, 30, 60_000);
   if (limited) return limited;
 
   const parsed = await readJson(req, requestSchema);
@@ -83,19 +83,58 @@ export async function POST(req: Request) {
     );
   }
 
-  const walletState = readPromoWalletFromRequest(req, userId);
-  if (!isFree && walletState.bal <= 0) {
-    return apiError(
-      402,
-      'insufficient_credits',
-      'Your credit balance is empty. Top up in Dashboard or switch to a Free model.',
-    );
-  }
-
   const turns: Array<{ role: 'user' | 'assistant'; content: string }> = [
     ...(parsed.data.history ?? []).slice(-16),
     { role: 'user', content: parsed.data.prompt },
   ];
+
+  const price = {
+    inputPerMillionMicros: model.inputPerMillionMicros,
+    outputPerMillionMicros: model.outputPerMillionMicros,
+  };
+  const promptEstimate = turns.reduce((n, t) => n + estimateTokens(t.content) + 4, estimateTokens(SYSTEM_PROMPT) + 4);
+
+  // A hold is what makes a paid call chargeable; without one only free models may run.
+  let holdId: string | null = null;
+  if (accountId) {
+    const reserve = isFree ? 0 : estimateMaxCostMicros(price, promptEstimate, MAX_TOKENS);
+    try {
+      holdId = await reserveCredits(getDb(), accountId, reserve);
+    } catch (err) {
+      console.error('[api/app/chat-ask] reserveCredits failed', err);
+      if (!isFree) return billingUnavailable();
+    }
+    if (!holdId && !isFree) {
+      return apiError(
+        402,
+        'insufficient_credits',
+        'Your credit balance is too low for this model. Top up in Dashboard or switch to a Free model.',
+      );
+    }
+  } else if (!isFree) {
+    return billingUnavailable();
+  }
+
+  const started = Date.now();
+  const settle = async (usage: {
+    provider: string;
+    promptTokens: number;
+    completionTokens: number;
+    costMicros: number;
+    status: 'ok' | 'error';
+  }) => {
+    if (!accountId || !holdId) return;
+    await settleUsage(getDb(), {
+      ...usage,
+      holdId,
+      accountId,
+      apiKeyId: null,
+      source: 'chat',
+      modelId: model.id,
+      latencyMs: Date.now() - started,
+      errorCode: usage.status === 'error' ? 'upstream_error' : null,
+    }).catch((err) => console.error('[api/app/chat-ask] settleUsage failed', err));
+  };
 
   try {
     const out = await executeDynamicCompletion({
@@ -103,25 +142,17 @@ export async function POST(req: Request) {
       candidates,
       systemPrompt: SYSTEM_PROMPT,
       turns,
-      maxTokens: 2048,
+      maxTokens: MAX_TOKENS,
     });
 
     const { text, followUps } = splitFollowUps(out.text);
-    const costMicros = isFree
-      ? 0
-      : computeTokenCostMicros(
-          {
-            promptTokens: out.inputTokens || Math.ceil(parsed.data.prompt.length / 4),
-            completionTokens: out.outputTokens || Math.ceil(text.length / 4),
-          },
-          {
-            inputPerMillionMicros: model.inputPerMillionMicros,
-            outputPerMillionMicros: model.outputPerMillionMicros,
-          },
-        );
+    const promptTokens = out.inputTokens || promptEstimate;
+    const completionTokens = out.outputTokens || Math.max(1, estimateTokens(out.text));
+    const costMicros = isFree ? 0 : computeTokenCostMicros({ promptTokens, completionTokens }, price);
+    await settle({ provider: out.providerSlug, promptTokens, completionTokens, costMicros, status: 'ok' });
 
-    const nextWallet = costMicros > 0 ? debitPromoWallet(walletState, costMicros) : walletState;
-    const res = NextResponse.json(
+    const account = accountId ? await getAccount(getDb(), accountId).catch(() => null) : null;
+    return NextResponse.json(
       {
         text,
         follow_ups: followUps,
@@ -132,13 +163,18 @@ export async function POST(req: Request) {
         upstream_model: out.upstreamModel,
         is_free: isFree,
         cost_micros: costMicros,
-        balance_micros: nextWallet.bal,
+        ...(account ? { balance_micros: account.balanceMicros } : {}),
       },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
-    setPromoWalletCookie(res, nextWallet);
-    return res;
   } catch (err) {
+    await settle({
+      provider: candidates[0]?.pool.slug ?? 'unknown',
+      promptTokens: 0,
+      completionTokens: 0,
+      costMicros: 0,
+      status: 'error',
+    });
     const message = err instanceof Error ? err.message : 'Model request failed.';
     return apiError(502, 'upstream_error', message);
   }

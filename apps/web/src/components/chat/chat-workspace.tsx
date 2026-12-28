@@ -525,7 +525,7 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
           },
           body: JSON.stringify({
             model: selectedModel,
-            message: text,
+            prompt: text,
             history: historyForApi,
             mode: 'chat',
           }),
@@ -548,7 +548,7 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
           model?: string;
           cost_micros?: number;
           balance_micros?: number;
-          error?: string;
+          error?: { code?: string; message?: string };
         };
 
         if (!res.ok || !data.text) {
@@ -557,7 +557,7 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
               ? isFa
                 ? 'اعتبار کیف‌پول برای این مدل کافی نیست. می‌توانید با مدل رایگان Gemini 4 Hydrogen ادامه دهید یا کیف‌پول را شارژ کنید.'
                 : 'Insufficient wallet balance for this model. Switch to free Gemini 4 Hydrogen or top up your wallet.'
-              : data.error || (isFa ? 'خطا در ارتباط با مدل. دوباره تلاش کنید.' : 'Could not reach the model. Please try again.');
+              : data.error?.message || (isFa ? 'خطا در ارتباط با مدل. دوباره تلاش کنید.' : 'Could not reach the model. Please try again.');
 
           const errMsg: ChatMsg = {
             id: uid(),
