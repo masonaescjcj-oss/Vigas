@@ -1,10 +1,11 @@
 # Vigas
 
-One key for every AI model — plus an AI leaderboard, AI news, a tools directory, RetroBuild and Vigas Chat.
+One key for every AI model — plus an AI leaderboard, AI news, a tools directory, Vigas Chat and the Vigas Store.
 
-- **Website & web app** — `apps/web` (Next.js 16, server-rendered for SEO)
+- **Website & web app** — `apps/web` (Next.js 16, server-rendered for SEO; also the store and admin panel)
 - **Android app** — `apps/mobile` (React Native + Expo SDK 58)
 - **API gateway** — `apps/gateway` (OpenAI-compatible, like OpenRouter)
+- **App builder** — `apps/chat` (Retro Code Pro; separate npm project: `pnpm chat:install`)
 - **Shared code** — `packages/core` (money, routing, rankings, API types), `packages/db` (Postgres + Drizzle), `packages/tokens` (design tokens), `packages/api-client` (typed app API client)
 
 The full roadmap is in [docs/PLAN.md](docs/PLAN.md) (Persian). The approved design lives in [design/premium](design/premium).
@@ -55,7 +56,8 @@ Without provider keys (local development) every model is answered by a clearly l
 | `pnpm dev` | Run every app in watch mode |
 | `pnpm typecheck` / `pnpm test` / `pnpm build` | Checks across the monorepo (tests need Postgres) |
 | `pnpm db:generate` | Create a migration after editing `packages/db/src/schema.ts` |
-| `pnpm leaderboard:compute` | Recompute leaderboards from Arena votes (run on a schedule) |
+| `pnpm leaderboard:compute` | Recompute leaderboards from stored Arena votes (no UI collects votes today) |
+| `pnpm --filter @vigas/web shop:css` | Rebuild the store stylesheet from `vigas-store.tw.css` |
 | `pnpm --filter @vigas/db ingest-news` | Collect RSS/Atom items (`NEWS_FEEDS`) and write AI drafts for review (run on a schedule) |
 | `pnpm --filter @vigas/mobile start` | Start the Expo dev server for the Android app |
 
