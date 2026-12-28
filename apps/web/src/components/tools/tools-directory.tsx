@@ -176,6 +176,7 @@ export function ToolsDirectory({
           {voteButton(t)}
         </div>
         <p>{localizeTool(t, lang).tagline}</p>
+        {details(t)}
       </div>
     </article>
   );
@@ -195,8 +196,32 @@ export function ToolsDirectory({
         </span>
       </Link>
       {voteButton(t)}
+      {details(t)}
     </li>
   );
+
+  const details = (t: ToolItem) => {
+    const text = localizeTool(t, lang);
+    return (
+      <details className="vp-details">
+        <summary>
+          {isFa ? 'توضیحات بیشتر و ویژگی‌ها' : 'More details & highlights'}
+          <Icon name="chevDown" size={14} />
+        </summary>
+        <p>{text.description}</p>
+        {text.highlights.length > 0 && (
+          <ul>
+            {text.highlights.map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
+        )}
+        <Link href={`/tools/${t.slug}`} className="vp-link">
+          {isFa ? `مشاهده بررسی کامل ${t.name}` : `Read full ${t.name} review`}
+        </Link>
+      </details>
+    );
+  };
 
   const chips = (
     <div role="group" aria-label={isFa ? 'فیلترهای دسته‌بندی و ابزارها' : 'Category and app filters'} className="vp-chips">
@@ -414,6 +439,7 @@ export function ToolsDirectory({
                   {voteButton(t)}
                 </div>
                 <p>{localizeTool(t, lang).tagline}</p>
+                {details(t)}
               </div>
               {shot(t)}
             </li>

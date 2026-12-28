@@ -149,7 +149,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
           faqLd(faqItems),
         ]}
       />
-      <SiteHeader active="tools" lang={lang} ticker={false} />
+      <SiteHeader active="tools" lang={lang} />
       <main id="main">
         <ToolsDirectory
           layout="index"
@@ -160,15 +160,15 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
             <>
               <Breadcrumb lang={lang} items={[{ name: homeLabel, href: homeHref }, { name: toolsLabel }]} />
               <h1 className="vp-h1" style={{ marginTop: 18 }}>
-                <span className="vp-over">{isFa ? 'دایرکتوری ابزارهای هوش مصنوعی' : 'AI tools directory'}</span>
+                <span className="vp-over">{isFa ? 'دایرکتوری ابزارهای هوش مصنوعی' : 'AI tools directory'}</span>{' '}
                 {isFa ? 'ابزار درست را' : 'Find the right'}
                 <br />
                 <span className="vp-sand">{isFa ? 'پیدا کنید.' : 'tool.'}</span>
               </h1>
-              <p className="vp-lead" style={{ maxWidth: 520 }}>
+              <p className="vp-lead" style={{ maxWidth: 560 }}>
                 {isFa
-                  ? `${faDigits(tools.length)} ابزار هوش مصنوعی در هفت دسته، با تصویر واقعی، قیمت و سازگاری با API ویگاس.`
-                  : `${tools.length} AI tools in seven categories, with real screenshots, pricing and Vigas API support.`}{' '}
+                  ? 'بهترین ابزارهای هوش مصنوعی ۲۰۲۶ را در دسته‌های کدنویسی، ایجنت‌ها و اتوماسیون، پژوهش، تولید تصویر، ویدیو، صوت و بهره‌وری مقایسه کنید. هر ابزار در ویگاس با تصویر واقعی محیط کار، مدل قیمت‌گذاری شفاف و سازگاری با API ویگاس معرفی شده است.'
+                  : 'Compare the best AI tools of 2026 across coding editors, workflow agents, research engines, image studios, video, audio, and productivity—complete with verified screenshots, pricing tiers, and Vigas API compatibility.'}{' '}
                 <a href="#submit" className="vp-link" style={{ paddingBlock: 0 }}>
                   {isFa ? 'ثبت ابزار جدید' : 'Submit a tool'}
                 </a>
@@ -478,7 +478,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
   return (
     <LangShell lang={lang}>
       <JsonLd data={ld} />
-      <SiteHeader active="tools" lang={lang} ticker={false} />
+      <SiteHeader active="tools" lang={lang} />
       <main id="main">
         <section className="vp-hero vp-hero-tool">
           <div className="vp-wrap vp-tool-top">
@@ -550,12 +550,12 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
         </div>
 
         {localized.highlights.length > 0 && (
-          <section className="vp-sec vp-wrap" aria-labelledby="why">
-            <h2 id="why" className="sr-only">
+          <section className="vp-sec vp-wrap" aria-labelledby="highlights">
+            <h2 id="highlights" className="sr-only">
               {isFa ? `ویژگی‌های ${tool.name}` : `${tool.name} highlights`}
             </h2>
             <ul className="vp-highlights">
-              {localized.highlights.slice(0, 3).map((h, i) => (
+              {localized.highlights.map((h, i) => (
                 <li key={h}>
                   <span>
                     <Pillar height={150} tone={rankTone(i)} fade pitch={13} />
@@ -566,6 +566,34 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
             </ul>
           </section>
         )}
+
+        <section className="vp-sec vp-wrap" aria-labelledby="why">
+          <h2 id="why" className="vp-h3">
+            {isFa ? `چرا سازندگان ${tool.name} را انتخاب می‌کنند` : `Why builders pick ${tool.name}`}
+          </h2>
+          <div className="vp-why">
+            {(isFa
+              ? [
+                  ['کارکرد اصلی', localized.tagline],
+                  [
+                    'مناسب برای چه کسانی',
+                    `تیم‌ها و توسعه‌دهندگانی که به دنبال ابزار ${catDisplay} ${tool.pricing === 'Free' ? 'کاملاً رایگان' : tool.pricing === 'Freemium' ? 'با پلن شروع رایگان' : 'حرفه‌ای و پولی'} هستند.`,
+                  ],
+                  ['جایگاه در ویگاس', `رتبه #${categoryRank} از ${categoryTools.length} در دسته ${catDisplay} و رتبه #${rank} از ${all.length} در کل، با رأی توسعه‌دهندگان ویگاس.`],
+                ]
+              : [
+                  ['What it does', localized.tagline],
+                  ['Who it’s for', `Builders and teams looking for a ${tool.category.toLowerCase()} tool${tool.pricing === 'Free' ? ' that costs nothing to start' : tool.pricing === 'Freemium' ? ' with a free tier to try first' : ' worth paying for'}.`],
+                  ['How it ranks', `#${categoryRank} of ${categoryTools.length} in ${tool.category} and #${rank} of ${all.length} overall, by builder upvotes on Vigas.`],
+                ]
+            ).map(([t, d]) => (
+              <div key={t}>
+                <h3>{t}</h3>
+                <p>{d}</p>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {tool.runsOnVigas && (
           <section className="vp-sec vp-wrap" aria-labelledby="connect">
@@ -734,6 +762,37 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
           </>
         )}
 
+        {similar.length > 0 && (
+          <section aria-labelledby="similar" style={{ paddingBottom: 56 }}>
+            <h2 id="similar" className="vp-h3">
+              {isFa ? (
+                <>
+                  ابزارهای بیشتر در دسته <span className="vp-sand">{catDisplay}</span>
+                </>
+              ) : (
+                <>
+                  More <span className="vp-sand">{tool.category.toLowerCase()}</span> tools
+                </>
+              )}
+            </h2>
+            <div className="vp-similar">
+              {similar.map((t) => (
+                <Link key={t.slug} href={`/tools/${t.slug}`} className="vp-card vp-hover">
+                  <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={52} radius={14} fontSize={22} />
+                  <span>
+                    <b dir="ltr">{t.name}</b>
+                    <span className="tagline">{localizeTool(t, lang).tagline}</span>
+                    <span className="meta">
+                      {isFa ? (TOOL_CATEGORY_LABELS_FA[t.category] ?? t.category) : t.category} · {isFa ? (PRICING_FA[t.pricing] ?? t.pricing) : t.pricing} · ★ {t.rating.toFixed(1)} · ▲{' '}
+                      {t.votes.toLocaleString('en-US')}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section aria-labelledby="tool-faq" style={{ display: 'flex', flexWrap: 'wrap', gap: 40, padding: '48px 0 64px', borderTop: '1px solid var(--vg-line)' }}>
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>
             <h2
@@ -883,7 +942,7 @@ export async function ToolCategoryPageView({ category, lang = 'en' }: { category
           ...(seo.faqs.length > 0 ? [faqLd(seo.faqs)] : []),
         ]}
       />
-      <SiteHeader active="tools" lang={lang} ticker={false} />
+      <SiteHeader active="tools" lang={lang} />
       <main id="main">
         <div className="vp-hero vp-hero-tools">
           <header className="vp-wrap vp-page-head">
@@ -893,7 +952,7 @@ export async function ToolCategoryPageView({ category, lang = 'en' }: { category
                 <h1 className="vp-h1">
                   {isFa ? (
                     <>
-                      بهترین ابزارهای <span className="vp-sand">{catDisplay}</span>
+                      بهترین ابزارهای AI <span className="vp-sand">{catDisplay}</span>
                     </>
                   ) : (
                     <>
@@ -1024,7 +1083,7 @@ export async function ToolCollectionPageView({ slug, lang = 'en' }: { slug: Tool
           ...(col.faqs.length > 0 ? [faqLd(col.faqs)] : []),
         ]}
       />
-      <SiteHeader active="tools" lang={lang} ticker={false} />
+      <SiteHeader active="tools" lang={lang} />
       <main id="main">
         <div className="vp-hero vp-hero-tools">
           <header className="vp-wrap vp-page-head">

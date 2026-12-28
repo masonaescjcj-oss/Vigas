@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { useAdminHint } from '@/lib/client/admin-fetch';
 import { useSignedInHint } from '@/lib/client/session';
 import { LanguageSwitch } from './language-switch';
+import { MenuIcon, type MenuIconName } from './premium/menu-icon';
 import { ThemeToggle } from './theme-toggle';
 import { Icon, LogoMark } from './ui';
 
@@ -52,6 +53,15 @@ export function MobileNav({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [open]);
+
+  const app = (href: string, icon: MenuIconName, label: string) => (
+    <Link href={href} className="vp-app" onClick={close}>
+      <span className="tile">
+        <MenuIcon name={icon} size={26} />
+      </span>
+      {label}
+    </Link>
+  );
 
   const currentLabel = active === 'home' ? 'Vigas' : (nav?.find(([id]) => id === active)?.[1] ?? '');
 
@@ -162,98 +172,27 @@ export function MobileNav({
               {isAdmin && (
                 <div className="vg-sheet-sec">
                   <span className="lbl">{isFa ? 'پنل ادمین' : 'Admin Control Plane'}</span>
-                  <div className="vg-sheet-grid">
-                    <Link href="/admin/providers" className="vg-sheet-tile accent" onClick={close}>
-                      <Icon name="key" size={17} />
-                      <span>
-                        <strong>{isFa ? 'پروایدرها و کلیدها' : 'Providers & Keys'}</strong>
-                        <small>{isFa ? 'استخر چندکلیدی' : 'Multi-key pools'}</small>
-                      </span>
-                    </Link>
-                    <Link href="/admin/models" className="vg-sheet-tile" onClick={close}>
-                      <Icon name="cpu" size={17} />
-                      <span>
-                        <strong>{isFa ? 'مدل‌ها و روتینگ' : 'Models & Routing'}</strong>
-                        <small>{isFa ? 'مسیرهای Upstream' : 'Endpoints & pricing'}</small>
-                      </span>
-                    </Link>
-                    <Link href="/admin/shop" className="vg-sheet-tile" onClick={close}>
-                      <Icon name="briefcase" size={17} />
-                      <span>
-                        <strong>{isFa ? 'فروشگاه تلگرام و وب' : 'TG Shop & Store'}</strong>
-                        <small>{isFa ? 'سفارش‌ها، انبار، تسک' : 'Orders, stock, tasks'}</small>
-                      </span>
-                    </Link>
-                    <Link href="/admin/users" className="vg-sheet-tile" onClick={close}>
-                      <Icon name="users" size={17} />
-                      <span>
-                        <strong>{isFa ? 'کاربران و اعتبار' : 'Users & Credits'}</strong>
-                        <small>{isFa ? 'کیف‌پول و کلیدها' : 'Balances & keys'}</small>
-                      </span>
-                    </Link>
-                    <Link href="/admin" className="vg-sheet-tile" onClick={close}>
-                      <Icon name="text" size={17} />
-                      <span>
-                        <strong>{isFa ? 'محتوا و ابزارها' : 'Content Desk'}</strong>
-                        <small>{isFa ? 'اخبار، اینباکس، ابزار' : 'News, Inbox, Tools'}</small>
-                      </span>
-                    </Link>
+                  <div className="vp-apps">
+                    {app('/admin/providers', 'key', isFa ? 'پروایدرها' : 'Providers')}
+                    {app('/admin/models', 'models', isFa ? 'روتینگ' : 'Routing')}
+                    {app('/admin/shop', 'store', isFa ? 'مدیریت فروشگاه' : 'Shop admin')}
+                    {app('/admin/users', 'users', isFa ? 'کاربران' : 'Users')}
+                    {app('/admin', 'news', isFa ? 'محتوا' : 'Content')}
                   </div>
                 </div>
               )}
 
               <div className="vg-sheet-sec">
                 <span className="lbl">{isFa ? 'بخش‌های اصلی' : 'Workspaces & Site'}</span>
-                <div className="vg-sheet-grid">
-                  <Link href="/shop" className="vg-sheet-tile accent" onClick={close}>
-                    <Icon name="briefcase" size={17} style={{ color: 'var(--vg-orange-text)' }} />
-                    <span>
-                      <strong>{isFa ? 'فروشگاه ویگاس' : 'Vigas Store'}</strong>
-                      <small>{isFa ? 'اشتراک AI و اعتبار API' : 'AI subs & API credits'}</small>
-                    </span>
-                  </Link>
-                  <Link href="/chat" className="vg-sheet-tile" onClick={close}>
-                    <Icon name="chat" size={17} style={{ color: 'var(--vg-orange-text)' }} />
-                    <span>
-                      <strong>{isFa ? 'چت AI' : 'AI Chat'}</strong>
-                      <small>{isFa ? 'مدل رایگان و ۵$ اعتبار' : 'Free model & $5 credit'}</small>
-                    </span>
-                  </Link>
-                  <Link href={signedIn ? '/dashboard#keys' : '/signin?next=/dashboard'} className="vg-sheet-tile" onClick={close}>
-                    <Icon name="wallet" size={17} />
-                    <span>
-                      <strong>{isFa ? 'پنل API و کیف‌پول' : 'API Console'}</strong>
-                      <small>{isFa ? 'کلیدها و شارژ' : 'Keys & AvexPay'}</small>
-                    </span>
-                  </Link>
-                  <Link href="/models" className="vg-sheet-tile" onClick={close}>
-                    <Icon name="cpu" size={17} />
-                    <span>
-                      <strong>{isFa ? 'مدل‌ها و تعرفه' : 'Models & Pricing'}</strong>
-                      <small>{isFa ? '۵۸+ مدل پیشتاز' : '58+ frontier models'}</small>
-                    </span>
-                  </Link>
-                  <Link href="/leaderboard" className="vg-sheet-tile" onClick={close}>
-                    <Icon name="bars" size={17} />
-                    <span>
-                      <strong>{isFa ? 'بنچمارک و رتبه‌بندی' : 'Benchmarks'}</strong>
-                      <small>{isFa ? 'رتبه‌بندی زنده' : 'Live benchmarks'}</small>
-                    </span>
-                  </Link>
-                  <Link href={isFa ? '/news/fa' : '/news'} className="vg-sheet-tile" onClick={close}>
-                    <Icon name="text" size={17} />
-                    <span>
-                      <strong>{isFa ? 'اخبار AI' : 'AI News'}</strong>
-                      <small>{isFa ? 'تحریریه دوزبانه' : 'Bilingual desk'}</small>
-                    </span>
-                  </Link>
-                  <Link href="/tools" className="vg-sheet-tile" onClick={close}>
-                    <Icon name="grid" size={17} />
-                    <span>
-                      <strong>{isFa ? 'دایرکتوری ابزارها' : 'Tools Directory'}</strong>
-                      <small>{isFa ? '۲۴ ابزار AI' : '24 curated apps'}</small>
-                    </span>
-                  </Link>
+                <div className="vp-apps">
+                  {app('/chat', 'chat', isFa ? 'چت AI' : 'AI Chat')}
+                  {app(signedIn ? '/dashboard#keys' : '/signin?next=/dashboard', 'key', isFa ? 'کلید API' : 'API Keys')}
+                  {app('/models', 'models', isFa ? 'مدل‌ها' : 'Models')}
+                  {app('/leaderboard', 'board', isFa ? 'بنچمارک' : 'Benchmarks')}
+                  {app('/tools', 'tools', isFa ? 'ابزارها' : 'AI Tools')}
+                  {app(isFa ? '/news/fa' : '/news', 'news', isFa ? 'اخبار' : 'AI News')}
+                  {app('/shop', 'store', isFa ? 'فروشگاه' : 'Store')}
+                  {app(signedIn ? '/dashboard#credits' : '/signup?next=/dashboard', 'wallet', isFa ? 'کیف‌پول' : 'Wallet')}
                 </div>
               </div>
 

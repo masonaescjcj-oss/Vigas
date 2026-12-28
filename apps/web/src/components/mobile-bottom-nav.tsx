@@ -4,14 +4,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { useSignedInHint } from '@/lib/client/session';
-import { Icon, type IconName } from './ui';
+import { MenuIcon, type MenuIconName } from './premium/menu-icon';
 
 interface DockItem {
   id: string;
   href: string;
   en: string;
   fa: string;
-  icon: IconName;
+  icon: MenuIconName;
   external?: boolean;
   dashboardHash?: 'keys' | 'credits';
   accent?: boolean;
@@ -74,9 +74,9 @@ export function MobileBottomNav() {
 
   const publicItems: DockItem[] = [
     { id: 'home', href: isFa ? '/fa' : '/', en: 'Home', fa: 'خانه', icon: 'home' },
-    { id: 'models', href: '/models', en: 'Models', fa: 'مدل‌ها', icon: 'cpu' },
-    { id: 'tools', href: '/tools', en: 'Tools', fa: 'ابزارها', icon: 'grid' },
-    { id: 'news', href: isFa ? '/news/fa' : '/news', en: 'News', fa: 'اخبار', icon: 'text' },
+    { id: 'models', href: '/models', en: 'Models', fa: 'مدل‌ها', icon: 'models' },
+    { id: 'tools', href: '/tools', en: 'Tools', fa: 'ابزارها', icon: 'tools' },
+    { id: 'news', href: isFa ? '/news/fa' : '/news', en: 'News', fa: 'اخبار', icon: 'news' },
     { id: 'chat', href: '/chat', en: 'Chat', fa: 'چت', icon: 'chat' },
   ];
 
@@ -85,16 +85,16 @@ export function MobileBottomNav() {
     : inAdmin
     ? [
         { id: 'adm_providers', href: '/admin/providers', en: 'Providers', fa: 'ارائه‌دهنده', icon: 'key' },
-        { id: 'adm_models', href: '/admin/models', en: 'Models', fa: 'مدل‌ها', icon: 'cpu' },
-        { id: 'adm_shop', href: '/admin/shop', en: 'TG Shop', fa: 'فروشگاه', icon: 'briefcase' },
+        { id: 'adm_models', href: '/admin/models', en: 'Models', fa: 'مدل‌ها', icon: 'models' },
+        { id: 'adm_shop', href: '/admin/shop', en: 'TG Shop', fa: 'فروشگاه', icon: 'store' },
         { id: 'adm_users', href: '/admin/users', en: 'Users', fa: 'کاربران', icon: 'users' },
-        { id: 'adm_content', href: '/admin', en: 'Content', fa: 'محتوا', icon: 'text' },
+        { id: 'adm_content', href: '/admin', en: 'Content', fa: 'محتوا', icon: 'news' },
       ]
     : [
         { id: 'chat', href: '/chat', en: 'Chat', fa: 'چت', icon: 'chat' },
         { id: 'keys', href: '/dashboard#keys', en: 'API Keys', fa: 'کلید API', icon: 'key', dashboardHash: 'keys' },
         { id: 'wallet', href: '/dashboard#credits', en: 'Wallet', fa: 'کیف‌پول', icon: 'wallet', dashboardHash: 'credits' },
-        { id: 'models', href: '/models', en: 'Models', fa: 'مدل‌ها', icon: 'cpu' },
+        { id: 'models', href: '/models', en: 'Models', fa: 'مدل‌ها', icon: 'models' },
         { id: 'explore', href: isFa ? '/fa' : '/', en: 'Explore', fa: 'کاوش', icon: 'compass' },
       ];
 
@@ -156,7 +156,7 @@ export function MobileBottomNav() {
           const active = isActive(item);
           const content = (
             <>
-              <Icon name={item.icon} size={19} />
+              <MenuIcon name={item.icon} size={22} />
               {(active || !signedIn) && <span className="vg-bnav-lbl">{isFa ? item.fa : item.en}</span>}
             </>
           );

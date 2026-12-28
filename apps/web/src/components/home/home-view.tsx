@@ -1,17 +1,19 @@
 import Link from 'next/link';
 import { cacheLife, cacheTag } from 'next/cache';
-import { formatPricePerMillion, timeAgo, type ToolItem } from '@vigas/core';
+import { formatCompact, formatPricePerMillion, timeAgo, type ToolItem } from '@vigas/core';
 import { shortName } from '@/components/colonnade';
 import { CopyButton } from '@/components/copy-button';
 import { LanguageSwitch } from '@/components/language-switch';
 import { Pillar, rankTone } from '@/components/premium/pillar';
+import { QuickMenu } from '@/components/premium/quick-menu';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { Icon, JsonLd, LogoMark, OrgMark, ToolMark } from '@/components/ui';
-import { getHomeFeed, getModels, getNews, getTools } from '@/lib/data';
+import { getHomeFeed, getLeaderboardData, getModels, getNews, getTools } from '@/lib/data';
 import { articleImageUrl, toolImageUrl } from '@/lib/media';
 import { organizationLd, websiteLd } from '@/lib/seo';
 import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
+import { localizeTool } from '@/lib/tools-fa';
 
 type Lang = 'en' | 'fa';
 
@@ -29,6 +31,7 @@ const toFaDigits = (value: string | number) => String(value).replace(/\d/g, (d) 
 
 const COPY = {
   en: {
+    kicker: 'Fastest API. Lowest cost per token.',
     h1: ['One key.', 'Every mind.'],
     lead: (n: string) => `${n} frontier models behind one OpenAI-compatible endpoint, at direct lab prices with automatic failover.`,
     chat: 'Open chat',
@@ -60,8 +63,18 @@ const COPY = {
     ctaTitle: 'Start with $5 free.',
     ctaText: 'No card required.',
     ctaButton: 'Create account',
+    platformTitle: ['Four pillars.', 'One key, lowest rates.'],
+    platformText: 'Compare frontier rankings on the live leaderboard, read bilingual AI dispatches, inspect curated apps, and ship on the fastest pass-through API gateway.',
+    pillars: (labs: string, sessions: string, tools: string) => [
+      { href: '/models', label: 'API Gateway', title: 'Every frontier model behind one endpoint.', text: `Prepaid credits, wholesale provider prices passed through with zero hidden fees, and automatic edge fallbacks across ${labs} labs.` },
+      { href: '/leaderboard', label: 'Leaderboard', title: 'Rankings from real work.', text: `Win share from ${sessions} real gateway sessions and verified benchmarks — updated continuously.` },
+      { href: '/news', label: 'AI News', title: 'The news that moves the models.', text: 'Original English reporting and dedicated Persian newsroom briefs backed by router telemetry.' },
+      { href: '/tools', label: 'Tools', title: `${tools} tools, ranked by builders.`, text: 'What’s new, what’s trending and what’s actually worth paying for.' },
+    ],
+    trending: 'Trending tools',
   },
   fa: {
+    kicker: 'ویگاس؛ سریع‌ترین API. ارزان‌ترین نرخ توکن.',
     h1: ['یک کلید.', 'همه‌ی مغزها.'],
     lead: (n: string) => `${n} مدل پیشتاز از یک آدرس سازگار با OpenAI، با قیمت خود آزمایشگاه و Failover خودکار.`,
     chat: 'ورود به چت',
@@ -93,6 +106,15 @@ const COPY = {
     ctaTitle: 'با ۵ دلار هدیه شروع کنید.',
     ctaText: 'بدون نیاز به کارت بانکی.',
     ctaButton: 'ساخت حساب',
+    platformTitle: ['چهار بخش کلیدی.', 'یک حساب و کمترین تعرفه.'],
+    platformText: 'عملکرد واقعی مدل‌ها را در لیدربورد مقایسه کنید، اخبار تحلیل‌شده هوش مصنوعی را بخوانید، بهترین ابزارها را بشناسید و با ارزان‌ترین API به تولید بروید.',
+    pillars: (_labs: string, sessions: string, tools: string) => [
+      { href: '/models', label: 'گیت‌وی API سریع و ارزان', title: 'همه مدل‌های برتر پشت یک آدرس API.', text: 'شارژ اعتباری شفاف، انتقال دقیق تعرفه اصلی آزمایشگاه‌ها بدون کارمزد پنهان، و Failover خودکار در چند میلی‌ثانیه.' },
+      { href: '/leaderboard', label: 'لیدربورد زنده مدل‌ها', title: 'رتبه‌بندی بر پایه آزمون واقعی.', text: `سهم برد از ${sessions} نشست واقعی گیت‌وی و ارزیابی‌های معتبر.` },
+      { href: '/news/fa', label: 'اخبار فارسی هوش مصنوعی', title: 'اخباری که بازار مدل‌ها را تکان می‌دهد.', text: 'گزارش‌های تحلیلی اختصاصی به زبان فارسی با اتصال مستقیم به آمار تعرفه و رتبه‌بندی ویگاس.' },
+      { href: '/tools', label: 'دایرکتوری ابزارهای AI', title: `${tools} ابزار برتر، با رأی سازندگان.`, text: 'معرفی و مقایسه ابزارهای کدنویسی، تصویر، ویدیو، صدا و پژوهش با آیکون و تصویر واقعی.' },
+    ],
+    trending: 'ابزارهای داغ',
   },
 } as const;
 
@@ -160,11 +182,12 @@ export async function HomeView({ lang }: { lang: Lang }) {
   const isFa = lang === 'fa';
   const c = COPY[lang];
   const num = (v: number) => (isFa ? toFaDigits(v) : String(v));
-  const [feed, models, news, tools] = await Promise.all([
+  const [feed, models, news, tools, board] = await Promise.all([
     getHomeFeed({ lang }),
     getModels(),
     getNews({ lang, limit: 9 }),
     getTools({ sort: 'votes' }),
+    getLeaderboardData('overall'),
   ]);
   const now = new Date();
   const leaders = feed.topAgents.slice(0, 6);
@@ -174,6 +197,9 @@ export async function HomeView({ lang }: { lang: Lang }) {
   const more = restNews.slice(4, 8);
   const shots = mosaicTools(tools);
   const [toolsHead, toolsAccent] = c.toolsTitle(num(tools.length));
+  const labs = new Set(models.map((m) => m.org)).size;
+  const pillars = c.pillars(num(labs), formatCompact(board.totalSessions), num(tools.length));
+  const trending = feed.trendingTools.slice(0, 6);
 
   const category = (value: string) => (isFa ? (NEWS_CATS_FA[value] ?? value) : value);
   const age = (n: (typeof news.items)[number]) => {
@@ -195,6 +221,7 @@ export async function HomeView({ lang }: { lang: Lang }) {
           <div className="vp-wrap vp-hero-grid">
             <div className="vp-hero-copy">
               <h1 className="vp-h1">
+                <span className="vp-over">{c.kicker}</span>{' '}
                 {c.h1[0]}
                 <br />
                 <span className="vp-fire">{c.h1[1]}</span>
@@ -243,6 +270,8 @@ export async function HomeView({ lang }: { lang: Lang }) {
             </div>
           </div>
         </section>
+
+        <QuickMenu lang={lang} />
 
         {/* ── Failover and prices ──────────────────────────────────────── */}
         <section className="vp-sec vp-wrap">
@@ -332,6 +361,30 @@ export async function HomeView({ lang }: { lang: Lang }) {
           </div>
         </section>
 
+        {/* ── Platform ─────────────────────────────────────────────────── */}
+        <section className="vp-sec vp-wrap" aria-labelledby="platform">
+          <div className="vp-head">
+            <h2 id="platform" className="vp-h2">
+              {c.platformTitle[0]} <span className="vp-sand">{c.platformTitle[1]}</span>
+            </h2>
+            <p className="vp-lead" style={{ maxWidth: 440 }}>
+              {c.platformText}
+            </p>
+          </div>
+          <div className="vp-platform">
+            {pillars.map((p, i) => (
+              <Link key={p.href} href={p.href} className="vp-card vp-hover">
+                <span className="col">
+                  <Pillar height={92} tone={rankTone(i)} fade pitch={11} />
+                </span>
+                <span className="label">{p.label}</span>
+                <h3>{p.title}</h3>
+                <p>{p.text}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+
         {/* ── Tools ────────────────────────────────────────────────────── */}
         <section className="vp-sec vp-band" style={{ marginTop: 'clamp(56px,8vw,120px)', paddingBlock: 'clamp(48px,7vw,104px)' }} aria-labelledby="home-tools">
           <div className="vp-wrap">
@@ -363,6 +416,22 @@ export async function HomeView({ lang }: { lang: Lang }) {
                 </Link>
               ))}
             </div>
+            <h3 className="vp-h3" style={{ marginTop: 40 }}>
+              {c.trending}
+            </h3>
+            <ul className="vp-trending">
+              {trending.map((t) => (
+                <li key={t.slug}>
+                  <Link href={`/tools/${t.slug}`}>
+                    <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={44} radius={12} fontSize={19} />
+                    <span>
+                      <b dir="ltr">{t.name}</b>
+                      <span>{localizeTool(t, lang).tagline}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 

@@ -1286,7 +1286,7 @@ function ProductPage({ p, go }: { p: Product; go: (pg: Page, product?: Product) 
           </div>
           <div className="mt-5 text-center lg:mt-6 lg:flex lg:items-start lg:justify-between lg:gap-4 lg:text-start">
             <div>
-              <h2 className="text-[26px] font-extrabold tracking-tight sm:text-[34px]">{tr(p.name, lang)}</h2>
+              <h1 className="text-[26px] font-extrabold tracking-tight sm:text-[34px]">{tr(p.name, lang)}</h1>
               <p className="mt-1 text-[13.5px] text-ink-2 sm:text-[14.5px]">{tr(p.tagline, lang)}</p>
             </div>
             {p.badge && (
