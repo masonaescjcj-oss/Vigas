@@ -42,11 +42,13 @@ import {
   type DbHandle,
 } from '../src';
 
-const url = process.env.TEST_DATABASE_URL ?? 'postgres://vigas:vigas@localhost:5433/vigas_test';
+// Connect without "vigas" on the search_path, so SQL that forgets the schema fails here.
+const url = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://vigas:vigas@localhost:5433/vigas_test');
+url.searchParams.set('search_path', 'public');
 let h: DbHandle;
 
 beforeAll(async () => {
-  h = createDb(url, { max: 5 });
+  h = createDb(url.href, { max: 5 });
   await h.db.execute(sql`drop schema if exists vigas cascade`);
   await migrateDatabase(h.db);
   await seedDatabase(h.db, { demoUser: { email: 'demo@vigas.ai', password: 'demo-password-1' } });

@@ -53,7 +53,9 @@ describe('pipeline', () => {
     const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => {} });
     if ((await admin`select 1 from pg_database where datname = ${DB_NAME}`).length === 0) await admin.unsafe(`create database ${DB_NAME}`);
     await admin.end();
-    h = createDb(ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`), { max: 3 });
+    const url = new URL(ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`));
+    url.searchParams.set('search_path', 'public'); // SQL that forgets the "vigas" schema fails here.
+    h = createDb(url.href, { max: 3 });
     await h.db.execute(sql`drop schema if exists vigas cascade`);
     await migrateDatabase(h.db);
     await adminSaveAuthor(h.db, { slug: 'vigas-newsroom', name: 'Vigas Newsroom', role: 'Newsroom', color: '#FF6A1A' });

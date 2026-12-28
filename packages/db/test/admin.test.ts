@@ -23,14 +23,16 @@ import {
 // Own database so this file can run in parallel with db.test.ts.
 const ADMIN_URL = process.env.TEST_ADMIN_DATABASE_URL ?? 'postgres://vigas:vigas@localhost:5433/postgres';
 const DB_NAME = 'vigas_admin_test';
-const url = ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`);
+// Connect without "vigas" on the search_path, so SQL that forgets the schema fails here.
+const url = new URL(ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`));
+url.searchParams.set('search_path', 'public');
 let h: DbHandle;
 
 beforeAll(async () => {
   const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => {} });
   if ((await admin`select 1 from pg_database where datname = ${DB_NAME}`).length === 0) await admin.unsafe(`create database ${DB_NAME}`);
   await admin.end();
-  h = createDb(url, { max: 3 });
+  h = createDb(url.href, { max: 3 });
   await h.db.execute(sql`drop schema if exists vigas cascade`);
   await migrateDatabase(h.db);
   await seedDatabase(h.db);
