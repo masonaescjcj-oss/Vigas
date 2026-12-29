@@ -8,6 +8,7 @@ import { MobileNav } from './mobile-nav';
 import { QuickSearch } from './quick-search';
 import { ThemeToggle } from './theme-toggle';
 import { Icon, LogoMark } from './ui';
+import { toolsHref } from '@/lib/tool-urls';
 
 export type NavKey = 'home' | 'chat' | 'models' | 'leaderboard' | 'news' | 'tools' | 'shop' | 'none';
 
@@ -23,7 +24,7 @@ const EN_NAV: Array<[NavKey, string, string]> = [
 const FA_NAV: Array<[NavKey, string, string]> = [
   ['models', 'مدل‌ها', '/models'],
   ['leaderboard', 'بنچمارک', '/leaderboard'],
-  ['tools', 'ابزارها', '/tools'],
+  ['tools', 'ابزارها', '/fa/tools'],
   ['news', 'اخبار', '/news/fa'],
   ['shop', 'فروشگاه', '/shop'],
   ['chat', 'چت', '/chat'],
@@ -157,7 +158,7 @@ async function Ticker({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
       k: isFa ? 'ابزارها' : 'TOOLS',
       c: 'var(--vg-teal)',
       text: isFa ? `${tool.name} در صدر دایرکتوری ابزارها` : `${tool.name} tops the tools directory this week`,
-      href: `/tools/${tool.slug}`,
+      href: toolsHref(lang, `/${tool.slug}`),
       lang,
     });
   }

@@ -67,14 +67,11 @@ function rewriteToFaApp(request: NextRequest): NextResponse {
 const STATIC_EXT_RE = /\.(?:webp|png|jpe?g|gif|svg|ico|css|js|mjs|woff2?|ttf|map|txt|xml|json|webmanifest)$/i;
 
 function isSharedBilingualPath(pathname: string): boolean {
-  if (pathname.startsWith('/tools/icons/')) return false;
   return (
     pathname === '/chat' ||
     pathname === '/models' ||
     pathname === '/leaderboard' ||
     pathname.startsWith('/leaderboard/') ||
-    pathname === '/tools' ||
-    pathname.startsWith('/tools/') ||
     pathname === '/signup' ||
     pathname === '/signin' ||
     pathname === '/privacy' ||
@@ -288,6 +285,37 @@ export function proxy(request: NextRequest) {
     }
   }
 
+  // Tool pages have one address per language. A Persian cookie moves readers to theirs; crawlers
+  // send no cookie, so they index both.
+  if (pathname === '/tools' || pathname.startsWith('/tools/')) {
+    const sp = new URLSearchParams(searchParams);
+    sp.delete('lang');
+    const search = sp.size > 0 ? `?${sp}` : '';
+    if (qLang === 'fa') {
+      const res = redirect308(request, `/fa${pathname}`, search);
+      if (!prefetch) res.cookies.set(LANG_COOKIE, 'fa', LANG_COOKIE_OPTS);
+      return res;
+    }
+    if (qLang === 'en') {
+      const res = withLang(withVaryCookie(NextResponse.next()), 'en');
+      if (!prefetch) res.cookies.set(LANG_COOKIE, 'en', LANG_COOKIE_OPTS);
+      return res;
+    }
+    if (cookieLang === 'fa') return redirect307(request, `/fa${pathname}`, search);
+    return withLang(withVaryCookie(NextResponse.next()), 'en');
+  }
+
+  if (pathname === '/fa/tools' || pathname.startsWith('/fa/tools/')) {
+    const res = NextResponse.next();
+    if (!prefetch && cookieLang !== 'fa' && qLang !== 'en') res.cookies.set(LANG_COOKIE, 'fa', LANG_COOKIE_OPTS);
+    return withLang(res, 'fa');
+  }
+
+  // The earlier internal address of the Persian tool pages.
+  if (pathname === '/fa-app/tools' || pathname.startsWith('/fa-app/tools/')) {
+    return redirect308(request, pathname.replace('/fa-app', '/fa'), request.nextUrl.search);
+  }
+
   if (pathname.startsWith('/leaderboard/')) {
     const raw = pathname.slice('/leaderboard/'.length);
     if (!raw.includes('/')) {
@@ -333,6 +361,10 @@ export const config = {
     '/leaderboard/:path*',
     '/tools',
     '/tools/:path*',
+    '/fa/tools',
+    '/fa/tools/:path*',
+    '/fa-app/tools',
+    '/fa-app/tools/:path*',
     '/signup',
     '/signin',
     '/privacy',

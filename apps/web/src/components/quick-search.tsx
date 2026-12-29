@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { api } from '@/lib/client/session';
 import { NEWS_CATEGORY_LABELS_FA, TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
-import { localizeTool } from '@/lib/tools-fa';
+import { localizeTool, toolNameFa } from '@/lib/tools-fa';
+import { toolsHref } from '@/lib/tool-urls';
 import { Icon } from './ui';
 
 interface Entry {
@@ -64,8 +65,8 @@ function loadIndex(lang: 'en' | 'fa'): Promise<Entry[]> {
         ...tools.items.map((t) => ({
           type: 'Tool' as const,
           title: t.name,
-          sub: `${TOOL_CATEGORY_LABELS_FA[t.category] ?? t.category} · ${localizeTool(t, 'fa').tagline}`,
-          href: `/tools/${t.slug}`,
+          sub: [toolNameFa(t.slug), TOOL_CATEGORY_LABELS_FA[t.category] ?? t.category, localizeTool(t, 'fa').tagline].filter(Boolean).join(' · '),
+          href: `/fa/tools/${t.slug}`,
         })),
         ...PAGES_FA,
       ])
@@ -226,7 +227,7 @@ export function QuickSearch({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
     e.preventDefault();
     const pick = results[active] ?? results[0];
     if (pick) go(pick.href);
-    else if (q.trim()) go(`/tools?q=${encodeURIComponent(q.trim())}`);
+    else if (q.trim()) go(toolsHref(lang, `?q=${encodeURIComponent(q.trim())}`));
   };
 
   return (

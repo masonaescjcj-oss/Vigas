@@ -58,4 +58,5 @@ Workspace packages export TypeScript source (no build step); the gateway bundles
 - Shop tables (`vigas.shop_*`) and upstream provider tables are created at runtime by idempotent DDL (`ensureShopTables` in `packages/db/src/shop.ts`, `ensureUpstreamTables` in `packages/db/src/providers.ts`). They are not in `schema.ts` or in `drizzle/`. Changes to them go in those functions.
 - API keys and session tokens are stored only as SHA-256 hashes.
 - Content pages must stay server-rendered with metadata and JSON-LD (SEO).
+- Tool pages have one address per language (`/tools…`, `/fa/tools…`, `toolsHref` in `apps/web/src/lib/tool-urls.ts`), linked by hreflang and both in the sitemap. Add Persian text for a new tool in `apps/web/src/lib/tools-fa.ts`; without it the Persian page is left out of the index.
 - Seeded news is demo content from the prototype and must be replaced before launch. Seeded `upstream_model` names are placeholders.

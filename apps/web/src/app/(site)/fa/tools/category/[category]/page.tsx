@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { TOOL_CATEGORIES } from '@vigas/core';
 import { ToolCategoryPageView } from '@/components/tools/tools-views';
 import { pageMetadata } from '@/lib/seo';
+import { toolAlternates, toolsHref } from '@/lib/tool-urls';
 import { parseToolCategorySlug, TOOL_CATEGORY_SEO_FA } from '@/lib/seo-catalog';
 
 export const ensureStatic = 'navigation';
@@ -21,15 +22,14 @@ export async function generateMetadata({
   const cat = parseToolCategorySlug(raw);
   if (!cat) return { title: 'دسته یافت نشد', robots: { index: false, follow: false } };
   const seo = TOOL_CATEGORY_SEO_FA[cat];
-  return {
-    ...pageMetadata({
-      title: seo.title,
-      description: seo.description,
-      path: `/tools/category/${seo.slug}`,
-      locale: 'fa_IR',
-    }),
-    robots: { index: false, follow: false },
-  };
+  const path = `/category/${seo.slug}`;
+  return pageMetadata({
+    title: seo.title,
+    description: seo.description,
+    path: toolsHref('fa', path),
+    locale: 'fa_IR',
+    alternatesLanguages: toolAlternates(path),
+  });
 }
 
 export default async function FaToolsCategoryPage({
@@ -40,6 +40,6 @@ export default async function FaToolsCategoryPage({
   const { category: raw } = await params;
   const cat = parseToolCategorySlug(raw);
   if (!cat) notFound();
-  if (raw !== cat.toLowerCase()) permanentRedirect(`/tools/category/${cat.toLowerCase()}`);
+  if (raw !== cat.toLowerCase()) permanentRedirect(`/fa/tools/category/${cat.toLowerCase()}`);
   return <ToolCategoryPageView category={cat} lang="fa" />;
 }

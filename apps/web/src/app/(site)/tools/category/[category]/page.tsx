@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { TOOL_CATEGORIES } from '@vigas/core';
 import { ToolCategoryPageView } from '@/components/tools/tools-views';
 import { pageMetadata } from '@/lib/seo';
+import { toolAlternates } from '@/lib/tool-urls';
 import { parseToolCategorySlug, TOOL_CATEGORY_SEO } from '@/lib/seo-catalog';
 
 export const ensureStatic = 'navigation';
@@ -23,6 +24,7 @@ export async function generateMetadata({
     title: seo.title,
     description: seo.description,
     path: `/tools/category/${seo.slug}`,
+    alternatesLanguages: toolAlternates(`/category/${seo.slug}`),
   });
 }
 

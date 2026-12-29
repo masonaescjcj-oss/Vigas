@@ -6,7 +6,7 @@ const ITEMS: Array<{ icon: MenuIconName; en: string; fa: string; href: string; f
   { icon: 'key', en: 'API Keys', fa: 'کلید API', href: '/dashboard#keys' },
   { icon: 'models', en: 'Models', fa: 'مدل‌ها', href: '/models' },
   { icon: 'board', en: 'Benchmarks', fa: 'بنچمارک', href: '/leaderboard' },
-  { icon: 'tools', en: 'AI Tools', fa: 'ابزارها', href: '/tools' },
+  { icon: 'tools', en: 'AI Tools', fa: 'ابزارها', href: '/tools', faHref: '/fa/tools' },
   { icon: 'news', en: 'AI News', fa: 'اخبار', href: '/news', faHref: '/news/fa' },
   { icon: 'store', en: 'Store', fa: 'فروشگاه', href: '/shop' },
   { icon: 'gift', en: '$5 Credit', fa: 'هدیه ۵ دلاری', href: '/signup?next=/dashboard' },

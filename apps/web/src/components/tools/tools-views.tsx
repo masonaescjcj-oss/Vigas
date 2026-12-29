@@ -26,7 +26,8 @@ import {
   TOOL_COLLECTIONS_FA,
   type ToolCollectionSlug,
 } from '@/lib/seo-catalog';
-import { localizeTool } from '@/lib/tools-fa';
+import { localizeTool, toolNameFa } from '@/lib/tools-fa';
+import { toolsHref } from '@/lib/tool-urls';
 
 const APP_CATEGORY: Record<string, string> = {
   Agents: 'DeveloperApplication',
@@ -58,7 +59,7 @@ function LangShell({ lang, children }: { lang: 'en' | 'fa'; children: ReactNode 
 }
 
 /** The three most upvoted tools on columns: second, first, third. */
-function Podium({ tools }: { tools: ToolItem[] }) {
+function Podium({ tools, lang }: { tools: ToolItem[]; lang: 'en' | 'fa' }) {
   const [first, second, third] = tools;
   if (!first || !second || !third) return null;
   const places: Array<[ToolItem, rank: number, height: number]> = [
@@ -69,7 +70,7 @@ function Podium({ tools }: { tools: ToolItem[] }) {
   return (
     <div className="vp-podium">
       {places.map(([t, rank, height]) => (
-        <Link key={t.slug} href={`/tools/${t.slug}`} data-rank={rank}>
+        <Link key={t.slug} href={toolsHref(lang, `/${t.slug}`)} data-rank={rank}>
           <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={rank === 1 ? 100 : 84} radius={24} fontSize={36} />
           <b dir="ltr">{t.name}</b>
           <span className="mn votes">▲ {t.votes.toLocaleString('en-US')}</span>
@@ -98,20 +99,20 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
     {
       t: isFa ? 'رایگان‌ها' : 'Free to start',
       d: isFa ? 'بدون هزینه‌ی اشتراک' : 'No subscription needed',
-      href: '/tools/collection/free',
+      href: toolsHref(lang, '/collection/free'),
       items: tools.filter((t) => t.pricing !== 'Paid'),
     },
     {
       t: isFa ? 'سازگار با API ویگاس' : 'Works with the Vigas API',
       d: isFa ? 'یک کلید برای همه‌ی این‌ها' : 'One key for all of them',
-      href: '/tools/collection/vigas-api',
+      href: toolsHref(lang, '/collection/vigas-api'),
       items: tools.filter((t) => t.runsOnVigas),
       hot: true,
     },
     {
       t: isFa ? 'تازه‌رسیده‌ها' : 'New arrivals',
       d: isFa ? 'جدیدترین ابزارهای فهرست' : 'The latest additions',
-      href: '/tools/collection/new',
+      href: toolsHref(lang, '/collection/new'),
       items: tools.filter((t) => t.isNew),
     },
   ];
@@ -123,7 +124,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
         data={[
           breadcrumbLd([
             { name: homeLabel, path: homeHref },
-            { name: toolsLabel, path: '/tools' },
+            { name: toolsLabel, path: toolsHref(lang) },
           ]),
           {
             '@context': 'https://schema.org',
@@ -133,7 +134,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
             description: isFa
               ? 'فهرست جامع و بررسی تخصصی بهترین ابزارهای کدنویسی، پژوهش، اتوماسیون، تصویر، ویدیو، صوت و ایجنت‌های هوش مصنوعی در ویگاس با رأی توسعه‌دهندگان.'
               : 'Curated directory of AI coding, research, workflow automation, image, video, audio, and agent apps ranked by builder upvotes on Vigas.',
-            url: absoluteUrl('/tools'),
+            url: absoluteUrl(toolsHref(lang)),
             mainEntity: {
               '@type': 'ItemList',
               name: isFa ? 'دایرکتوری ابزارهای هوش مصنوعی ویگاس' : 'Vigas AI tools directory',
@@ -141,7 +142,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
               itemListElement: tools.map((t, i) => ({
                 '@type': 'ListItem',
                 position: i + 1,
-                url: absoluteUrl(`/tools/${t.slug}`),
+                url: absoluteUrl(toolsHref(lang, `/${t.slug}`)),
                 name: t.name,
               })),
             },
@@ -175,7 +176,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
               </p>
             </>
           }
-          aside={<Podium tools={tools.slice(0, 3)} />}
+          aside={<Podium tools={tools.slice(0, 3)} lang={lang} />}
         />
 
         <section className="vp-sec vp-wrap" aria-label={isFa ? 'مجموعه‌ها' : 'Collections'}>
@@ -194,17 +195,17 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
           </div>
           <nav aria-label={isFa ? 'مرور ابزارها بر اساس دسته' : 'Browse tools by category'} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 20 }}>
             {TOOL_CATEGORIES.map((c) => (
-              <Link key={c} href={`/tools/category/${c.toLowerCase()}`} className="tag">
+              <Link key={c} href={toolsHref(lang, `/category/${c.toLowerCase()}`)} className="tag">
                 {isFa ? `ابزارهای ${TOOL_CATEGORY_LABELS_FA[c]}` : `${c} tools`}
               </Link>
             ))}
-            <Link href="/tools/collection/free" className="tag">
+            <Link href={toolsHref(lang, '/collection/free')} className="tag">
               {isFa ? 'ابزارهای رایگان هوش مصنوعی' : 'Free AI tools'}
             </Link>
-            <Link href="/tools/collection/vigas-api" className="tag">
+            <Link href={toolsHref(lang, '/collection/vigas-api')} className="tag">
               {isFa ? 'اپ‌های API ویگاس' : 'Vigas API apps'}
             </Link>
-            <Link href="/tools/collection/new" className="tag">
+            <Link href={toolsHref(lang, '/collection/new')} className="tag">
               {isFa ? 'معرفی‌های تازه' : 'New launches'}
             </Link>
           </nav>
@@ -447,13 +448,16 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
         description: pricingDisplay,
         url: tool.url,
       },
-      aggregateRating: { '@type': 'AggregateRating', ratingValue: tool.rating.toFixed(1), bestRating: '5', worstRating: '1', ratingCount: tool.votes },
+      // The ratings are editorial seed values, so the Persian pages do not mark them up.
+      ...(isFa
+        ? {}
+        : { aggregateRating: { '@type': 'AggregateRating', ratingValue: tool.rating.toFixed(1), bestRating: '5', worstRating: '1', ratingCount: tool.votes } }),
     },
     breadcrumbLd([
       { name: homeLabel, path: homeHref },
-      { name: toolsLabel, path: '/tools' },
-      { name: catDisplay, path: `/tools/category/${categorySlug}` },
-      { name: tool.name, path: `/tools/${tool.slug}` },
+      { name: toolsLabel, path: toolsHref(lang) },
+      { name: catDisplay, path: toolsHref(lang, `/category/${categorySlug}`) },
+      { name: tool.name, path: toolsHref(lang, `/${tool.slug}`) },
     ]),
     faqLd(faqItems),
   ];
@@ -487,15 +491,21 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
                 lang={lang}
                 items={[
                   { name: homeLabel, href: homeHref },
-                  { name: toolsLabel, href: '/tools' },
-                  { name: catDisplay, href: `/tools/category/${categorySlug}` },
+                  { name: toolsLabel, href: toolsHref(lang) },
+                  { name: catDisplay, href: toolsHref(lang, `/category/${categorySlug}`) },
                   { name: tool.name },
                 ]}
               />
               <div className="vp-tool-name">
                 <ToolMark slug={tool.slug} iconUrl={tool.iconUrl} color={tool.color} letter={tool.letter} size={104} radius={28} fontSize={46} />
                 <div style={{ minWidth: 0 }}>
-                  <h1 dir="ltr">{tool.name}</h1>
+                  {isFa && toolNameFa(tool.slug) ? (
+                    <h1>
+                      <bdi dir="ltr">{tool.name}</bdi> <span className="vp-name-fa">{toolNameFa(tool.slug)}</span>
+                    </h1>
+                  ) : (
+                    <h1 dir="ltr">{tool.name}</h1>
+                  )}
                   <ToolBadges tool={tool} lang={lang} />
                 </div>
               </div>
@@ -699,7 +709,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
                                   </span>
                                 </span>
                               ) : (
-                                <Link href={`/tools/${item.slug}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: 'var(--vg-ink)' }}>
+                                <Link href={toolsHref(lang, `/${item.slug}`)} style={{ display: 'inline-flex', alignItems: 'center', gap: 10, color: 'var(--vg-ink)' }}>
                                   <ToolMark slug={item.slug} iconUrl={item.iconUrl} color={item.color} letter={item.letter} size={28} radius={8} fontSize={14} />
                                   <bdi dir="ltr">{item.name}</bdi>
                                 </Link>
@@ -739,7 +749,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
                               </span>
                             </b>
                           ) : (
-                            <Link href={`/tools/${item.slug}`} style={{ fontWeight: 600, color: 'var(--vg-ink)' }}>
+                            <Link href={toolsHref(lang, `/${item.slug}`)} style={{ fontWeight: 600, color: 'var(--vg-ink)' }}>
                               <bdi dir="ltr">{item.name}</bdi>
                             </Link>
                           )}
@@ -777,7 +787,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
             </h2>
             <div className="vp-similar">
               {similar.map((t) => (
-                <Link key={t.slug} href={`/tools/${t.slug}`} className="vp-card vp-hover">
+                <Link key={t.slug} href={toolsHref(lang, `/${t.slug}`)} className="vp-card vp-hover">
                   <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={52} radius={14} fontSize={22} />
                   <span>
                     <b dir="ltr">{t.name}</b>
@@ -817,10 +827,10 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
               )}
             </h2>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Link href={`/tools/category/${categorySlug}`} className="tag">
+              <Link href={toolsHref(lang, `/category/${categorySlug}`)} className="tag">
                 {isFa ? `همه ابزارهای ${catDisplay}` : `All ${tool.category} tools`}
               </Link>
-              <Link href="/tools/collection/free" className="tag">
+              <Link href={toolsHref(lang, '/collection/free')} className="tag">
                 {isFa ? 'ابزارهای رایگان AI' : 'Free AI tools'}
               </Link>
             </div>
@@ -881,7 +891,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
             <Link href="/models" className="btn key" style={{ minHeight: 50 }}>
               {isFa ? 'مشاهده تعرفه مدل‌ها' : 'See model prices'}
             </Link>
-            <Link href="/tools" className="btn gh" style={{ minHeight: 50 }}>
+            <Link href={toolsHref(lang)} className="btn gh" style={{ minHeight: 50 }}>
               {isFa ? 'همه ابزارها' : 'All tools'}
             </Link>
           </div>
@@ -917,8 +927,8 @@ export async function ToolCategoryPageView({ category, lang = 'en' }: { category
         data={[
           breadcrumbLd([
             { name: homeLabel, path: homeHref },
-            { name: toolsLabel, path: '/tools' },
-            { name: catDisplay, path: `/tools/category/${seo.slug}` },
+            { name: toolsLabel, path: toolsHref(lang) },
+            { name: catDisplay, path: toolsHref(lang, `/category/${seo.slug}`) },
           ]),
           {
             '@context': 'https://schema.org',
@@ -926,7 +936,7 @@ export async function ToolCategoryPageView({ category, lang = 'en' }: { category
             name: seo.title,
             description: seo.description,
             inLanguage: lang,
-            url: absoluteUrl(`/tools/category/${seo.slug}`),
+            url: absoluteUrl(toolsHref(lang, `/category/${seo.slug}`)),
             mainEntity: {
               '@type': 'ItemList',
               name: isFa ? `ابزارهای هوش مصنوعی ${catDisplay}` : `${category} AI tools`,
@@ -934,7 +944,7 @@ export async function ToolCategoryPageView({ category, lang = 'en' }: { category
               itemListElement: catTools.map((t, i) => ({
                 '@type': 'ListItem',
                 position: i + 1,
-                url: absoluteUrl(`/tools/${t.slug}`),
+                url: absoluteUrl(toolsHref(lang, `/${t.slug}`)),
                 name: t.name,
               })),
             },
@@ -946,7 +956,7 @@ export async function ToolCategoryPageView({ category, lang = 'en' }: { category
       <main id="main">
         <div className="vp-hero vp-hero-tools">
           <header className="vp-wrap vp-page-head">
-            <Breadcrumb lang={lang} items={[{ name: homeLabel, href: homeHref }, { name: toolsLabel, href: '/tools' }, { name: catDisplay }]} />
+            <Breadcrumb lang={lang} items={[{ name: homeLabel, href: homeHref }, { name: toolsLabel, href: toolsHref(lang) }, { name: catDisplay }]} />
             <div className="row">
               <div>
                 <h1 className="vp-h1">
@@ -1007,10 +1017,10 @@ export async function ToolCategoryPageView({ category, lang = 'en' }: { category
               <Link href={newsHref} className="tag">
                 {isFa ? `اخبار ${NEWS_CATEGORY_LABELS_FA[seo.relatedNewsCategory]}` : `${seo.relatedNewsCategory} news`}
               </Link>
-              <Link href="/tools/collection/free" className="tag">
+              <Link href={toolsHref(lang, '/collection/free')} className="tag">
                 {isFa ? 'ابزارهای رایگان AI' : 'Free AI tools'}
               </Link>
-              <Link href="/tools/collection/vigas-api" className="tag">
+              <Link href={toolsHref(lang, '/collection/vigas-api')} className="tag">
                 {isFa ? 'ابزارهای Vigas API' : 'Vigas API tools'}
               </Link>
               <Link href="/models" className="tag">
@@ -1058,8 +1068,8 @@ export async function ToolCollectionPageView({ slug, lang = 'en' }: { slug: Tool
         data={[
           breadcrumbLd([
             { name: homeLabel, path: homeHref },
-            { name: toolsLabel, path: '/tools' },
-            { name: col.name, path: `/tools/collection/${col.slug}` },
+            { name: toolsLabel, path: toolsHref(lang) },
+            { name: col.name, path: toolsHref(lang, `/collection/${col.slug}`) },
           ]),
           {
             '@context': 'https://schema.org',
@@ -1067,7 +1077,7 @@ export async function ToolCollectionPageView({ slug, lang = 'en' }: { slug: Tool
             name: col.title,
             description: col.description,
             inLanguage: lang,
-            url: absoluteUrl(`/tools/collection/${col.slug}`),
+            url: absoluteUrl(toolsHref(lang, `/collection/${col.slug}`)),
             mainEntity: {
               '@type': 'ItemList',
               name: col.name,
@@ -1075,7 +1085,7 @@ export async function ToolCollectionPageView({ slug, lang = 'en' }: { slug: Tool
               itemListElement: colTools.map((t, i) => ({
                 '@type': 'ListItem',
                 position: i + 1,
-                url: absoluteUrl(`/tools/${t.slug}`),
+                url: absoluteUrl(toolsHref(lang, `/${t.slug}`)),
                 name: t.name,
               })),
             },
@@ -1087,7 +1097,7 @@ export async function ToolCollectionPageView({ slug, lang = 'en' }: { slug: Tool
       <main id="main">
         <div className="vp-hero vp-hero-tools">
           <header className="vp-wrap vp-page-head">
-            <Breadcrumb lang={lang} items={[{ name: homeLabel, href: homeHref }, { name: toolsLabel, href: '/tools' }, { name: col.name }]} />
+            <Breadcrumb lang={lang} items={[{ name: homeLabel, href: homeHref }, { name: toolsLabel, href: toolsHref(lang) }, { name: col.name }]} />
             <div className="row">
               <div>
                 <h1 className="vp-h1">{col.name}</h1>
@@ -1095,7 +1105,7 @@ export async function ToolCollectionPageView({ slug, lang = 'en' }: { slug: Tool
                   {isFa ? `${faDigits(colTools.length)} ابزار` : `${colTools.length} ${colTools.length === 1 ? 'tool' : 'tools'}`}
                 </p>
               </div>
-              <Link href="/tools" className="vp-btn vp-btn-ghost vp-btn-sm">
+              <Link href={toolsHref(lang)} className="vp-btn vp-btn-ghost vp-btn-sm">
                 {isFa ? 'همه ابزارها' : 'All tools'}
                 <Icon name="arrow" size={15} className="vp-flip" />
               </Link>
@@ -1132,12 +1142,12 @@ export async function ToolCollectionPageView({ slug, lang = 'en' }: { slug: Tool
             <p style={{ fontSize: 15, color: 'var(--vg-ink2)', margin: '0 0 18px', maxWidth: 460, lineHeight: isFa ? 1.8 : undefined }}>{col.intro}</p>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {(Object.keys(TOOL_COLLECTIONS) as ToolCollectionSlug[]).map((key) => (
-                <Link key={key} href={`/tools/collection/${key}`} className="tag">
+                <Link key={key} href={toolsHref(lang, `/collection/${key}`)} className="tag">
                   {(isFa ? TOOL_COLLECTIONS_FA : TOOL_COLLECTIONS)[key].name}
                 </Link>
               ))}
               {TOOL_CATEGORIES.map((c) => (
-                <Link key={c} href={`/tools/category/${c.toLowerCase()}`} className="tag">
+                <Link key={c} href={toolsHref(lang, `/category/${c.toLowerCase()}`)} className="tag">
                   {isFa ? `ابزارهای ${TOOL_CATEGORY_LABELS_FA[c]}` : `${c} tools`}
                 </Link>
               ))}

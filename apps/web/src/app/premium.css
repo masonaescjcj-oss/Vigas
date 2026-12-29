@@ -2143,3 +2143,12 @@ html[data-theme='light'] {
 .vp-feat .body > * {
   flex: none;
 }
+
+/* Persian name beside a tool's Latin name on the Persian tool page. */
+.vp-tool-name h1 .vp-name-fa {
+  display: inline-block;
+  color: var(--vg-ink3);
+  font-size: 0.4em;
+  font-weight: 700;
+  letter-spacing: 0;
+}

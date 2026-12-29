@@ -10,6 +10,7 @@ import { absoluteUrl } from '@/lib/env';
 import { articleImageUrl } from '@/lib/media';
 import { breadcrumbLd, faqLd } from '@/lib/seo';
 import { NEWS_CATEGORY_SEO } from '@/lib/seo-catalog';
+import { toolsHref } from '@/lib/tool-urls';
 
 const PAGE_SIZE = 8;
 /** Stories shown in the "Top stories" block on the first page of "All". */
@@ -542,7 +543,7 @@ export async function NewsContent({
               <Link href="/models" className="tag">
                 {isFa ? 'مدل‌ها و تعرفه API' : 'Models & Pricing'}
               </Link>
-              <Link href="/tools" className="tag">
+              <Link href={toolsHref(lang)} className="tag">
                 {isFa ? 'ابزارهای AI' : 'AI tools'}
               </Link>
               {catSeo && !isFa && (

@@ -5,6 +5,8 @@ import { getNews, getSitemapData } from '@/lib/data';
 import { absoluteUrl } from '@/lib/env';
 import { getArticleAlternate } from '@/lib/media';
 import { TOOL_COLLECTIONS } from '@/lib/seo-catalog';
+import { toolAlternates, toolsHref } from '@/lib/tool-urls';
+import { hasPersianText } from '@/lib/tools-fa';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [{ articles, tools }, enCatChecks, faCatChecks] = await Promise.all([
@@ -35,6 +37,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         }
       : {}),
   });
+
+  /** One tool page in both languages. */
+  const toolPages = (path: string, changeFrequency: 'daily' | 'weekly', priority: number): MetadataRoute.Sitemap =>
+    (['en', 'fa'] as const).map((lang) => entry(toolsHref(lang, path), changeFrequency, priority, newest, toolAlternates(path)));
 
   const homeLangs = { en: '/', fa: '/fa', 'x-default': '/' };
   const newsLangs = { en: '/news', fa: '/news/fa', 'x-default': '/news' };
@@ -77,10 +83,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         : undefined;
       return entry(`/news/${a.slug}`, 'weekly', 0.8, a.updatedAt, langs);
     }),
-    entry('/tools', 'daily', 0.9, newest),
-    ...TOOL_CATEGORIES.map((c) => entry(`/tools/category/${c.toLowerCase()}`, 'daily', 0.8, newest)),
-    ...Object.keys(TOOL_COLLECTIONS).map((slug) => entry(`/tools/collection/${slug}`, 'daily', 0.7, newest)),
-    ...tools.map((t) => entry(`/tools/${t.slug}`, 'weekly', 0.7, newest)),
+    ...toolPages('', 'daily', 0.9),
+    ...TOOL_CATEGORIES.flatMap((c) => toolPages(`/category/${c.toLowerCase()}`, 'daily', 0.8)),
+    ...Object.keys(TOOL_COLLECTIONS).flatMap((slug) => toolPages(`/collection/${slug}`, 'daily', 0.7)),
+    ...tools.flatMap((t) => (hasPersianText(t.slug) ? toolPages(`/${t.slug}`, 'weekly', 0.7) : [entry(`/tools/${t.slug}`, 'weekly', 0.7, newest)])),
     entry('/privacy', 'monthly', 0.3, newest),
     entry('/terms', 'monthly', 0.3, newest),
     entry('/signup', 'monthly', 0.4, newest),

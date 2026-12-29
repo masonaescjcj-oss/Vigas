@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ToolCollectionPageView } from '@/components/tools/tools-views';
 import { pageMetadata } from '@/lib/seo';
+import { toolAlternates } from '@/lib/tool-urls';
 import { parseToolCollectionSlug, TOOL_COLLECTIONS, type ToolCollectionSlug } from '@/lib/seo-catalog';
 
 export const ensureStatic = 'navigation';
@@ -22,6 +23,7 @@ export async function generateMetadata({
     title: col.title,
     description: col.description,
     path: `/tools/collection/${col.slug}`,
+    alternatesLanguages: toolAlternates(`/collection/${col.slug}`),
   });
 }
 

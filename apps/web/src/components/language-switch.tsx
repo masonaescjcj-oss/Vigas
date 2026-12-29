@@ -19,6 +19,10 @@ function resolveTarget(pathname: string, search: string, nextLang: 'en' | 'fa', 
   if (pathname === '/' || pathname === '/fa') {
     return nextLang === 'fa' ? '/fa' : '/';
   }
+  const toolsPath = /^(?:\/fa)?(\/tools(?:\/.*)?)$/.exec(pathname)?.[1];
+  if (toolsPath) {
+    return `${nextLang === 'fa' ? '/fa' : ''}${toolsPath}${search}`;
+  }
   if (pathname === '/news' || pathname === '/news/fa') {
     return nextLang === 'fa' ? `/news/fa${search}` : `/news${search}`;
   }

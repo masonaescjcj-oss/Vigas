@@ -14,6 +14,7 @@ import { articleImageUrl, toolImageUrl } from '@/lib/media';
 import { organizationLd, websiteLd } from '@/lib/seo';
 import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
 import { localizeTool } from '@/lib/tools-fa';
+import { toolsHref } from '@/lib/tool-urls';
 
 type Lang = 'en' | 'fa';
 
@@ -112,7 +113,7 @@ const COPY = {
       { href: '/models', label: 'گیت‌وی API سریع و ارزان', title: 'همه مدل‌های برتر پشت یک آدرس API.', text: 'شارژ اعتباری شفاف، انتقال دقیق تعرفه اصلی آزمایشگاه‌ها بدون کارمزد پنهان، و Failover خودکار در چند میلی‌ثانیه.' },
       { href: '/leaderboard', label: 'لیدربورد زنده مدل‌ها', title: 'رتبه‌بندی بر پایه آزمون واقعی.', text: `سهم برد از ${sessions} نشست واقعی گیت‌وی و ارزیابی‌های معتبر.` },
       { href: '/news/fa', label: 'اخبار فارسی هوش مصنوعی', title: 'اخباری که بازار مدل‌ها را تکان می‌دهد.', text: 'گزارش‌های تحلیلی اختصاصی به زبان فارسی با اتصال مستقیم به آمار تعرفه و رتبه‌بندی ویگاس.' },
-      { href: '/tools', label: 'دایرکتوری ابزارهای AI', title: `${tools} ابزار برتر، با رأی سازندگان.`, text: 'معرفی و مقایسه ابزارهای کدنویسی، تصویر، ویدیو، صدا و پژوهش با آیکون و تصویر واقعی.' },
+      { href: '/fa/tools', label: 'دایرکتوری ابزارهای AI', title: `${tools} ابزار برتر، با رأی سازندگان.`, text: 'معرفی و مقایسه ابزارهای کدنویسی، تصویر، ویدیو، صدا و پژوهش با آیکون و تصویر واقعی.' },
     ],
     trending: 'ابزارهای داغ',
   },
@@ -392,13 +393,13 @@ export async function HomeView({ lang }: { lang: Lang }) {
               <h2 id="home-tools" className="vp-h2">
                 {toolsHead} <span className="vp-sand">{toolsAccent}</span>
               </h2>
-              <Link href="/tools" className="vp-btn vp-btn-ghost vp-btn-sm">
+              <Link href={toolsHref(lang)} className="vp-btn vp-btn-ghost vp-btn-sm">
                 {c.allTools}
               </Link>
             </div>
             <div className="vp-mosaic">
               {shots.map((t, i) => (
-                <Link key={t.slug} href={`/tools/${t.slug}`} className={`vp-card vp-shot${i === 0 ? ' big' : ''}`}>
+                <Link key={t.slug} href={toolsHref(lang, `/${t.slug}`)} className={`vp-card vp-shot${i === 0 ? ' big' : ''}`}>
                   <img src={toolImageUrl(t.slug, t.imageUrl)!} alt={c.shotAlt(t.name)} width={640} height={400} loading="lazy" decoding="async" />
                   <span className="vp-shot-meta">
                     <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={44} radius={12} fontSize={20} />
@@ -422,7 +423,7 @@ export async function HomeView({ lang }: { lang: Lang }) {
             <ul className="vp-trending">
               {trending.map((t) => (
                 <li key={t.slug}>
-                  <Link href={`/tools/${t.slug}`}>
+                  <Link href={toolsHref(lang, `/${t.slug}`)}>
                     <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={44} radius={12} fontSize={19} />
                     <span>
                       <b dir="ltr">{t.name}</b>

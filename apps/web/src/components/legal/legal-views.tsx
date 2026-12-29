@@ -3,6 +3,7 @@ import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
 import { Breadcrumb, JsonLd } from '@/components/ui';
 import { breadcrumbLd } from '@/lib/seo';
+import { toolsHref } from '@/lib/tool-urls';
 
 const EN_PRIVACY: Array<{ title: string; body: string }> = [
   {
@@ -242,7 +243,7 @@ export function TermsView({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
           <Link href="/privacy" className="tag">
             {isFa ? 'حریم خصوصی' : 'Privacy Policy'}
           </Link>
-          <Link href="/tools" className="tag">
+          <Link href={toolsHref(lang)} className="tag">
             {isFa ? 'دایرکتوری ابزارهای AI' : 'AI Tools directory'}
           </Link>
           <Link href="/leaderboard" className="tag">

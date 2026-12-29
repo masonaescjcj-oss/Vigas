@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { ToolDetailPageView } from '@/components/tools/tools-views';
 import { getToolBySlug, getTools } from '@/lib/data';
 import { pageMetadata } from '@/lib/seo';
+import { toolAlternates } from '@/lib/tool-urls';
+import { hasPersianText } from '@/lib/tools-fa';
 
 /** Unknown params wait for the full render, so missing pages get a real 404 status. */
 export const ensureStatic = 'navigation';
@@ -38,6 +40,7 @@ export async function generateMetadata({ params }: PageProps<'/tools/[slug]'>): 
     title,
     description,
     path: `/tools/${tool.slug}`,
+    ...(hasPersianText(tool.slug) ? { alternatesLanguages: toolAlternates(`/${tool.slug}`) } : {}),
     image: `/og/tool/${tool.slug}`,
     imageAlt: `${tool.name} — ${tool.category} AI tool review on Vigas`,
   });

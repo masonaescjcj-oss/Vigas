@@ -11,6 +11,7 @@ import { pillarTone, ROMAN, shortName } from '../colonnade';
 import { Breadcrumb, Icon, JsonLd, OrgMark, type IconName } from '../ui';
 import { ParetoChart, type ParetoPoint } from './pareto-chart';
 import { RankingTable } from './ranking-table';
+import { toolsHref } from '@/lib/tool-urls';
 
 export const CATEGORY_ICON: Record<LeaderboardCategory, IconName> = {
   overall: 'spark',
@@ -554,7 +555,7 @@ export async function LeaderboardView({
             )}
           </h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Link href={`/tools/category/${catSeo.relatedToolCategory.toLowerCase()}`} className="tag">
+            <Link href={toolsHref(lang, `/category/${catSeo.relatedToolCategory.toLowerCase()}`)} className="tag">
               {catSeo.relatedToolLabel}
             </Link>
             <Link

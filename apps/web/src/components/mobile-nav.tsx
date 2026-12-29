@@ -10,6 +10,7 @@ import { LanguageSwitch } from './language-switch';
 import { MenuIcon, type MenuIconName } from './premium/menu-icon';
 import { ThemeToggle } from './theme-toggle';
 import { Icon, LogoMark } from './ui';
+import { toolsHref } from '@/lib/tool-urls';
 
 export function MobileNav({
   active,
@@ -190,7 +191,7 @@ export function MobileNav({
                   {app(signedIn ? '/dashboard#keys' : '/signin?next=/dashboard', 'key', isFa ? 'کلید API' : 'API Keys')}
                   {app('/models', 'models', isFa ? 'مدل‌ها' : 'Models')}
                   {app('/leaderboard', 'board', isFa ? 'بنچمارک' : 'Benchmarks')}
-                  {app('/tools', 'tools', isFa ? 'ابزارها' : 'AI Tools')}
+                  {app(toolsHref(lang), 'tools', isFa ? 'ابزارها' : 'AI Tools')}
                   {app(isFa ? '/news/fa' : '/news', 'news', isFa ? 'اخبار' : 'AI News')}
                   {app('/shop', 'store', isFa ? 'فروشگاه' : 'Store')}
                   {app(signedIn ? '/dashboard#credits' : '/signup?next=/dashboard', 'wallet', isFa ? 'کیف‌پول' : 'Wallet')}

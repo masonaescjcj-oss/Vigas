@@ -354,6 +354,54 @@ export const TOOLS_FA: Record<string, LocalizedToolText> = {
   },
 };
 
+/**
+ * How Persian readers type each name when searching. Names that are written in Latin letters in
+ * Persian too (v0, n8n) are left out.
+ */
+const TOOL_NAMES_FA: Record<string, string> = {
+  cursor: 'کرسر',
+  'claude-code': 'کلاد کد',
+  cline: 'کلاین',
+  'openai-codex': 'کدکس',
+  perplexity: 'پرپلکسیتی',
+  midjourney: 'میدجرنی',
+  opencode: 'اوپن‌کد',
+  windsurf: 'ویندسرف',
+  elevenlabs: 'ایلون‌لبز',
+  runway: 'ران‌وی',
+  notebooklm: 'نوت‌بوک ال‌ام',
+  'google-ai-studio': 'گوگل ای‌آی استودیو',
+  'bolt-new': 'بولت',
+  'kilo-code': 'کیلو کد',
+  suno: 'سونو',
+  'kling-ai': 'کلینگ',
+  higgsfield: 'هیگزفیلد',
+  gamma: 'گاما',
+  manus: 'مانوس',
+  goose: 'گوس',
+  granola: 'گرانولا',
+  heygen: 'هی‌جن',
+  lovable: 'لاوبل',
+  claude: 'کلاد',
+  deepseek: 'دیپ‌سیک',
+  dify: 'دیفای',
+  aider: 'ایدر',
+  'open-webui': 'اوپن وب‌یوآی',
+  huggingface: 'هاگینگ فیس',
+  'notion-ai': 'نوشن ای‌آی',
+  ideogram: 'ایدئوگرام',
+  'luma-dream-machine': 'لوما دریم ماشین',
+};
+
+export function toolNameFa(slug: string): string | null {
+  return TOOL_NAMES_FA[slug] ?? null;
+}
+
+/** Whether a tool has Persian editorial text. Without it the Persian page is not offered to search engines. */
+export function hasPersianText(slug: string): boolean {
+  return Object.hasOwn(TOOLS_FA, slug);
+}
+
 export function localizeTool(tool: ToolItem, lang: 'en' | 'fa'): LocalizedToolText {
   if (lang !== 'fa') {
     return {

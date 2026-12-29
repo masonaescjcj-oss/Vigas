@@ -30,7 +30,10 @@ export function MobileBottomNav() {
   const pathname = usePathname() || '/';
   const signedIn = useSignedInHint();
   const [hash, setHash] = useState('');
-  const [isFa, setIsFa] = useState(false);
+  // Persian addresses render Persian links on the server too, so crawlers follow the Persian pages.
+  const pathFa = pathname === '/fa' || pathname.startsWith('/fa/') || pathname.startsWith('/news/fa') || pathname.startsWith('/fa-app');
+  const [prefersFa, setPrefersFa] = useState(false);
+  const isFa = pathFa || prefersFa;
 
   const hiddenRoute = HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const inAccount = ['/admin', '/dashboard'].some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -46,8 +49,7 @@ export function MobileBottomNav() {
         document.cookie.includes('vg_lang=fa') ||
         // The page wrapper, not the "فارسی" links that English pages also carry.
         Boolean(document.querySelector('div[lang="fa"][dir="rtl"]'));
-      const pathFa = pathname === '/fa' || pathname.startsWith('/news/fa') || pathname.startsWith('/fa-app');
-      setIsFa(docFa || pathFa);
+      setPrefersFa(docFa);
     };
     syncHash();
     syncLang();
@@ -75,7 +77,7 @@ export function MobileBottomNav() {
   const publicItems: DockItem[] = [
     { id: 'home', href: isFa ? '/fa' : '/', en: 'Home', fa: 'خانه', icon: 'home' },
     { id: 'models', href: '/models', en: 'Models', fa: 'مدل‌ها', icon: 'models' },
-    { id: 'tools', href: '/tools', en: 'Tools', fa: 'ابزارها', icon: 'tools' },
+    { id: 'tools', href: isFa ? '/fa/tools' : '/tools', en: 'Tools', fa: 'ابزارها', icon: 'tools' },
     { id: 'news', href: isFa ? '/news/fa' : '/news', en: 'News', fa: 'اخبار', icon: 'news' },
     { id: 'chat', href: '/chat', en: 'Chat', fa: 'چت', icon: 'chat' },
   ];
@@ -115,7 +117,7 @@ export function MobileBottomNav() {
       return false;
     }
     if (item.id === 'home') return pathname === '/' || pathname === '/fa';
-    if (item.id === 'tools') return pathname.startsWith('/tools') || pathname.startsWith('/fa-app/tools');
+    if (item.id === 'tools') return pathname.startsWith('/tools') || pathname.startsWith('/fa/tools');
     if (item.id === 'news') return pathname.startsWith('/news');
     if (item.id === 'chat') return pathname.startsWith('/chat');
     if (item.id === 'keys') return pathname === '/dashboard' && (hash === 'keys' || hash === 'connect' || hash === 'overview' || hash === '');
@@ -128,7 +130,7 @@ export function MobileBottomNav() {
         pathname.startsWith('/leaderboard') ||
         pathname.startsWith('/fa-app/leaderboard') ||
         pathname.startsWith('/tools') ||
-        pathname.startsWith('/fa-app/tools') ||
+        pathname.startsWith('/fa/tools') ||
         pathname.startsWith('/news')
       );
     }

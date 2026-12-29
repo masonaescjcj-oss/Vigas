@@ -8,10 +8,11 @@ import type { ToolCategory, ToolItem } from '@vigas/core';
 import { api, useSignedInHint } from '@/lib/client/session';
 import { toolImageUrl } from '@/lib/media';
 import { TOOL_CATEGORY_LABELS_FA } from '@/lib/seo-catalog';
-import { localizeTool } from '@/lib/tools-fa';
+import { localizeTool, toolNameFa } from '@/lib/tools-fa';
 import { Icon, ToolMark } from '../ui';
 import { CATEGORY_ICONS, faDigits, PRICING_FA, ToolBadges, toRoman } from './tool-bits';
 import { VoteButton, type VoteState } from './vote-button';
+import { toolsHref } from '@/lib/tool-urls';
 
 type Sort = 'votes' | 'rating' | 'new';
 const PAGE = 40;
@@ -105,7 +106,7 @@ export function ToolsDirectory({
         (!pricing || t.pricing.toLowerCase() === pricing.toLowerCase() || (pricing.toLowerCase() === 'free' && t.pricing === 'Freemium')) &&
         (!vigasOnly || t.runsOnVigas) &&
         (!s ||
-          `${t.name} ${t.tagline} ${faText.tagline} ${faText.description} ${t.category} ${TOOL_CATEGORY_LABELS_FA[t.category] ?? ''} ${t.pricing} ${PRICING_FA[t.pricing] ?? ''}`
+          `${t.name} ${toolNameFa(t.slug) ?? ''} ${t.tagline} ${faText.tagline} ${faText.description} ${t.category} ${TOOL_CATEGORY_LABELS_FA[t.category] ?? ''} ${t.pricing} ${PRICING_FA[t.pricing] ?? ''}`
             .toLowerCase()
             .includes(s))
       );
@@ -118,7 +119,7 @@ export function ToolsDirectory({
 
   const vote = async (t: ToolItem) => {
     if (!signedIn) {
-      router.push(`/signin?next=${encodeURIComponent('/tools#dir')}`);
+      router.push(`/signin?next=${encodeURIComponent(`${toolsHref(lang)}#dir`)}`);
       return;
     }
     if (busy) return;
@@ -131,7 +132,7 @@ export function ToolsDirectory({
       setVotes((m) => ({ ...m, [t.slug]: r }));
     } catch (e) {
       setVotes((m) => ({ ...m, [t.slug]: prev }));
-      if (e instanceof ApiError && e.status === 401) router.push(`/signin?next=${encodeURIComponent('/tools#dir')}`);
+      if (e instanceof ApiError && e.status === 401) router.push(`/signin?next=${encodeURIComponent(`${toolsHref(lang)}#dir`)}`);
       else setError(e instanceof Error ? e.message : isFa ? 'خطا در ثبت رأی.' : 'Could not save your vote.');
     } finally {
       setBusy(null);
@@ -145,7 +146,7 @@ export function ToolsDirectory({
   const voteButton = (t: ToolItem) => <VoteButton name={t.name} state={stateOf(t)} busy={busy === t.slug} onClick={() => vote(t)} lang={lang} />;
 
   const nameLink = (t: ToolItem) => (
-    <Link href={`/tools/${t.slug}`}>
+    <Link href={toolsHref(lang, `/${t.slug}`)}>
       <bdi dir="ltr">{t.name}</bdi>
     </Link>
   );
@@ -153,7 +154,7 @@ export function ToolsDirectory({
   const shot = (t: ToolItem) => {
     const src = toolImageUrl(t.slug, t.imageUrl);
     return (
-      <Link href={`/tools/${t.slug}`} className="shot" tabIndex={-1} aria-hidden="true">
+      <Link href={toolsHref(lang, `/${t.slug}`)} className="shot" tabIndex={-1} aria-hidden="true">
         {src ? (
           <img src={src} alt={isFa ? `نمای ${t.name} در دسته ${catLabel(t.category)}` : `${t.name} — ${t.category} AI app screenshot`} width={640} height={360} loading="lazy" />
         ) : (
@@ -183,7 +184,7 @@ export function ToolsDirectory({
 
   const row = (t: ToolItem) => (
     <li key={t.slug} className="vp-card vp-row vp-hover">
-      <Link href={`/tools/${t.slug}`} className="main">
+      <Link href={toolsHref(lang, `/${t.slug}`)} className="main">
         <ToolMark slug={t.slug} iconUrl={t.iconUrl} color={t.color} letter={t.letter} size={52} radius={14} fontSize={22} />
         <span className="who">
           <span className="line">
@@ -216,7 +217,7 @@ export function ToolsDirectory({
             ))}
           </ul>
         )}
-        <Link href={`/tools/${t.slug}`} className="vp-link">
+        <Link href={toolsHref(lang, `/${t.slug}`)} className="vp-link">
           {isFa ? `مشاهده بررسی کامل ${t.name}` : `Read full ${t.name} review`}
         </Link>
       </details>
@@ -233,7 +234,7 @@ export function ToolsDirectory({
           </>
         );
         return categoryMode === 'link' ? (
-          <Link key={c} href={c === 'All' ? '/tools#dir' : `/tools/category/${c.toLowerCase()}`} className="vp-chip" aria-current={cat === c ? 'page' : undefined}>
+          <Link key={c} href={c === 'All' ? `${toolsHref(lang)}#dir` : toolsHref(lang, `/category/${c.toLowerCase()}`)} className="vp-chip" aria-current={cat === c ? 'page' : undefined}>
             {content}
           </Link>
         ) : (
@@ -393,7 +394,7 @@ export function ToolsDirectory({
                     </h2>
                     <span className="count">{isFa ? `${num(list.length)} ابزار` : `${list.length} ${list.length === 1 ? 'tool' : 'tools'}`}</span>
                     <span className="rule" />
-                    <Link href={`/tools/category/${c.toLowerCase()}`} className="vp-link">
+                    <Link href={toolsHref(lang, `/category/${c.toLowerCase()}`)} className="vp-link">
                       {isFa ? 'دیدن دسته' : 'See category'}
                     </Link>
                   </div>
