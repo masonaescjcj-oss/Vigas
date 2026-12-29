@@ -14,7 +14,7 @@ export const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 's
 export const SUPABASE_STORAGE_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
 
 /** Public OpenAI-compatible endpoint shown in quickstarts. */
-export const API_BASE_URL = 'https://api.vigas.ai/v1';
+export const API_BASE_URL = 'https://vigas.app/api/v1';
 
 /** True when a (possibly expired) Supabase session is stored in this browser. Cheap; no network. */
 export function hasStoredSession(): boolean {

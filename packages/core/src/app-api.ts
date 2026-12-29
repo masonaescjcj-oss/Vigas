@@ -45,6 +45,8 @@ export interface NewsListItem {
   lang?: 'en' | 'fa';
   flag: 'Breaking' | 'Analysis' | 'Exclusive' | null;
   imageUrl?: string;
+  /** Set for news curated from another outlet; the article links to the original. */
+  source?: { name: string; url: string };
   author: Author;
   publishedAt: string;
   readingMinutes: number;

@@ -7,7 +7,7 @@ import {
 } from '@vigas/db';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MODE } from '@/lib/preview';
-import { resolveOrCreateShopUser } from '@/lib/shop-server';
+import { resolveOrCreateShopUser, isShopDbDown, SHOP_DB_DOWN_MESSAGE } from '@/lib/shop-server';
 
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
@@ -45,12 +45,9 @@ export async function POST(req: Request) {
     return privateJson({ ok: true, ...result, user: freshUser, walletTx });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'خطا در اعمال کد هدیه.';
-    if (msg.includes('password authentication') || msg.includes('ECONNREFUSED') || msg.includes('Failed query')) {
-      if (code === 'VIGAS5' || code === 'WELCOME2') {
-        const amountUsd = code === 'VIGAS5' ? 5 : 2;
-        return privateJson({ ok: true, previewMode: true, code, amountUsd, amountIrt: amountUsd * 96_500 });
-      }
-      return apiError(404, 'not_found', 'این کد هدیه یافت نشد. (کدهای فعال: VIGAS5 یا WELCOME2)');
+    if (isShopDbDown(err)) {
+      console.error('[shop] database unavailable', err);
+      return apiError(503, 'store_unavailable', SHOP_DB_DOWN_MESSAGE[edition === 'en' ? 'en' : 'fa']);
     }
     return apiError(400, 'gift_redeem_failed', msg);
   }

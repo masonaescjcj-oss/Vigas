@@ -1,7 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
-import { colors, GUTTER } from '@/theme';
+import { GUTTER, makeStyles, useTheme } from '@/theme';
 
 import { T } from './text';
 
@@ -15,12 +15,14 @@ export interface ChipProps {
 
 /** Filter chip: outlined, inverts to ink when selected. */
 export function Chip({ label, selected = false, onPress, height = 40, role = 'button' }: ChipProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole={role}
       accessibilityState={{ selected }}
       hitSlop={{ top: (48 - height) / 2, bottom: (48 - height) / 2 }}
-      android_ripple={{ color: 'rgba(239,234,225,0.12)' }}
+      android_ripple={{ color: colors.ripple }}
       onPress={() => {
         if (!selected) haptics.select();
         onPress?.();
@@ -49,6 +51,7 @@ export interface ChipRowProps<K extends string> {
 
 /** Horizontally scrolling chip filter (`.hs` row in the design). */
 export function ChipRow<K extends string>({ options, value, onChange, style, accessibilityLabel, height }: ChipRowProps<K>) {
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
@@ -66,7 +69,7 @@ export function ChipRow<K extends string>({ options, value, onChange, style, acc
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: { paddingHorizontal: GUTTER, gap: 8 },
   chip: {
     paddingHorizontal: 15,
@@ -78,4 +81,4 @@ const styles = StyleSheet.create({
   },
   on: { backgroundColor: colors.ink, borderColor: colors.ink },
   off: { backgroundColor: 'transparent', borderColor: colors.line2 },
-});
+}));

@@ -7,7 +7,7 @@ import {
 } from '@vigas/db';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MODE } from '@/lib/preview';
-import { checkTelegramChatMembership, resolveOrCreateShopUser, shopBotToken } from '@/lib/shop-server';
+import { checkTelegramChatMembership, resolveOrCreateShopUser, shopBotToken, isShopDbDown, SHOP_DB_DOWN_MESSAGE } from '@/lib/shop-server';
 
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
@@ -68,12 +68,9 @@ export async function POST(req: Request) {
     return privateJson({ ok: true, ...result, engagement });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'خطا در ثبت وضعیت تسک.';
-    if (msg.includes('password authentication') || msg.includes('ECONNREFUSED') || msg.includes('Failed query')) {
-      return privateJson({
-        ok: true,
-        previewMode: true,
-        status: action === 'start' ? 'started' : email ? 'review' : 'done',
-      });
+    if (isShopDbDown(err)) {
+      console.error('[shop] database unavailable', err);
+      return apiError(503, 'store_unavailable', SHOP_DB_DOWN_MESSAGE[edition === 'en' ? 'en' : 'fa']);
     }
     return apiError(400, 'task_action_failed', msg);
   }

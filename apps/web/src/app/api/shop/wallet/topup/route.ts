@@ -1,4 +1,5 @@
 import {
+  computeUniqueCardAmount,
   createShopWalletTopupOrder,
   fulfillPaidShopOrder,
   getDb,
@@ -12,7 +13,9 @@ import { PREVIEW_MESSAGE, PREVIEW_MODE } from '@/lib/preview';
 import {
   createOxaPayInvoice,
   createTelegramStarsInvoiceLink,
+  isShopDbDown,
   notifyAdminShopOrder,
+  SHOP_DB_DOWN_MESSAGE,
   resolveOrCreateShopUser,
   startShopAvexPayCheckout,
 } from '@/lib/shop-server';
@@ -28,7 +31,9 @@ export async function POST(req: Request) {
 
   try {
     const db = getDb();
-    const { user } = await resolveOrCreateShopUser(db, req);
+    const { user } = await resolveOrCreateShopUser(db, req, {
+      initData: typeof body.initData === 'string' ? body.initData : null,
+    });
     const edition: ShopEdition = body.edition === 'en' ? 'en' : body.edition === 'fa' ? 'fa' : user.edition;
     const rawMethod = String(body.paymentMethod ?? 'avexpay');
     const paymentMethod =
@@ -89,8 +94,14 @@ export async function POST(req: Request) {
       await notifyAdminShopOrder(order, 'new_review').catch(() => undefined);
     }
 
-    return privateJson({ order, mode: 'manual_receipt' });
+    const exactIrtAmount =
+      paymentMethod === 'card' && order.currency === 'irt' ? computeUniqueCardAmount(order.payableIrt, order.id) : undefined;
+    return privateJson({ order, mode: 'manual_receipt', exactIrtAmount });
   } catch (err) {
+    if (isShopDbDown(err)) {
+      console.error('[shop] database unavailable', err);
+      return apiError(503, 'store_unavailable', SHOP_DB_DOWN_MESSAGE[body.edition === 'en' ? 'en' : 'fa']);
+    }
     return apiError(400, 'topup_failed', err instanceof Error ? err.message : 'خطا در ثبت درخواست شارژ کیف‌پول.');
   }
 }

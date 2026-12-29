@@ -92,10 +92,10 @@ export async function POST(req: Request) {
     const res = apiError(
       503,
       dbErr?.code ?? 'db_unavailable',
-      dbErr?.code === '28P01'
-        ? 'Postgres password authentication failed (28P01). Continuing on Supabase session.'
-        : dbErr?.message ?? 'Database is temporarily unavailable.',
+      'Accounts are temporarily unavailable. Please try again in a few minutes.',
     );
+    // The cause stays in the server log; the client only gets the code above.
+    console.error('[auth/exchange] database error', dbErr?.code ?? '', dbErr?.message ?? err);
     if (adminIdentity) setAdminBridgeCookies(res, adminIdentity);
     return res;
   }

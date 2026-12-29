@@ -23,6 +23,8 @@ import {
   notifyCustomerOrderUpdate,
   resolveOrCreateShopUser,
   startShopAvexPayCheckout,
+  isShopDbDown,
+  SHOP_DB_DOWN_MESSAGE,
 } from '@/lib/shop-server';
 
 const VALID_METHODS = new Set<ShopPaymentMethod>(['wallet', 'avexpay', 'oxapay', 'card', 'stars']);
@@ -112,7 +114,7 @@ export async function POST(req: Request) {
       await markUserCouponUsed(db, user.id, couponCode, order.id).catch(() => undefined);
     }
 
-    const exactIrtAmount = paymentMethod === 'card' ? computeUniqueCardAmount(order.payableIrt) : undefined;
+    const exactIrtAmount = paymentMethod === 'card' ? computeUniqueCardAmount(order.payableIrt, order.id) : undefined;
 
     // If fully covered by wallet/bonus -> trigger ProdSeller fulfillment immediately if supplier-backed!
     if (order.payableAmount === 0) {
@@ -174,19 +176,9 @@ export async function POST(req: Request) {
     return privateJson({ order, mode: 'manual_receipt', exactIrtAmount });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'ثبت سفارش با خطا مواجه شد.';
-    if (msg.includes('password authentication') || msg.includes('ECONNREFUSED') || msg.includes('Failed query')) {
-      const mockId = `VG-${Math.floor(1000 + Math.random() * 9000)}`;
-      return privateJson({
-        previewMode: true,
-        mode: 'instant',
-        order: {
-          id: mockId,
-          edition,
-          status: paymentMethod === 'card' ? 'pending_review' : 'delivered',
-          deliveryPayload: generateDeliveryCode('VG'),
-          exactIrtAmount: computeUniqueCardAmount(Number(body.baseIrt ?? 869_000)),
-        },
-      });
+    if (isShopDbDown(err)) {
+      console.error('[shop] database unavailable', err);
+      return apiError(503, 'store_unavailable', SHOP_DB_DOWN_MESSAGE[edition === 'en' ? 'en' : 'fa']);
     }
     return apiError(400, 'order_failed', msg);
   }
@@ -203,7 +195,9 @@ export async function PATCH(req: Request) {
 
   try {
     const db = getDb();
-    const { user } = await resolveOrCreateShopUser(db, req);
+    const { user } = await resolveOrCreateShopUser(db, req, {
+      initData: typeof body.initData === 'string' ? body.initData : null,
+    });
     const orderId = String(body.orderId ?? '').trim();
     const paymentRef = String(body.paymentRef ?? '').trim().slice(0, 120);
     const cardLast4 = String(body.cardLast4 ?? '').replace(/[^0-9]/g, '').slice(0, 4);
@@ -229,6 +223,10 @@ export async function PATCH(req: Request) {
     }
     return privateJson({ order: updated });
   } catch (err) {
+    if (isShopDbDown(err)) {
+      console.error('[shop] database unavailable', err);
+      return apiError(503, 'store_unavailable', SHOP_DB_DOWN_MESSAGE.fa);
+    }
     return apiError(400, 'receipt_failed', err instanceof Error ? err.message : 'خطا در ثبت رسید.');
   }
 }

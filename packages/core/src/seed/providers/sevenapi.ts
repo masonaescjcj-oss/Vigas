@@ -6,7 +6,7 @@ import type { ModelInfo, ModelTag, ProviderEndpoint } from '../../models';
  *
  * Security: API credentials are NEVER stored in code — set `SEVENAPI_API_KEY` (and optionally
  * `SEVENAPI_BASE_URL`) on the gateway server. Customers authenticate exclusively with Vigas keys
- * (`sk-vg-v1-...`) against `api.vigas.ai` and never see `sevenapi` or `7api.st`.
+ * (`sk-vg-v1-...`) against `vigas.app/api` and never see `sevenapi` or `7api.st`.
  */
 export const SEVENAPI_PROVIDER_SLUG = 'sevenapi';
 export const SEVENAPI_DEFAULT_BASE_URL = 'https://7api.st/v1';

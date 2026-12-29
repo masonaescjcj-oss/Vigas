@@ -15,7 +15,7 @@ import {
   type TokenPrice,
 } from '@vigas/core';
 import { randomBase62 } from '@vigas/core/server';
-import { getAccount, keySpendThisMonth, reserveCredits, settleUsage, type Db } from '@vigas/db';
+import { keySpendThisMonth, promoScopeError, reserveCredits, settleUsage, type Db } from '@vigas/db';
 import { authenticate, type Caller } from './auth';
 import { isProviderAllowedForModel, publicProviderLabel, type GatewayConfig } from './config';
 import { errorResponse } from './errors';
@@ -177,16 +177,7 @@ export async function checkPromoCreditScope(
   modelIds: string[],
   reserveMicros: number,
 ): Promise<string | null> {
-  const prefixes = deps.config.promoOnlyModelPrefixes;
-  if (prefixes.length === 0 || reserveMicros <= 0) return null;
-  const allowed = modelIds.every((id) => prefixes.some((p) => id.toLowerCase().startsWith(p)));
-  if (allowed) return null;
-
-  const account = await getAccount(deps.db, accountId);
-  if (!account || account.lifetimeTopupMicros > 0 || account.balanceMicros <= 0) return null;
-
-  const balanceUsd = (account.balanceMicros / 1_000_000).toFixed(2);
-  return `Your $${balanceUsd} welcome credit is valid for You.com models (you/express, you/advanced, you/research). Top up at https://vigas.app/dashboard to unlock all models.`;
+  return promoScopeError(deps.db, accountId, modelIds, deps.config.promoOnlyModelPrefixes, reserveMicros);
 }
 
 /**

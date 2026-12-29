@@ -38,7 +38,7 @@ export interface ProviderOption {
 export function ModelsCatalogue({
   models,
   providers,
-  baseUrl = 'https://api.vigas.ai/v1',
+  baseUrl = 'https://vigas.app/api/v1',
   lang = 'en',
 }: {
   models: Array<ModelListItem & { color: string; letter: string }>;

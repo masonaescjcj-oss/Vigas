@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useRef, useState, type ReactNode, type Ref } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -11,11 +11,13 @@ import { Icon, LogoMark } from '@/components/icons';
 import { IconButton } from '@/components/pressable';
 import { Segmented } from '@/components/segmented';
 import { Label, Span, T } from '@/components/text';
+import { tr, useI18n } from '@/i18n';
 import { apiConfigured, errorMessage, SITE_URL, SUPABASE_URL } from '@/lib/api';
+import { demoOnly, enterDemo, useAccountGate } from '@/lib/entry';
 import { haptics } from '@/lib/haptics';
 import { EmailVerificationRequiredError, useSession } from '@/lib/session';
 import { toast } from '@/lib/toast';
-import { colors, GUTTER, withAlpha } from '@/theme';
+import { GUTTER, makeStyles, useTheme, withAlpha } from '@/theme';
 
 type Mode = 'signin' | 'signup';
 type AuthView = 'signin' | 'signup' | 'verify' | 'forgot' | 'recovery';
@@ -49,8 +51,12 @@ function GoogleMark({ size = 18 }: { size?: number }) {
 }
 
 export default function SignInScreen() {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; from?: string }>();
+  const gate = useAccountGate();
   const { signIn, signUp, verifyEmailOtp, resendSignUpOtp, exchangeAccessToken, requestPasswordReset, resetPasswordWithOtp } = useSession();
 
   const paramMode: Mode = params.mode === 'signup' ? 'signup' : 'signin';
@@ -94,7 +100,9 @@ export default function SignInScreen() {
           : 'Strong';
   const mismatch = isSignUp && confirmPassword.length > 0 && password !== confirmPassword;
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  const close = () => (router.canGoBack() ? router.back() : router.replace(gate.locked ? '/onboarding' : '/'));
+  /** After signing in: into the app when it was locked, else back to where the user was. */
+  const done = () => (gate.locked ? router.replace('/') : close());
 
   const switchMode = (next: Mode) => {
     setView(next);
@@ -121,17 +129,14 @@ export default function SignInScreen() {
       const hashParams = new URLSearchParams(hashPart);
       const queryParams = new URLSearchParams(queryPart);
       const errDesc =
-        hashParams.get('error_description') ||
-        hashParams.get('error') ||
-        queryParams.get('error_description') ||
-        queryParams.get('error');
+        hashParams.get('error_description') || hashParams.get('error') || queryParams.get('error_description') || queryParams.get('error');
       if (errDesc) throw new Error(errDesc);
       const accessToken = hashParams.get('access_token') || queryParams.get('access_token');
       if (!accessToken) throw new Error('Google sign-in did not return a session token.');
       await exchangeAccessToken(accessToken);
       haptics.success();
       toast('Signed in with Google', 'success');
-      close();
+      done();
     } catch (e) {
       haptics.error();
       setError(errorMessage(e));
@@ -154,7 +159,7 @@ export default function SignInScreen() {
         await verifyEmailOtp(verifyEmail, code);
         haptics.success();
         toast('Account verified', 'success');
-        close();
+        done();
       } catch (e) {
         haptics.error();
         setError(errorMessage(e));
@@ -178,7 +183,7 @@ export default function SignInScreen() {
         setNewPassword('');
         setView('recovery');
         haptics.tap();
-        toast(`Recovery code sent to ${trimmedEmail}`, 'neutral');
+        toast(tr('Recovery code sent to {email}', { email: trimmedEmail }), 'neutral');
       } catch (e) {
         haptics.error();
         setError(errorMessage(e));
@@ -205,7 +210,7 @@ export default function SignInScreen() {
         await resetPasswordWithOtp(resetEmail, code, newPassword);
         haptics.success();
         toast('Password updated', 'success');
-        close();
+        done();
       } catch (e) {
         haptics.error();
         setError(errorMessage(e));
@@ -248,14 +253,14 @@ export default function SignInScreen() {
       else await signIn(trimmedEmail, password);
       haptics.success();
       toast(isSignUp ? 'Welcome to Vigas' : 'Signed in', 'success');
-      close();
+      done();
     } catch (e) {
       if (e instanceof EmailVerificationRequiredError) {
         setVerifyEmail(e.email);
         setOtpCode('');
         setView('verify');
         haptics.tap();
-        toast(`Verification code sent to ${e.email}`, 'neutral');
+        toast(tr('Verification code sent to {email}', { email: e.email }), 'neutral');
       } else {
         haptics.error();
         setError(errorMessage(e));
@@ -272,7 +277,7 @@ export default function SignInScreen() {
     try {
       await resendSignUpOtp(verifyEmail);
       haptics.tap();
-      toast(`Fresh code sent to ${verifyEmail}`, 'neutral');
+      toast(tr('Fresh code sent to {email}', { email: verifyEmail }), 'neutral');
     } catch (e) {
       haptics.error();
       setError(errorMessage(e));
@@ -283,33 +288,37 @@ export default function SignInScreen() {
 
   const heading =
     view === 'verify'
-      ? 'Check your email.'
+      ? t('Check your email')
       : view === 'forgot' || view === 'recovery'
-        ? 'Reset password.'
+        ? t('Reset password')
         : isSignUp
-          ? 'Create an account.'
-          : 'Welcome back.';
+          ? t('Create an account')
+          : t('Welcome back');
 
   const subtitle =
     view === 'verify'
-      ? `Enter the 6-digit verification code sent to ${verifyEmail} to unlock AI Chat, API keys & credits.`
+      ? t('Enter the 6-digit verification code sent to {email} to unlock AI Chat, API keys & credits.', { email: verifyEmail })
       : view === 'forgot'
-        ? 'Enter your email and we will send you a 6-digit recovery code.'
+        ? t('Enter your email and we will send you a 6-digit recovery code.')
         : view === 'recovery'
-          ? `Enter the 6-digit code sent to ${resetEmail} and choose a new password.`
-          : isSignUp
-            ? 'One account for Vigas AI Chat, Studio builds, API keys & prepaid credits.'
-            : 'Your projects, AI chats, API keys, and credits in one place.';
+          ? t('Enter the 6-digit code sent to {email} and choose a new password.', { email: resetEmail })
+          : null;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.top}>
-        <IconButton icon="close" accessibilityLabel="Close" onPress={close} />
-        <View style={styles.flex} />
+        <IconButton icon={gate.locked ? 'back' : 'close'} accessibilityLabel={gate.locked ? t('Back') : t('Close')} onPress={close} />
+        <View style={styles.flex}>
+          {params.from === 'onboarding' && isSignUp ? (
+            <T f="monoMedium" size={11} ls={0.14} upper align="center" color={colors.orangeText}>
+              {t('Last step · 4 of 4')}
+            </T>
+          ) : null}
+        </View>
         <View style={styles.brandBadge}>
           <LogoMark size={18} />
-          <T f="monoMedium" size={12} color={colors.ink2}>
-            vigas · retro
+          <T f="sansSemi" size={13}>
+            Vigas
           </T>
         </View>
       </View>
@@ -321,39 +330,52 @@ export default function SignInScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Animated.View entering={FadeInDown.duration(320)} style={styles.brand}>
-            <T f="serif" size={38} lh={1.06} ls={-0.02} accessibilityRole="header">
-              {heading.replace('.', '')}
+            <T f="serif" size={34} lh={1.06} ls={-0.02} accessibilityRole="header">
+              {heading}
               <Span f="serifItalic" color={colors.orange}>
                 .
               </Span>
             </T>
-            <T size={15} color={colors.ink2} lh={1.45}>
-              {subtitle}
-            </T>
+            {subtitle ? (
+              <T size={15} color={colors.ink2} lh={1.45}>
+                {subtitle}
+              </T>
+            ) : null}
           </Animated.View>
 
-          {!apiConfigured ? (
+          {!apiConfigured && !(demoOnly && gate.locked) ? (
             <Animated.View entering={FadeIn} style={styles.notice}>
               <Icon name="info" size={18} color={colors.sand} />
               <T size={13} color={colors.ink2} style={styles.flex}>
-                No server is configured for this build. Set{' '}
+                {t('No server is configured for this build. Set')}{' '}
                 <Span f="mono" color={colors.ink}>
                   EXPO_PUBLIC_API_URL
                 </Span>{' '}
-                and restart to sign in.
+                {t('and restart to sign in.')}
               </T>
             </Animated.View>
+          ) : null}
+          {demoOnly && gate.locked ? (
+            <KeyButton
+              label={t('Continue to the demo')}
+              height={46}
+              style={styles.demo}
+              onPress={() => {
+                enterDemo();
+                router.replace('/');
+              }}
+            />
           ) : null}
 
           {view === 'signin' || view === 'signup' ? (
             <Segmented
-              options={MODES}
+              options={MODES.map((m) => ({ ...m, label: t(m.label) }))}
               value={view}
               onChange={switchMode}
               style={styles.modes}
               height={40}
               fontSize={14}
-              accessibilityLabel="Sign in or create an account"
+              accessibilityLabel={t('Sign in or create an account')}
             />
           ) : null}
 
@@ -374,7 +396,7 @@ export default function SignInScreen() {
                 />
                 {error ? <ErrorBox message={error} /> : null}
                 <KeyButton
-                  label="Verify & sign in"
+                  label={t('Verify & sign in')}
                   height={52}
                   fontSize={16}
                   loading={busy}
@@ -384,7 +406,7 @@ export default function SignInScreen() {
                 <View style={styles.linkRow}>
                   <Pressable accessibilityRole="button" onPress={() => void handleResendCode()} hitSlop={10}>
                     <T size={13} color={colors.orangeText}>
-                      Resend code
+                      {t('Resend code')}
                     </T>
                   </Pressable>
                   <Pressable
@@ -396,7 +418,7 @@ export default function SignInScreen() {
                     hitSlop={10}
                   >
                     <T size={13} color={colors.ink3}>
-                      Back to sign in
+                      {t('Back to sign in')}
                     </T>
                   </Pressable>
                 </View>
@@ -419,7 +441,7 @@ export default function SignInScreen() {
                 />
                 {error ? <ErrorBox message={error} /> : null}
                 <KeyButton
-                  label="Send recovery code"
+                  label={t('Send recovery code')}
                   height={52}
                   fontSize={16}
                   loading={busy}
@@ -428,7 +450,7 @@ export default function SignInScreen() {
                 />
                 <Pressable accessibilityRole="button" onPress={() => switchMode('signin')} hitSlop={10}>
                   <T size={13} color={colors.ink3} align="center">
-                    Back to sign in
+                    {t('Back to sign in')}
                   </T>
                 </Pressable>
               </>
@@ -448,7 +470,7 @@ export default function SignInScreen() {
                   label="New password"
                   value={newPassword}
                   onChangeText={setNewPassword}
-                  placeholder="At least 6 characters"
+                  placeholder={t('At least 6 characters')}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoComplete="new-password"
@@ -458,20 +480,20 @@ export default function SignInScreen() {
                   trailing={
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      accessibilityLabel={showPassword ? t('Hide password') : t('Show password')}
                       onPress={() => setShowPassword((v) => !v)}
                       hitSlop={8}
                       style={styles.show}
                     >
                       <T f="sansMedium" size={13} color={colors.ink2}>
-                        {showPassword ? 'Hide' : 'Show'}
+                        {showPassword ? t('Hide') : t('Show')}
                       </T>
                     </Pressable>
                   }
                 />
                 {error ? <ErrorBox message={error} /> : null}
                 <KeyButton
-                  label="Update password & sign in"
+                  label={t('Update password & sign in')}
                   height={52}
                   fontSize={16}
                   loading={busy}
@@ -480,7 +502,7 @@ export default function SignInScreen() {
                 />
                 <Pressable accessibilityRole="button" onPress={() => switchMode('signin')} hitSlop={10}>
                   <T size={13} color={colors.ink3} align="center">
-                    Back to sign in
+                    {t('Back to sign in')}
                   </T>
                 </Pressable>
               </>
@@ -499,7 +521,7 @@ export default function SignInScreen() {
                   returnKeyType="next"
                   onSubmitEditing={() => passwordRef.current?.focus()}
                   invalid={emailInvalid}
-                  hint={emailInvalid ? 'That does not look like an email address.' : undefined}
+                  hint={emailInvalid ? t('That does not look like an email address.') : undefined}
                   hintError={emailInvalid}
                 />
 
@@ -517,14 +539,14 @@ export default function SignInScreen() {
                         hitSlop={8}
                       >
                         <T f="mono" size={12} color={colors.orangeText}>
-                          forgot?
+                          {t('forgot?')}
                         </T>
                       </Pressable>
                     ) : undefined
                   }
                   value={password}
                   onChangeText={setPassword}
-                  placeholder={isSignUp ? 'At least 6 characters' : 'Your password'}
+                  placeholder={isSignUp ? t('At least 6 characters') : t('Your password')}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoComplete={isSignUp ? 'new-password' : 'current-password'}
@@ -532,18 +554,18 @@ export default function SignInScreen() {
                   returnKeyType={isSignUp ? 'next' : 'go'}
                   onSubmitEditing={() => (isSignUp ? confirmRef.current?.focus() : void submitAuth())}
                   invalid={passwordWeak}
-                  hint={passwordHint || undefined}
+                  hint={passwordHint ? t(passwordHint) : undefined}
                   hintError={passwordWeak}
                   trailing={
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                      accessibilityLabel={showPassword ? t('Hide password') : t('Show password')}
                       onPress={() => setShowPassword((v) => !v)}
                       hitSlop={8}
                       style={styles.show}
                     >
                       <T f="sansMedium" size={13} color={colors.ink2}>
-                        {showPassword ? 'Hide' : 'Show'}
+                        {showPassword ? t('Hide') : t('Show')}
                       </T>
                     </Pressable>
                   }
@@ -556,7 +578,7 @@ export default function SignInScreen() {
                       label="Confirm password"
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
-                      placeholder="Once more"
+                      placeholder={t('Once more')}
                       secureTextEntry={!showPassword}
                       autoCapitalize="none"
                       autoComplete="new-password"
@@ -564,7 +586,7 @@ export default function SignInScreen() {
                       returnKeyType="go"
                       onSubmitEditing={() => void submitAuth()}
                       invalid={mismatch}
-                      hint={mismatch ? 'Passwords do not match.' : undefined}
+                      hint={mismatch ? t('Passwords do not match.') : undefined}
                       hintError={mismatch}
                     />
 
@@ -581,23 +603,23 @@ export default function SignInScreen() {
                         {acceptedTerms ? <Icon name="check" size={13} color={colors.onOrange} strokeWidth={2.4} /> : null}
                       </View>
                       <T size={13} color={colors.ink2} lh={1.4} style={styles.flex}>
-                        I accept the{' '}
+                        {t('I accept the')}{' '}
                         <Span
                           color={colors.ink}
                           style={styles.underline}
                           onPress={() => void WebBrowser.openBrowserAsync(`${SITE_URL}/terms`)}
                         >
-                          Terms of Service
+                          {t('Terms of Service')}
                         </Span>{' '}
-                        and{' '}
+                        {t('and')}{' '}
                         <Span
                           color={colors.ink}
                           style={styles.underline}
                           onPress={() => void WebBrowser.openBrowserAsync(`${SITE_URL}/privacy`)}
                         >
-                          Privacy Policy
+                          {t('Privacy Policy')}
                         </Span>
-                        .
+                        {t('.')}
                       </T>
                     </Pressable>
                   </>
@@ -606,7 +628,7 @@ export default function SignInScreen() {
                 {error ? <ErrorBox message={error} /> : null}
 
                 <KeyButton
-                  label={isSignUp ? 'Create account' : 'Sign in'}
+                  label={isSignUp ? t('Create account') : t('Sign in')}
                   height={52}
                   fontSize={16}
                   loading={busy}
@@ -617,14 +639,14 @@ export default function SignInScreen() {
                 <View style={styles.dividerRow}>
                   <View style={styles.dividerLine} />
                   <T f="mono" size={12} color={colors.ink3}>
-                    or
+                    {t('or')}
                   </T>
                   <View style={styles.dividerLine} />
                 </View>
 
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Continue with Google"
+                  accessibilityLabel={t('Continue with Google')}
                   disabled={googleBusy || busy}
                   onPress={() => void handleGoogle()}
                   style={({ pressed }) => [
@@ -635,12 +657,12 @@ export default function SignInScreen() {
                 >
                   <GoogleMark size={18} />
                   <T f="sansMedium" size={15} color={colors.ink}>
-                    {googleBusy ? 'Connecting to Google…' : 'Continue with Google'}
+                    {googleBusy ? t('Connecting to Google…') : t('Continue with Google')}
                   </T>
                 </Pressable>
 
                 <T size={12} color={colors.ink3} align="center" lh={1.45}>
-                  Continuing with Google accepts the Terms of Service and Privacy Policy.
+                  {t('Continuing with Google accepts the Terms of Service and Privacy Policy.')}
                 </T>
               </>
             )}
@@ -652,11 +674,14 @@ export default function SignInScreen() {
 }
 
 function ErrorBox({ message }: { message: string }) {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useStyles();
   return (
     <Animated.View entering={FadeIn.duration(180)} style={styles.error} accessibilityLiveRegion="polite">
       <Icon name="info" size={16} color={colors.red} />
       <T size={14} color={colors.ink} style={styles.flex}>
-        {message}
+        {t(message)}
       </T>
     </Animated.View>
   );
@@ -672,18 +697,22 @@ interface FieldProps extends TextInputProps {
   ref?: Ref<TextInputInstance>;
 }
 
-function Field({ label, labelRight, trailing, hint, hintError, invalid, style, ref, ...input }: FieldProps) {
+function Field({ label, labelRight, trailing, hint, hintError, invalid, style, ref, placeholder, ...input }: FieldProps) {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.field}>
       <View style={styles.labelRow}>
-        <Label>{label}</Label>
+        <Label>{t(label)}</Label>
         {labelRight}
       </View>
       <View style={[styles.inputWrap, focused && styles.inputFocused, invalid && styles.inputInvalid]}>
         <TextInput
           ref={ref}
-          accessibilityLabel={label}
+          accessibilityLabel={t(label)}
+          placeholder={placeholder}
           placeholderTextColor={colors.ink3}
           selectionColor={colors.orange}
           cursorColor={colors.orange}
@@ -703,10 +732,10 @@ function Field({ label, labelRight, trailing, hint, hintError, invalid, style, r
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1, minWidth: 0 },
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 6, paddingRight: GUTTER },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 6, paddingEnd: GUTTER },
   brandBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -718,7 +747,8 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.surface,
   },
-  content: { paddingHorizontal: GUTTER, paddingTop: 10 },
+  content: { paddingHorizontal: GUTTER, paddingTop: 14 },
+  demo: { marginTop: 16 },
   brand: { gap: 10 },
   notice: {
     flexDirection: 'row',
@@ -730,24 +760,24 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: withAlpha(colors.sand, 0.3),
   },
-  modes: { marginTop: 22 },
-  form: { marginTop: 18, gap: 15 },
-  field: { gap: 7 },
+  modes: { marginTop: 16 },
+  form: { marginTop: 14, gap: 12 },
+  field: { gap: 6 },
   labelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 52,
+    height: 48,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.line2,
     backgroundColor: colors.surface,
-    paddingLeft: 16,
-    paddingRight: 8,
+    paddingStart: 16,
+    paddingEnd: 8,
   },
   inputFocused: { borderColor: colors.orange },
   inputInvalid: { borderColor: colors.red },
-  input: { flex: 1, minWidth: 0, height: 50, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16 },
+  input: { outlineWidth: 0, flex: 1, minWidth: 0, height: 46, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16 },
   otpInput: { fontFamily: 'JetBrainsMono_500Medium', fontSize: 20, letterSpacing: 4, textAlign: 'center' },
   show: { minHeight: 40, paddingHorizontal: 8, justifyContent: 'center' },
   termsRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },
@@ -779,7 +809,7 @@ const styles = StyleSheet.create({
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 4 },
   dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
   googleBtn: {
-    height: 50,
+    height: 48,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.line2,
@@ -790,4 +820,4 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   linkRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4 },
-});
+}));

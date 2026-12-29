@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { tr } from '@/i18n';
+
 export interface ToastMessage {
   id: number;
   text: string;
@@ -13,9 +15,9 @@ const listeners = new Set<() => void>();
 
 const emit = () => listeners.forEach((l) => l());
 
-/** Shows a short message above the bottom navigation. */
+/** Shows a short message above the bottom navigation. English text is translated when Persian is on. */
 export function toast(text: string, tone: ToastMessage['tone'] = 'neutral') {
-  current = { id: ++seq, text, tone };
+  current = { id: ++seq, text: tr(text), tone };
   emit();
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {

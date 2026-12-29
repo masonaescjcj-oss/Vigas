@@ -41,7 +41,7 @@ export const TOOL_CATEGORY_SEO: Record<ToolCategory, ToolCategorySeo> = {
     faqs: [
       {
         q: 'Which AI agent tools work with a single Vigas API key?',
-        a: 'Tools badged with "Vigas API" route directly through api.vigas.ai/v1 so you can swap underlying frontier models without managing multiple vendor keys.',
+        a: 'Tools badged with "Vigas API" route directly through vigas.app/api/v1 so you can swap underlying frontier models without managing multiple vendor keys.',
       },
       {
         q: 'How does Vigas rank AI agent tools?',
@@ -65,7 +65,7 @@ export const TOOL_CATEGORY_SEO: Record<ToolCategory, ToolCategorySeo> = {
     faqs: [
       {
         q: 'Which coding tools support frontier models via Vigas?',
-        a: 'Any editor or CLI compatible with the OpenAI chat completions endpoint can point at https://api.vigas.ai/v1 to switch between Claude, GPT, Gemini, and DeepSeek.',
+        a: 'Any editor or CLI compatible with the OpenAI chat completions endpoint can point at https://vigas.app/api/v1 to switch between Claude, GPT, Gemini, and DeepSeek.',
       },
       {
         q: 'Are there free AI coding tools in this category?',
@@ -250,7 +250,7 @@ export const TOOL_COLLECTIONS: Record<ToolCollectionSlug, ToolCollectionSeo> = {
       },
       {
         q: 'Can I list my own app in the Vigas API collection?',
-        a: 'Yes — submit your tool via email or build an OpenAI-compatible integration pointing at api.vigas.ai/v1.',
+        a: 'Yes — submit your tool via email or build an OpenAI-compatible integration pointing at vigas.app/api/v1.',
       },
     ],
   },
@@ -500,7 +500,7 @@ export const TOOL_CATEGORY_SEO_FA: Record<ToolCategory, ToolCategorySeo> = {
     faqs: [
       {
         q: 'کدام ابزارهای ایجنتی با یک کلید Vigas API کار می‌کنند؟',
-        a: 'ابزارهایی که نشان «Vigas API» دارند مستقیماً به آدرس api.vigas.ai/v1 متصل می‌شوند تا بدون نیاز به کلیدهای متعدد، میان مدل‌های پیشتاز جابه‌جا شوید.',
+        a: 'ابزارهایی که نشان «Vigas API» دارند مستقیماً به آدرس vigas.app/api/v1 متصل می‌شوند تا بدون نیاز به کلیدهای متعدد، میان مدل‌های پیشتاز جابه‌جا شوید.',
       },
       {
         q: 'ویگاس ابزارهای ایجنتی را چطور رتبه‌بندی می‌کند؟',
@@ -524,7 +524,7 @@ export const TOOL_CATEGORY_SEO_FA: Record<ToolCategory, ToolCategorySeo> = {
     faqs: [
       {
         q: 'کدام ابزارهای کدنویسی از طریق ویگاس به مدل‌های پیشتاز وصل می‌شوند؟',
-        a: 'هر ادیتور یا CLI سازگار با استاندارد OpenAI می‌تواند آدرس پایه https://api.vigas.ai/v1 را تنظیم کرده و به مدل‌های Claude، GPT، Gemini و DeepSeek متصل شود.',
+        a: 'هر ادیتور یا CLI سازگار با استاندارد OpenAI می‌تواند آدرس پایه https://vigas.app/api/v1 را تنظیم کرده و به مدل‌های Claude، GPT، Gemini و DeepSeek متصل شود.',
       },
       {
         q: 'آیا ابزارهای رایگان کدنویسی در این بخش وجود دارد؟',
@@ -693,7 +693,7 @@ export const TOOL_COLLECTIONS_FA: Record<ToolCollectionSlug, Omit<ToolCollection
       },
       {
         q: 'آیا می‌توانم اپلیکیشن خودم را در این مجموعه ثبت کنم؟',
-        a: 'بله — ابزار خود را روی api.vigas.ai/v1 راه‌اندازی کنید و از طریق ایمیل برای ثبت در دایرکتوری ارسال نمایید.',
+        a: 'بله — ابزار خود را روی vigas.app/api/v1 راه‌اندازی کنید و از طریق ایمیل برای ثبت در دایرکتوری ارسال نمایید.',
       },
     ],
   },
@@ -842,7 +842,7 @@ export function getLeaderboardFaq(
       },
       {
         q: `آیا می‌توانم همه مدل‌های برتر بخش ${label} را با یک کلید API فراخوانی کنم؟`,
-        a: 'بله. هر کلاینت سازگار با OpenAI را به https://api.vigas.ai/v1 متصل کنید یا مدل vigas/auto را انتخاب نمایید تا روتر به‌صورت خودکار بهترین گره را انتخاب کند.',
+        a: 'بله. هر کلاینت سازگار با OpenAI را به https://vigas.app/api/v1 متصل کنید یا مدل vigas/auto را انتخاب نمایید تا روتر به‌صورت خودکار بهترین گره را انتخاب کند.',
       },
     );
     return items;
@@ -868,7 +868,7 @@ export function getLeaderboardFaq(
     },
     {
       q: `Can I call the top ${label.toLowerCase()} models through one API?`,
-      a: 'Yes. Point any OpenAI-compatible client at https://api.vigas.ai/v1 with your Vigas API key or set model to vigas/auto to route across providers automatically.',
+      a: 'Yes. Point any OpenAI-compatible client at https://vigas.app/api/v1 with your Vigas API key or set model to vigas/auto to route across providers automatically.',
     },
   );
   return items;

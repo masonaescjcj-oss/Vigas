@@ -1,18 +1,19 @@
 import { useEffect } from 'react';
-import { StyleSheet, View, type DimensionValue } from 'react-native';
+import { View, type DimensionValue } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
-import { colors } from '@/theme';
+import { makeStyles, useTheme, type Palette } from '@/theme';
 
 import { OrgMonogram } from './monogram';
 import { PressableScale } from './pressable';
 import { T } from './text';
 
 /** Fill/groove/value colors by place: orange for #1, sand for #2–3, graphite after. */
-export function pillarTone(index: number) {
-  if (index === 0) return { fill: colors.orange, groove: colors.orangeDeep, value: colors.orange };
-  if (index < 3) return { fill: colors.sand, groove: colors.sandDeep, value: colors.sand };
-  return { fill: colors.pillar, groove: colors.grooveDark, value: colors.ink2 };
+/** Leaderboard pillar colors, as on the website's colonnade: orange for I, sand for II–III, stone after. */
+export function pillarTone(index: number, c: Palette) {
+  if (index === 0) return { fill: c.orange, groove: c.orangeEdge, value: c.orangeText };
+  if (index < 3) return { fill: c.sandFill, groove: c.sandDeep, value: c.sand };
+  return { fill: c.pillarFill, groove: c.pillarGroove, value: c.ink2 };
 }
 
 export interface FlutedPillarProps {
@@ -42,6 +43,7 @@ export function FlutedPillar({
   flutes = 6,
   delay = 0,
 }: FlutedPillarProps) {
+  const styles = useStyles();
   const h = useSharedValue(0);
   useEffect(() => {
     h.set(withDelay(delay, withTiming(height, { duration: 700, easing: Easing.out(Easing.cubic) })));
@@ -69,12 +71,22 @@ export interface ColonnadeItem {
 }
 
 /** Home "Top agents": five pillars scaled to the leader. */
-export function Colonnade({ items, onPress, maxHeight = 110 }: { items: ColonnadeItem[]; onPress?: (item: ColonnadeItem) => void; maxHeight?: number }) {
+export function Colonnade({
+  items,
+  onPress,
+  maxHeight = 110,
+}: {
+  items: ColonnadeItem[];
+  onPress?: (item: ColonnadeItem) => void;
+  maxHeight?: number;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const max = Math.max(...items.map((i) => i.value), 1);
   return (
     <View style={styles.colonnade}>
       {items.map((item, i) => {
-        const tone = pillarTone(i);
+        const tone = pillarTone(i, colors);
         return (
           <PressableScale
             key={item.key}
@@ -85,7 +97,13 @@ export function Colonnade({ items, onPress, maxHeight = 110 }: { items: Colonnad
             <T f="mono" size={12} color={tone.value}>
               {item.valueLabel}
             </T>
-            <FlutedPillar height={Math.max(8, Math.round((item.value / max) * maxHeight))} fill={tone.fill} groove={tone.groove} flutes={6} delay={i * 70} />
+            <FlutedPillar
+              height={Math.max(8, Math.round((item.value / max) * maxHeight))}
+              fill={tone.fill}
+              groove={tone.groove}
+              flutes={6}
+              delay={i * 70}
+            />
             <T size={12} lh={1.2} color={colors.ink2} align="center" numberOfLines={2} style={styles.colName}>
               {item.label}
             </T>
@@ -110,11 +128,13 @@ const NUMERALS = ['I', 'II', 'III'];
 
 /** Ranks podium: II · I · III on fluted pillars with plinths. */
 export function Podium({ places, onPress }: { places: PodiumPlace[]; onPress?: (p: PodiumPlace) => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const order = [1, 0, 2].map((i) => places[i]).filter((p): p is PodiumPlace => !!p);
   return (
     <View style={styles.podium}>
       {order.map((p) => {
-        const tone = p.place === 0 ? pillarTone(0) : pillarTone(1);
+        const tone = p.place === 0 ? pillarTone(0, colors) : pillarTone(1, colors);
         return (
           <PressableScale
             key={p.key}
@@ -152,7 +172,7 @@ export function Podium({ places, onPress }: { places: PodiumPlace[]; onPress?: (
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   pillar: { width: '100%', alignItems: 'center', gap: 2 },
   shaft: { flexDirection: 'row', gap: 1, overflow: 'hidden' },
   flute: { flex: 1 },
@@ -172,7 +192,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.raised,
     borderTopWidth: 1,
     borderTopColor: colors.line2,
-    borderTopLeftRadius: 5,
-    borderTopRightRadius: 5,
+    borderTopStartRadius: 5,
+    borderTopEndRadius: 5,
   },
-});
+}));

@@ -523,7 +523,7 @@ export const seedTools: ToolItem[] = [
     name: 'Dify',
     tagline: 'Open-source LLM app & agent platform with visual workflows, RAG, and observability.',
     description:
-      'Dify unifies prompt orchestration, document chunking, knowledge-base retrieval, tool-calling agents, and production telemetry in one open-source studio. Connect api.vigas.ai/v1 as an OpenAI-compatible provider to switch models across your workflows without redeploying.',
+      'Dify unifies prompt orchestration, document chunking, knowledge-base retrieval, tool-calling agents, and production telemetry in one open-source studio. Connect vigas.app/api/v1 as an OpenAI-compatible provider to switch models across your workflows without redeploying.',
     category: 'Agents',
     pricing: 'Freemium',
     rating: 4.7,

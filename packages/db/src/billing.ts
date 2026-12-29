@@ -38,6 +38,29 @@ export async function getAccount(db: Db, accountId: string) {
 }
 
 /**
+ * Promo scope: an account that has never topped up may spend its welcome credit only on models
+ * whose id starts with one of `promoPrefixes` (an empty list means no restriction). Returns the
+ * message to show when the request must be refused, or null when it is allowed.
+ */
+export async function promoScopeError(
+  db: Db,
+  accountId: string,
+  modelIds: string[],
+  promoPrefixes: readonly string[],
+  reserveMicros: number,
+): Promise<string | null> {
+  if (promoPrefixes.length === 0 || reserveMicros <= 0) return null;
+  const allowed = modelIds.every((id) => promoPrefixes.some((p) => id.toLowerCase().startsWith(p)));
+  if (allowed) return null;
+
+  const account = await getAccount(db, accountId);
+  if (!account || account.lifetimeTopupMicros > 0 || account.balanceMicros <= 0) return null;
+
+  const balanceUsd = (account.balanceMicros / 1_000_000).toFixed(2);
+  return `Your $${balanceUsd} welcome credit is valid for You.com models (you/express, you/advanced, you/research). Top up at https://vigas.app/dashboard to unlock all models.`;
+}
+
+/**
  * Atomically moves `amountMicros` from the spendable balance into a hold.
  * Returns the hold id, or null when the balance is too low.
  */
@@ -138,7 +161,7 @@ const monthStart = () => {
 
 export async function listApiKeys(db: Db, accountId: string): Promise<ApiKeySummary[]> {
   // Column names are written out in full: drizzle leaves them unqualified in single-table selects.
-  const spent = sql<number>`coalesce((select sum(ue.cost_micros) from ${usageEvents} ue
+  const spent = sql<number>`coalesce((select sum(ue.cost_micros) from vigas.usage_events ue
     where ue.api_key_id = "api_keys"."id" and ue.created_at >= ${monthStart().toISOString()}), 0)::bigint`;
   const rows = await db
     .select({

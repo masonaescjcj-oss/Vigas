@@ -245,7 +245,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
               ? [
                   {
                     q: 'بهترین ابزارهای کدنویسی و برنامه‌نویسی هوش مصنوعی (IDE و ترمینال)',
-                    a: 'اگر به دنبال محیط توسعه کامل هستید، Cursor و Windsurf بهترین تجربه تکمیل کد و ویرایش چندفایلی را ارائه می‌دهند. برای برنامه‌نویسان ترمینال و متن‌باز، Claude Code، Aider، Cline، OpenCode و Kilo Code کنترل کامل روی تغییرات Git و اجرای تست‌ها دارند و بسیاری از آن‌ها با کلید API ویگاس (https://api.vigas.ai/v1) بدون کارمزد اضافه کار می‌کنند.',
+                    a: 'اگر به دنبال محیط توسعه کامل هستید، Cursor و Windsurf بهترین تجربه تکمیل کد و ویرایش چندفایلی را ارائه می‌دهند. برای برنامه‌نویسان ترمینال و متن‌باز، Claude Code، Aider، Cline، OpenCode و Kilo Code کنترل کامل روی تغییرات Git و اجرای تست‌ها دارند و بسیاری از آن‌ها با کلید API ویگاس (https://vigas.app/api/v1) بدون کارمزد اضافه کار می‌کنند.',
                   },
                   {
                     q: 'ابزارهای اتوماسیون، ساخت ایجنت و چت سازمانی (n8n، Dify و Open WebUI)',
@@ -267,7 +267,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
               : [
                   {
                     q: 'Best AI coding editors, CLI agents & BYOK workflows',
-                    a: 'For full AI-first IDE experiences, Cursor and Windsurf lead multi-file refactoring and inline completions. For terminal-first or open-source BYOK control, Claude Code, Cline, Aider, OpenCode, and Kilo Code let engineers inspect every diff and route directly through api.vigas.ai/v1 with zero token markup.',
+                    a: 'For full AI-first IDE experiences, Cursor and Windsurf lead multi-file refactoring and inline completions. For terminal-first or open-source BYOK control, Claude Code, Cline, Aider, OpenCode, and Kilo Code let engineers inspect every diff and route directly through vigas.app/api/v1 with zero token markup.',
                   },
                   {
                     q: 'AI workflow automation, RAG & self-hosted team workspaces',
@@ -394,7 +394,7 @@ export async function ToolsIndexView({ lang = 'en' }: { lang?: 'en' | 'fa' } = {
                 : 'Submit your tool. Our editors test every submission, and the best ones make the weekly newsletter.'}
             </p>
           </div>
-          <a href="mailto:tools@vigas.ai?subject=Tool%20submission" className="btn dark-btn" style={{ minHeight: 52, padding: '0 26px', fontSize: 15 }}>
+          <a href="mailto:tools@vigas.app?subject=Tool%20submission" className="btn dark-btn" style={{ minHeight: 52, padding: '0 26px', fontSize: 15 }}>
             {isFa ? 'ارسال ابزار' : 'Submit a tool'}
           </a>
         </section>
@@ -470,7 +470,7 @@ export async function ToolDetailPageView({ slug, lang = 'en' }: { slug: string; 
     { label: isFa ? 'مدل قیمت' : 'Pricing', value: pricingDisplay },
   ];
   const connect: Array<[label: string, value: string]> = [
-    ['Base URL', 'https://api.vigas.ai/v1'],
+    ['Base URL', 'https://vigas.app/api/v1'],
     ['API Key', 'sk-vg-v1-••••••••'],
     ['Model', 'google/gemini-4-hydrogen'],
   ];

@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { costMicros as computeTokenCostMicros, estimateMaxCostMicros, estimateTokens } from '@vigas/core';
-import { getAccount, getDb, reserveCredits, settleUsage } from '@vigas/db';
-import { resolveSpender } from '@/lib/billing-account';
-import { executeDynamicCompletion, loadDynamicRoutingState, resolveDynamicModelRoute } from '@/lib/dynamic-router';
+import { getAccount, getDb, promoScopeError, reserveCredits, settleUsage } from '@vigas/db';
+import { type ChatTurn, executeDynamicCompletion, loadDynamicRoutingState, resolveDynamicModelRoute } from '@/lib/dynamic-router';
+import { serverEnv } from '@/lib/env';
 import { apiError, rateLimit, readJson } from '@/lib/http';
+import { clearLegacyPromoCookie, resolveWebAccount, type WebAccount } from '@/lib/web-account';
 
 const turnSchema = z.object({
   role: z.enum(['user', 'assistant']),
@@ -18,8 +19,8 @@ const requestSchema = z.object({
   skills: z.array(z.string().max(64)).max(12).optional(),
 });
 
+const MAX_COMPLETION_TOKENS = 2048;
 const FOLLOW_UP_MARKER = '###FOLLOWUPS###';
-const MAX_TOKENS = 2048;
 
 const SYSTEM_PROMPT = [
   'You are Vigas AI, a fast, helpful general and coding assistant.',
@@ -41,40 +42,40 @@ function splitFollowUps(raw: string): { text: string; followUps: string[] } {
   return { text: text || raw.trim(), followUps };
 }
 
-function billingUnavailable() {
-  return apiError(503, 'billing_unavailable', 'Paid models are unavailable while billing is offline. Switch to a Free model.');
-}
-
 /**
  * Dynamic multi-provider chat endpoint used by `/chat` (web & mobile).
  * Reads live models, retail pricing (Free vs Paid), endpoints, and encrypted upstream provider pools
  * directly from Postgres (+ env fallback) so adding/editing providers, keys, models, or prices in
  * `/admin` works immediately with zero code changes or app updates.
  *
- * Paid models are billed to the user's ledger account: the maximum cost is reserved before the
- * upstream call and the real cost settled after it.
+ * Billing is the same ledger as the gateway: reserve before the upstream call, settle after it.
  */
 export async function POST(req: Request) {
-  const spender = await resolveSpender(req);
-  if (spender instanceof Response) return spender;
-  const { accountId } = spender;
+  let account: WebAccount | null;
+  try {
+    account = await resolveWebAccount(req);
+  } catch (err) {
+    console.error('[api/app/chat-ask] account lookup failed', err);
+    return apiError(503, 'database_unavailable', 'Chat is temporarily unavailable. Please try again.');
+  }
+  if (!account) {
+    return apiError(401, 'unauthorized', 'Please sign in to chat with Vigas models.');
+  }
 
-  const limited = rateLimit(`chat-ask:${spender.userId}`, 30, 60_000);
+  const limited = rateLimit(`chat-ask:${account.userId}`, 30, 60_000);
   if (limited) return limited;
 
   const parsed = await readJson(req, requestSchema);
   if (!parsed.ok) return parsed.res;
 
   const state = await loadDynamicRoutingState();
-  const requestedId = (parsed.data.model ?? 'google/gemini-4-hydrogen:free').trim();
+  const requestedId = (parsed.data.model ?? 'google/gemini-4-hydrogen').trim();
   const resolved = resolveDynamicModelRoute(requestedId, state);
   if (!resolved) {
     return apiError(404, 'model_not_found', `Model "${requestedId}" is not available.`);
   }
 
   const { model, candidates } = resolved;
-  const isFree = model.inputPerMillionMicros === 0 && model.outputPerMillionMicros === 0;
-
   if (candidates.length === 0) {
     return apiError(
       503,
@@ -83,99 +84,93 @@ export async function POST(req: Request) {
     );
   }
 
-  const turns: Array<{ role: 'user' | 'assistant'; content: string }> = [
+  const isFree = model.inputPerMillionMicros === 0 && model.outputPerMillionMicros === 0;
+  const price = isFree
+    ? { inputPerMillionMicros: 0, outputPerMillionMicros: 0 }
+    : { inputPerMillionMicros: model.inputPerMillionMicros, outputPerMillionMicros: model.outputPerMillionMicros };
+
+  const turns: ChatTurn[] = [
     ...(parsed.data.history ?? []).slice(-16),
     { role: 'user', content: parsed.data.prompt },
   ];
+  const promptEstimate = turns.reduce((n, t) => n + estimateTokens(t.content) + 4, 0);
+  const reserve = isFree ? 0 : estimateMaxCostMicros(price, promptEstimate, MAX_COMPLETION_TOKENS);
 
-  const price = {
-    inputPerMillionMicros: model.inputPerMillionMicros,
-    outputPerMillionMicros: model.outputPerMillionMicros,
-  };
-  const promptEstimate = turns.reduce((n, t) => n + estimateTokens(t.content) + 4, estimateTokens(SYSTEM_PROMPT) + 4);
+  const db = getDb();
+  const promoBlock = await promoScopeError(db, account.accountId, [model.id], serverEnv().promoOnlyModelPrefixes, reserve);
+  if (promoBlock) {
+    return apiError(402, 'promo_credit_restricted', promoBlock);
+  }
 
-  // A hold is what makes a paid call chargeable; without one only free models may run.
-  let holdId: string | null = null;
-  if (accountId) {
-    const reserve = isFree ? 0 : estimateMaxCostMicros(price, promptEstimate, MAX_TOKENS);
-    try {
-      holdId = await reserveCredits(getDb(), accountId, reserve);
-    } catch (err) {
-      console.error('[api/app/chat-ask] reserveCredits failed', err);
-      if (!isFree) return billingUnavailable();
-    }
-    if (!holdId && !isFree) {
-      return apiError(
-        402,
-        'insufficient_credits',
-        'Your credit balance is too low for this model. Top up in Dashboard or switch to a Free model.',
-      );
-    }
-  } else if (!isFree) {
-    return billingUnavailable();
+  const holdId = await reserveCredits(db, account.accountId, reserve);
+  if (!holdId) {
+    return apiError(402, 'insufficient_credits', 'Your credit balance is empty. Top up in Dashboard or switch to a Free model.');
   }
 
   const started = Date.now();
-  const settle = async (usage: {
-    provider: string;
-    promptTokens: number;
-    completionTokens: number;
-    costMicros: number;
-    status: 'ok' | 'error';
-  }) => {
-    if (!accountId || !holdId) return;
-    await settleUsage(getDb(), {
-      ...usage,
-      holdId,
-      accountId,
-      apiKeyId: null,
-      source: 'chat',
-      modelId: model.id,
-      latencyMs: Date.now() - started,
-      errorCode: usage.status === 'error' ? 'upstream_error' : null,
-    }).catch((err) => console.error('[api/app/chat-ask] settleUsage failed', err));
-  };
-
+  let out: Awaited<ReturnType<typeof executeDynamicCompletion>>;
   try {
-    const out = await executeDynamicCompletion({
+    out = await executeDynamicCompletion({
       model,
       candidates,
       systemPrompt: SYSTEM_PROMPT,
       turns,
-      maxTokens: MAX_TOKENS,
+      maxTokens: MAX_COMPLETION_TOKENS,
     });
-
-    const { text, followUps } = splitFollowUps(out.text);
-    const promptTokens = out.inputTokens || promptEstimate;
-    const completionTokens = out.outputTokens || Math.max(1, estimateTokens(out.text));
-    const costMicros = isFree ? 0 : computeTokenCostMicros({ promptTokens, completionTokens }, price);
-    await settle({ provider: out.providerSlug, promptTokens, completionTokens, costMicros, status: 'ok' });
-
-    const account = accountId ? await getAccount(getDb(), accountId).catch(() => null) : null;
-    return NextResponse.json(
-      {
-        text,
-        follow_ups: followUps,
-        stored: false,
-        session_id: null,
-        context_turns: turns.length,
-        model: model.id,
-        upstream_model: out.upstreamModel,
-        is_free: isFree,
-        cost_micros: costMicros,
-        ...(account ? { balance_micros: account.balanceMicros } : {}),
-      },
-      { headers: { 'Cache-Control': 'private, no-store' } },
-    );
   } catch (err) {
-    await settle({
+    await settleUsage(db, {
+      holdId,
+      accountId: account.accountId,
+      apiKeyId: null,
+      source: 'chat',
+      modelId: model.id,
       provider: candidates[0]?.pool.slug ?? 'unknown',
       promptTokens: 0,
       completionTokens: 0,
       costMicros: 0,
+      latencyMs: Date.now() - started,
       status: 'error',
-    });
+      errorCode: 'upstream_error',
+    }).catch((settleErr) => console.error('[api/app/chat-ask] settleUsage failed', settleErr));
     const message = err instanceof Error ? err.message : 'Model request failed.';
     return apiError(502, 'upstream_error', message);
   }
+
+  const { text, followUps } = splitFollowUps(out.text);
+  const promptTokens = out.inputTokens || promptEstimate;
+  const completionTokens = out.outputTokens || estimateTokens(text);
+  const billed = isFree ? 0 : computeTokenCostMicros({ promptTokens, completionTokens }, price);
+
+  await settleUsage(db, {
+    holdId,
+    accountId: account.accountId,
+    apiKeyId: null,
+    source: 'chat',
+    modelId: model.id,
+    provider: out.providerSlug,
+    promptTokens,
+    completionTokens,
+    costMicros: billed,
+    latencyMs: Date.now() - started,
+    status: 'ok',
+  });
+
+  const after = await getAccount(db, account.accountId);
+  const res = NextResponse.json(
+    {
+      text,
+      follow_ups: followUps,
+      stored: false,
+      session_id: null,
+      context_turns: turns.length,
+      model: model.id,
+      upstream_model: out.upstreamModel,
+      is_free: isFree,
+      cost_micros: billed,
+      balance_micros: after?.balanceMicros ?? 0,
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } },
+  );
+  clearLegacyPromoCookie(res);
+  return res;
 }

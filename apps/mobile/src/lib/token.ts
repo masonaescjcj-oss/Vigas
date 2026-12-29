@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as kv from '@/lib/kv';
 
 const KEY = 'vigas.session.token';
 
@@ -8,7 +8,7 @@ let cached: string | null | undefined;
 export async function getToken(): Promise<string | null> {
   if (cached === undefined) {
     try {
-      cached = await SecureStore.getItemAsync(KEY);
+      cached = await kv.getItem(KEY);
     } catch {
       cached = null;
     }
@@ -19,8 +19,8 @@ export async function getToken(): Promise<string | null> {
 export async function setToken(token: string | null): Promise<void> {
   cached = token;
   try {
-    if (token) await SecureStore.setItemAsync(KEY, token);
-    else await SecureStore.deleteItemAsync(KEY);
+    if (token) await kv.setItem(KEY, token);
+    else await kv.deleteItem(KEY);
   } catch {
     // Keystore unavailable: the session still works for this launch.
   }

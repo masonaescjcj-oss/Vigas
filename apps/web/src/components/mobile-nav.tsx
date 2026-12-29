@@ -174,6 +174,7 @@ export function MobileNav({
                   <span className="lbl">{isFa ? 'پنل ادمین' : 'Admin Control Plane'}</span>
                   <div className="vp-apps">
                     {app('/admin/providers', 'key', isFa ? 'پروایدرها' : 'Providers')}
+                    {app('/admin/app', 'phone', isFa ? 'اپ موبایل' : 'Mobile app')}
                     {app('/admin/models', 'models', isFa ? 'روتینگ' : 'Routing')}
                     {app('/admin/shop', 'store', isFa ? 'مدیریت فروشگاه' : 'Shop admin')}
                     {app('/admin/users', 'users', isFa ? 'کاربران' : 'Users')}

@@ -79,41 +79,63 @@ export function ProductArt({ p, size = 'md', className = '' }: { p: Product; siz
         )}
       </div>
     );
-  const markSize = { icon: '', xs: 'text-[10px]', sm: 'text-[17px]', md: 'text-[22px]', lg: 'text-[34px]', xl: 'text-[46px]' }[size];
   const isVigas = p.id === 'vigas-api';
-  return (
+  const sheen = (
     <div
-      className={`relative isolate flex flex-col items-center justify-center overflow-hidden ${className}`}
-      style={{ background: art.bg, color: art.fg }}
-      dir="ltr"
-    >
-      {/* sheen */}
-      <div
-        className="pointer-events-none absolute inset-0 -z-10"
-        style={{
-          background: art.dark
-            ? 'linear-gradient(160deg, rgba(255,255,255,0.10), transparent 40%)'
-            : 'linear-gradient(180deg, transparent 55%, rgba(120,110,160,0.10))',
-        }}
-      />
-      <div className={`flex items-center font-bold tracking-tight ${size === 'xs' ? 'gap-1 px-1' : 'gap-2'} ${markSize}`} style={{ fontFamily: 'Inter, sans-serif' }}>
+      className="pointer-events-none absolute inset-0 -z-10"
+      style={{
+        background: art.dark
+          ? 'linear-gradient(160deg, rgba(255,255,255,0.10), transparent 40%)'
+          : 'linear-gradient(180deg, transparent 55%, rgba(120,110,160,0.10))',
+      }}
+    />
+  );
+
+  // Tiny thumbnails: just the mark, centred.
+  if (size === 'xs') {
+    return (
+      <div className={`relative isolate flex items-center justify-center overflow-hidden ${className}`} style={{ background: art.bg, color: art.fg }} dir="ltr">
+        {sheen}
         {isVigas ? (
-          <>
-            <VigasMark className={size === 'xs' ? 'h-2.5' : size === 'sm' ? 'h-4' : size === 'md' ? 'h-5' : 'h-8'} />
-            <span className="font-serif font-normal">Vigas</span>
-          </>
+          <VigasMark className="h-2.5" />
         ) : (
-          <>
-            {art.dot && <span className="inline-block aspect-square w-[0.62em] shrink-0 rounded-[30%]" style={{ background: art.dot }} />}
-            <span className="truncate">{art.mark}</span>
-          </>
+          <span className="truncate px-1 font-serif text-[13px] leading-none">{art.mark}</span>
         )}
       </div>
-      {size !== 'sm' && size !== 'xs' && (
-        <div className="mt-2 font-mono text-[9.5px] font-medium tracking-[0.18em] opacity-60" style={{ fontSize: size === 'xl' ? 12 : undefined }}>
-          {art.sub}
+    );
+  }
+
+  // Cassette-tape cover: label at the top, two reels, the brand name set large at the bottom.
+  const markSize = { sm: 'text-[22px]', md: 'text-[30px]', lg: 'text-[52px]', xl: 'text-[68px]' }[size];
+  const reelSize = { sm: 'text-[11px]', md: 'text-[14px]', lg: 'text-[22px]', xl: 'text-[26px]' }[size];
+  const pad = size === 'lg' || size === 'xl' ? 'p-5' : 'p-3';
+  return (
+    <div className={`relative isolate overflow-hidden ${className}`} style={{ background: art.bg, color: art.fg }} dir="ltr">
+      {sheen}
+      <div className={`absolute inset-0 flex flex-col justify-between ${pad}`}>
+        <div className="flex items-start justify-between gap-2">
+          <span className="truncate font-mono text-[9px] font-medium tracking-[0.16em] opacity-55" style={{ fontSize: size === 'lg' || size === 'xl' ? 11 : undefined }}>
+            {art.sub}
+          </span>
+          <span className={`flex shrink-0 gap-[0.3em] opacity-90 ${reelSize}`} aria-hidden>
+            <span className="tape-reel" />
+            <span className="tape-reel" />
+          </span>
         </div>
-      )}
+        <div className={`flex min-w-0 items-end gap-[0.18em] font-serif leading-[0.9] ${markSize}`}>
+          {isVigas ? (
+            <>
+              <VigasMark className="h-[0.62em] shrink-0 self-center" />
+              <span>Vigas</span>
+            </>
+          ) : (
+            <>
+              {art.dot && <span className="mb-[0.12em] inline-block aspect-square w-[0.38em] shrink-0 rounded-full" style={{ background: art.dot }} />}
+              <span className="truncate">{art.mark}</span>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -324,5 +346,69 @@ export function FakeQR({ seed, size = 148 }: { seed: string; size?: number }) {
       <QrFinder x={n - 7} y={0} />
       <QrFinder x={0} y={n - 7} />
     </svg>
+  );
+}
+
+/**
+ * Top banner for two situations: coming back from a payment page (`?checkout=…&order=…`),
+ * or the server running on its offline catalog (browsing works, buying does not).
+ */
+export function StoreNotice({ onOrders, topPad = '0px' }: { onOrders: () => void; topPad?: string }) {
+  const { t, returnNotice, dismissReturnNotice, dbUnavailable, orders } = useStore();
+  const [hideDb, setHideDb] = useState(false);
+  if (!returnNotice && (!dbUnavailable || hideDb)) return null;
+
+  let tone: 'ok' | 'wait' | 'warn' = 'warn';
+  let title = '';
+  let body = '';
+  if (returnNotice) {
+    const o = orders.find((x) => x.id === returnNotice.orderId);
+    if (returnNotice.outcome === 'cancelled') {
+      tone = 'warn';
+      title = t({ en: 'Payment cancelled', fa: 'پرداخت لغو شد' });
+      body = t({ en: `Order ${returnNotice.orderId} was not paid.`, fa: `سفارش ${returnNotice.orderId} پرداخت نشد.` });
+    } else if (o?.status === 'delivered') {
+      tone = 'ok';
+      title = t({ en: 'Paid and delivered', fa: 'پرداخت موفق، تحویل شد' });
+      body = t({ en: 'Your details are in My Orders.', fa: 'اطلاعات تحویل در «سفارش‌های من» است.' });
+    } else {
+      tone = 'wait';
+      title = t({ en: 'Payment received', fa: 'پرداخت شما ثبت شد' });
+      body = t({
+        en: 'Delivery starts as soon as the gateway confirms it.',
+        fa: 'به‌محض تأیید درگاه، سفارش به‌صورت خودکار تحویل می‌شود.',
+      });
+    }
+  } else {
+    title = t({ en: 'Buying is paused', fa: 'خرید موقتاً متوقف است' });
+    body = t({ en: 'You can browse; please try buying again in a few minutes.', fa: 'می‌توانید محصولات را ببینید؛ چند دقیقه دیگر برای خرید تلاش کنید.' });
+  }
+  const color = tone === 'ok' ? 'text-mint' : tone === 'wait' ? 'text-gold' : 'text-accent';
+
+  return (
+    <div className="pointer-events-none absolute inset-x-0 z-40 flex justify-center px-3" style={{ top: `calc(${topPad} + 10px)` }}>
+      <div role="status" className="glass-nav pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-2xl p-3 anim-fade">
+        <span className={`mt-1 size-2.5 shrink-0 rounded-full bg-current ${color}`} />
+        <div className="min-w-0 flex-1">
+          <div className={`text-[13.5px] font-bold ${color}`}>{title}</div>
+          <div className="mt-0.5 text-[12px] leading-5 text-ink-2">{body}</div>
+          {returnNotice && (
+            <button type="button" onClick={onOrders} className="mt-2 text-[12px] font-bold text-ink underline underline-offset-4">
+              {t({ en: 'Open My Orders', fa: 'مشاهده سفارش‌ها' })}
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label={t({ en: 'Close', fa: 'بستن' })}
+          onClick={() => (returnNotice ? dismissReturnNotice() : setHideDb(true))}
+          className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-ink-2"
+        >
+          <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+    </div>
   );
 }

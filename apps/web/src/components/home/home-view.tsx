@@ -351,7 +351,7 @@ export async function HomeView({ lang }: { lang: Lang }) {
                 <span className="k">from</span> openai <span className="k">import</span> OpenAI
                 {'\n\n'}client = OpenAI({'\n'}
                 <span className="hl">
-                  {'  '}base_url=<span className="s">&quot;https://api.vigas.ai/v1&quot;</span>,
+                  {'  '}base_url=<span className="s">&quot;https://vigas.app/api/v1&quot;</span>,
                 </span>
                 {'\n  '}api_key=<span className="s">&quot;sk-vg-v1-••••••••&quot;</span>,{'\n'}){'\n\n'}
                 client.chat.completions.create({'\n  '}model=<span className="s">&quot;google/gemini-4-hydrogen&quot;</span>,{'\n  '}
@@ -528,7 +528,7 @@ export async function HomeView({ lang }: { lang: Lang }) {
 const CODE_SAMPLE = `from openai import OpenAI
 
 client = OpenAI(
-  base_url="https://api.vigas.ai/v1",
+  base_url="https://vigas.app/api/v1",
   api_key="sk-vg-v1-••••••••",
 )
 

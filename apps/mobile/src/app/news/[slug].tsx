@@ -1,8 +1,10 @@
 import type { Article, Cover, LeaderboardEntry, ModelListItem } from '@vigas/core';
 import { formatPricePerMillion, initials } from '@vigas/core';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, type ReactNode } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { openBrowserAsync } from 'expo-web-browser';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -20,22 +22,27 @@ import Svg, { Circle, Rect } from 'react-native-svg';
 import { KeyButton } from '@/components/buttons';
 import { Markdown, parseBlocks } from '@/components/markdown';
 import { Avatar } from '@/components/monogram';
-import { DotGrid } from '@/components/news-cover';
+import { Icon } from '@/components/icons';
+import { DotGrid, newsImageUri } from '@/components/news-cover';
 import { IconButton } from '@/components/pressable';
 import { Skeleton } from '@/components/skeleton';
 import { EmptyState, OfflineNote } from '@/components/states';
 import { Heading, Label, Span, T } from '@/components/text';
+import { dirProps, hasRtlText, useI18n } from '@/i18n';
 import { api, SITE_URL } from '@/lib/api';
 import { fallbackArticle, fallbackLeaderboard, fallbackModels } from '@/lib/fallback';
 import { baseModelName, navStamp, pct, shortDate, splitTitle } from '@/lib/format';
 import { haptics } from '@/lib/haptics';
 import { useRemote } from '@/lib/remote';
 import { toggleSaved, useIsSaved } from '@/lib/saved';
-import { colors, GUTTER } from '@/theme';
+import { GUTTER, makeStyles, useTheme } from '@/theme';
 
 const HEADER_H = 60;
 
 export default function ArticleScreen() {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useStyles();
   const { slug = '' } = useLocalSearchParams<{ slug: string }>();
   const insets = useSafeAreaInsets();
   const saved = useIsSaved(slug);
@@ -68,7 +75,9 @@ export default function ArticleScreen() {
       params: {
         mode: 'chat',
         model: mentioned?.id ?? '',
-        prompt: mentioned ? `What is ${mentioned.name} best at, and what does it cost?` : `Summarize this story for me: “${a.title}”`,
+        prompt: mentioned
+          ? t('What is {name} best at, and what does it cost?', { name: mentioned.name })
+          : t('Summarize this story for me: “{title}”', { title: a.title }),
         t: navStamp(),
       },
     });
@@ -90,18 +99,18 @@ export default function ArticleScreen() {
         ) : article.pending ? (
           <ArticleSkeleton />
         ) : (
-          <EmptyState title="Story not found" body={article.error ?? 'It may have been moved or unpublished.'} />
+          <EmptyState title={t('Story not found')} body={article.error ?? t('It may have been moved or unpublished.')} />
         )}
       </Animated.ScrollView>
 
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <IconButton icon="back" accessibilityLabel="Back" onPress={goBack} />
+        <IconButton icon="back" accessibilityLabel={t('Back')} onPress={goBack} />
         <T f="mono" size={12} ls={0.1} color={colors.ink3}>
-          VIGAS NEWS
+          {t('VIGAS NEWS')}
         </T>
         <IconButton
           icon="bookmark"
-          accessibilityLabel={saved ? 'Remove from saved' : 'Save story'}
+          accessibilityLabel={saved ? t('Remove from saved') : t('Save story')}
           accessibilityState={{ selected: saved }}
           color={saved ? colors.orange : colors.ink}
           fill={saved ? colors.orange : 'none'}
@@ -112,7 +121,7 @@ export default function ArticleScreen() {
             toggleSaved(slug);
           }}
         />
-        <IconButton icon="share" accessibilityLabel="Share" iconSize={21} onPress={share} disabled={!a} />
+        <IconButton icon="share" accessibilityLabel={t('Share')} iconSize={21} onPress={share} disabled={!a} />
         <View style={styles.progressTrack} pointerEvents="none">
           <Animated.View style={[styles.progress, bar]} />
         </View>
@@ -125,15 +134,15 @@ export default function ArticleScreen() {
         >
           <View style={styles.flex}>
             <T f="mono" size={12} color={colors.ink3}>
-              In this story
+              {t('In this story')}
             </T>
             <T f="sansMedium" size={14} numberOfLines={1}>
               {mentioned
                 ? `${mentioned.name} · ${formatPricePerMillion(mentioned.inputPerMillionMicros)} / ${formatPricePerMillion(mentioned.outputPerMillionMicros)}`
-                : 'Ask Vigas about it'}
+                : t('Ask Vigas about it')}
             </T>
           </View>
-          <KeyButton label="Try in Chat" onPress={openChat} />
+          <KeyButton label={t('Try in Chat')} onPress={openChat} />
         </Animated.View>
       ) : null}
     </View>
@@ -173,6 +182,10 @@ function chartRows(a: Article, entries: LeaderboardEntry[]): ChartRow[] | null {
 }
 
 function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[] | null }) {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const storyDir = hasRtlText(a.title) ? 'rtl' : 'ltr';
+  const styles = useStyles();
   const [main, tail] = splitTitle(a.title);
   // Chart after the first paragraph, pull quote after the second (or the last block of a short story).
   const blocks = parseBlocks(a.body);
@@ -198,7 +211,8 @@ function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[
   }
 
   return (
-    <Animated.View entering={FadeIn.duration(280)}>
+    // Stories are written in one language: lay each one out in its own direction, whatever the app's language.
+    <Animated.View {...dirProps(storyDir)} entering={FadeIn.duration(280)} style={{ direction: storyDir }}>
       <View style={styles.pad}>
         <View style={styles.kicker}>
           {a.flag ? (
@@ -231,19 +245,44 @@ function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[
               {a.author.name}
             </T>
             <T f="mono" size={12} color={colors.ink3}>
-              {shortDate(a.publishedAt)} · {a.readingMinutes} min read
+              {shortDate(a.publishedAt)} · {t('{n} min read', { n: a.readingMinutes })}
             </T>
           </View>
         </View>
       </View>
 
-      <Hero cover={a.cover} />
+      <Hero cover={a.cover} imageUrl={a.imageUrl} />
 
       <View style={styles.pad}>
-        <Markdown text={a.body} variant="article" dropCap inserts={inserts} />
+        <Markdown
+          text={a.source ? a.body.replace(/\n*\[Read the full story on [^\]]+\]\([^)]+\)\s*$/, '') : a.body}
+          variant="article"
+          dropCap
+          inserts={inserts}
+        />
+        {a.source ? (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => {
+              haptics.tap();
+              void openBrowserAsync(a.source!.url).catch(() => undefined);
+            }}
+            style={({ pressed }) => [styles.source, pressed && { opacity: 0.8 }]}
+          >
+            <View style={styles.flexCol}>
+              <T f="mono" size={11} color={colors.ink3}>
+                {t('SOURCE')}
+              </T>
+              <T f="sansSemi" size={15} numberOfLines={1}>
+                {t('Read the full story on {source}', { source: a.source.name })}
+              </T>
+            </View>
+            <Icon name="arrowUpRight" size={18} color={colors.ink2} />
+          </Pressable>
+        ) : null}
         {a.faq.length ? (
           <View style={styles.faq}>
-            <Heading size={26}>Questions</Heading>
+            <Heading size={26}>{t('Questions')}</Heading>
             {a.faq.map((f) => (
               <View key={f.q} style={styles.faqItem}>
                 <T f="sansSemi" size={15}>
@@ -261,8 +300,15 @@ function ArticleBody({ article: a, chart }: { article: Article; chart: ChartRow[
   );
 }
 
-/** The design's cover art: sun discs in the story color behind the Vigas colonnade, on a dot grid. */
-function Hero({ cover }: { cover: Cover }) {
+/**
+ * The story's photo when it has one; otherwise the design's cover art: sun discs in the story color
+ * behind the Vigas colonnade, on a dot grid.
+ */
+function Hero({ cover, imageUrl }: { cover: Cover; imageUrl?: string }) {
+  const uri = newsImageUri(imageUrl);
+  const [failed, setFailed] = useState(false);
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.hero} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <DotGrid spacing={14} opacity={0.07} />
@@ -285,11 +331,23 @@ function Hero({ cover }: { cover: Cover }) {
           {cover.big}
         </T>
       </View>
+      {uri && !failed ? (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={250}
+          cachePolicy="memory-disk"
+          onError={() => setFailed(true)}
+        />
+      ) : null}
     </View>
   );
 }
 
 function ChartBar({ row, max, index }: { row: ChartRow; max: number; index: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const w = useSharedValue(0);
   useEffect(() => {
     w.set(withDelay(200 + index * 90, withTiming((row.value / max) * 100, { duration: 700, easing: Easing.out(Easing.cubic) })));
@@ -311,29 +369,33 @@ function ChartBar({ row, max, index }: { row: ChartRow; max: number; index: numb
 }
 
 function WinShareChart({ rows }: { rows: ChartRow[] }) {
+  const styles = useStyles();
+  const { t } = useI18n();
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <Animated.View
       entering={FadeInDown.duration(320)}
       style={styles.chart}
-      accessibilityLabel={`Agent win share: ${rows.map((r) => `${r.name} ${pct(r.value)}`).join(', ')}`}
+      accessibilityLabel={`${t('Agent win share')}: ${rows.map((r) => `${r.name} ${pct(r.value)}`).join(', ')}`}
     >
       <T f="sansSemi" size={14}>
-        Agent win share
+        {t('Agent win share')}
       </T>
       <View style={styles.chartRows}>
         {rows.map((r, i) => (
           <ChartBar key={r.name} row={r} max={max} index={i} />
         ))}
       </View>
-      <Label style={styles.chartSource}>Source · Vigas leaderboard</Label>
+      <Label style={styles.chartSource}>{t('Source · Vigas leaderboard')}</Label>
     </Animated.View>
   );
 }
 
 function ArticleSkeleton() {
+  const styles = useStyles();
+  const { t } = useI18n();
   return (
-    <View style={[styles.pad, { gap: 14, paddingTop: 20 }]} accessibilityLabel="Loading story">
+    <View style={[styles.pad, { gap: 14, paddingTop: 20 }]} accessibilityLabel={t('Loading story')}>
       <Skeleton width={120} height={14} />
       <Skeleton height={36} />
       <Skeleton width="80%" height={36} />
@@ -346,11 +408,11 @@ function ArticleSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1, minWidth: 0 },
   pad: { paddingHorizontal: GUTTER },
-  pushRight: { marginLeft: 'auto' },
+  pushRight: { marginStart: 'auto' },
   header: {
     position: 'absolute',
     top: 0,
@@ -361,7 +423,7 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 8,
     paddingBottom: 8,
-    backgroundColor: 'rgba(18,17,15,0.94)',
+    backgroundColor: colors.scrim,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
@@ -373,28 +435,40 @@ const styles = StyleSheet.create({
   title: { marginTop: 14, marginBottom: 12 },
   dek: { marginBottom: 18 },
   byline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  source: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line2,
+  },
+  flexCol: { flex: 1, minWidth: 0, gap: 3 },
   hero: {
     marginVertical: 20,
-    height: 200,
+    height: 220,
     backgroundColor: colors.cover,
     borderTopWidth: 1,
     borderBottomWidth: 1,
     borderColor: colors.line,
     overflow: 'hidden',
   },
-  heroCaption: { position: 'absolute', left: GUTTER, top: 14 },
+  heroCaption: { position: 'absolute', start: GUTTER, top: 14 },
   quote: { gap: 8 },
   chart: {
     padding: 16,
     borderRadius: 18,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(239,234,225,0.1)',
+    borderColor: colors.line2,
   },
   chartRows: { gap: 6, marginTop: 12 },
   chartRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   chartTrack: { flex: 1, height: 30, borderRadius: 7, backgroundColor: colors.bg2, overflow: 'hidden', justifyContent: 'center' },
-  chartFill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 7 },
+  chartFill: { position: 'absolute', start: 0, top: 0, bottom: 0, borderRadius: 7 },
   chartLabel: { paddingHorizontal: 10 },
   chartValue: { width: 56 },
   chartSource: { marginTop: 12 },
@@ -408,16 +482,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     paddingVertical: 8,
-    paddingRight: 8,
-    paddingLeft: 16,
+    paddingEnd: 8,
+    paddingStart: 16,
     borderRadius: 22,
-    backgroundColor: 'rgba(28,27,24,0.97)',
+    backgroundColor: colors.float,
     borderWidth: 1,
     borderColor: colors.line2,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOpacity: 0.7,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 20 },
     elevation: 16,
   },
-});
+}));

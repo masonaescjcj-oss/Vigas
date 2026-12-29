@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { haptics } from '@/lib/haptics';
-import { colors } from '@/theme';
+import { useI18n } from '@/i18n';
+import { makeStyles, useTheme } from '@/theme';
 
 import { T } from './text';
 
@@ -36,12 +37,18 @@ export function Segmented<K extends string>({
   style,
   accessibilityLabel,
 }: SegmentedProps<K>) {
+  const { colors } = useTheme();
+  const { isRTL } = useI18n();
+  const styles = useStyles();
   const [widths, setWidths] = useState<number[]>(() => options.map(() => 0));
-  const index = Math.max(0, options.findIndex((o) => o.id === value));
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.id === value),
+  );
   const x = useSharedValue(0);
   const w = useSharedValue(0);
 
-  const offset = widths.slice(0, index).reduce((a, b) => a + b, 0);
+  const offset = widths.slice(0, index).reduce((a, b) => a + b, 0) * (isRTL ? -1 : 1);
   const width = widths[index] ?? 0;
 
   useEffect(() => {
@@ -56,14 +63,10 @@ export function Segmented<K extends string>({
   const light = tone === 'light';
 
   return (
-    <View
-      accessibilityRole="tablist"
-      accessibilityLabel={accessibilityLabel}
-      style={[styles.track, { padding: pad }, style]}
-    >
+    <View accessibilityRole="tablist" accessibilityLabel={accessibilityLabel} style={[styles.track, { padding: pad }, style]}>
       <Animated.View
         pointerEvents="none"
-        style={[styles.pill, { top: pad, left: pad, height, backgroundColor: light ? colors.ink : colors.strong }, pill]}
+        style={[styles.pill, { top: pad, start: pad, height, backgroundColor: light ? colors.ink : colors.strong }, pill]}
       />
       {options.map((o, i) => {
         const selected = o.id === value;
@@ -94,7 +97,7 @@ export function Segmented<K extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   track: {
     flexDirection: 'row',
     borderWidth: 1,
@@ -106,4 +109,4 @@ const styles = StyleSheet.create({
   seg: { alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   flex: { flex: 1 },
   padded: { paddingHorizontal: 13 },
-});
+}));

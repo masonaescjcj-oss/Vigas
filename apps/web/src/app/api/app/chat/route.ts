@@ -7,7 +7,7 @@ import {
   messageText,
 } from '@vigas/core';
 import { randomBase62 } from '@vigas/core/server';
-import { getDb, reserveCredits, settleUsage } from '@vigas/db';
+import { getDb, promoScopeError, reserveCredits, settleUsage } from '@vigas/db';
 import {
   executeDynamicCompletion,
   loadDynamicRoutingState,
@@ -23,6 +23,12 @@ const schema = z.object({
   messages: z.array(chatMessageSchema).min(1).max(200),
   stream: z.boolean().optional(),
 });
+
+/** Long answers stream for a while; give the function room to finish and settle billing. */
+export const maxDuration = 300;
+
+/** Keep-alive comment while waiting for the model (proxies drop connections that stay silent). */
+const PING_MS = 8_000;
 
 const toUsd = (micros: number) => Number((micros / 1_000_000).toFixed(8));
 
@@ -93,6 +99,10 @@ export async function POST(req: Request) {
   const reserve = isFree ? 0 : estimateMaxCostMicros(price, promptEstimate, 2048);
 
   const db = getDb();
+  const promoBlock = await promoScopeError(db, auth.user.accountId, [model.id], serverEnv().promoOnlyModelPrefixes, reserve);
+  if (promoBlock) {
+    return apiError(402, 'promo_credit_restricted', promoBlock);
+  }
   const holdId = await reserveCredits(db, auth.user.accountId, reserve);
   if (!holdId) {
     return apiError(402, 'insufficient_credits', 'Insufficient credits. Add credits at https://vigas.app/dashboard or choose a Free model.');
@@ -111,92 +121,122 @@ export async function POST(req: Request) {
   const started = Date.now();
   const genId = `gen-${randomBase62(24)}`;
   const created = Math.floor(started / 1000);
+  const encoder = new TextEncoder();
+  const systemPrompt = systemParts.join('\n\n') || 'You are Vigas AI, a helpful assistant.';
 
-  try {
-    const out = await executeDynamicCompletion({
-      model,
-      candidates,
-      systemPrompt: systemParts.join('\n\n') || 'You are Vigas AI, a helpful assistant.',
-      turns,
-      maxTokens: 2048,
-    });
+  // The response starts at once: a first chunk names the routed model (the app shows "auto → model"
+  // right away), comment pings keep proxies from closing a quiet connection while the model thinks,
+  // and tokens follow as the provider produces them. A failure is sent in the stream as an `error`
+  // chunk, which the client turns into an error message. Billing settles at the end.
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const sse = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  let open = true;
+  const write = (raw: string) => {
+    if (!open) return;
+    try {
+      controller.enqueue(encoder.encode(raw));
+    } catch {
+      open = false; // The client went away; the call still finishes so it is billed correctly.
+    }
+  };
+  const send = (payload: unknown) => write(`data: ${JSON.stringify(payload)}\n\n`);
+  const close = () => {
+    clearInterval(ping);
+    if (!open) return;
+    open = false;
+    try {
+      controller.close();
+    } catch {
+      // Already closed.
+    }
+  };
 
-    const promptTokens = out.inputTokens || promptEstimate;
-    const completionTokens = out.outputTokens || Math.max(1, estimateTokens(out.text));
-    const billedMicros = isFree ? 0 : costMicros({ promptTokens, completionTokens }, price);
-    const latencyMs = Date.now() - started;
+  const ping = setInterval(() => write(': ping\n\n'), PING_MS);
 
-    await settleUsage(db, {
-      holdId,
-      accountId: auth.user.accountId,
-      apiKeyId: null,
-      source: 'chat',
-      modelId: model.id,
-      provider: out.providerSlug,
-      promptTokens,
-      completionTokens,
-      costMicros: billedMicros,
-      latencyMs,
-      status: 'ok',
-    }).catch((err) => console.error('[api/app/chat] settleUsage failed', err));
+  const run = async (): Promise<{ error: string } | null> => {
+    try {
+      const out = await executeDynamicCompletion({
+        model,
+        candidates,
+        systemPrompt,
+        turns,
+        maxTokens: 2048,
+        onDelta: (text) => {
+          send({ id: genId, object: 'chat.completion.chunk', created, model: model.id, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] });
+        },
+      });
 
-    const encoder = new TextEncoder();
-    const sse = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const send = (payload: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
-        const chunkSize = 48;
-        for (let i = 0; i < out.text.length; i += chunkSize) {
-          send({
-            id: genId,
-            object: 'chat.completion.chunk',
-            created,
-            model: model.id,
-            choices: [{ index: 0, delta: { content: out.text.slice(i, i + chunkSize) }, finish_reason: null }],
-          });
-        }
-        send({
-          id: genId,
-          object: 'chat.completion.chunk',
-          created,
-          model: model.id,
-          choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-          usage: {
-            prompt_tokens: promptTokens,
-            completion_tokens: completionTokens,
-            total_tokens: promptTokens + completionTokens,
-            cost: toUsd(billedMicros),
-          },
-        });
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-        controller.close();
-      },
-    });
+      const promptTokens = out.inputTokens || promptEstimate;
+      const completionTokens = out.outputTokens || Math.max(1, estimateTokens(out.text));
+      const billedMicros = isFree ? 0 : costMicros({ promptTokens, completionTokens }, price);
+      await settleUsage(db, {
+        holdId,
+        accountId: auth.user.accountId,
+        apiKeyId: null,
+        source: 'chat',
+        modelId: model.id,
+        provider: out.providerSlug,
+        promptTokens,
+        completionTokens,
+        costMicros: billedMicros,
+        latencyMs: Date.now() - started,
+        status: 'ok',
+      }).catch((err) => console.error('[api/app/chat] settleUsage failed', err));
 
-    return new Response(sse, {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache, no-transform',
-        'X-Accel-Buffering': 'no',
-        'X-Vigas-Model': model.id,
-        'X-Vigas-Provider': 'vigas-edge',
-      },
-    });
-  } catch (err) {
-    await settleUsage(db, {
-      holdId,
-      accountId: auth.user.accountId,
-      apiKeyId: null,
-      source: 'chat',
-      modelId: model.id,
-      provider: candidates[0]?.pool.slug ?? 'unknown',
-      promptTokens: 0,
-      completionTokens: 0,
-      costMicros: 0,
-      latencyMs: Date.now() - started,
-      status: 'error',
-      errorCode: 'upstream_error',
-    }).catch(() => {});
-    return apiError(502, 'upstream_error', err instanceof Error ? err.message : 'Model request failed.');
-  }
+      send({
+        id: genId,
+        object: 'chat.completion.chunk',
+        created,
+        model: model.id,
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        usage: {
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          total_tokens: promptTokens + completionTokens,
+          cost: toUsd(billedMicros),
+        },
+      });
+      write('data: [DONE]\n\n');
+      close();
+      return null;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Model request failed.';
+      await settleUsage(db, {
+        holdId,
+        accountId: auth.user.accountId,
+        apiKeyId: null,
+        source: 'chat',
+        modelId: model.id,
+        provider: candidates[0]?.pool.slug ?? 'unknown',
+        promptTokens: 0,
+        completionTokens: 0,
+        costMicros: 0,
+        latencyMs: Date.now() - started,
+        status: 'error',
+        errorCode: 'upstream_error',
+      }).catch(() => {});
+      console.warn('[api/app/chat] failed', model.id, `${Date.now() - started}ms`, message);
+      send({ choices: [], error: { code: 'upstream_error', message } });
+      close();
+      return { error: message };
+    }
+  };
+
+  send({ id: genId, object: 'chat.completion.chunk', created, model: model.id, choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] });
+  void run();
+
+  return new Response(sse, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
+      'X-Vigas-Model': model.id,
+      'X-Vigas-Provider': 'vigas-edge',
+    },
+  });
 }

@@ -37,10 +37,10 @@ import {
 } from 'lucide-react';
 import './vigas-store.css';
 import { CATS, PRODUCTS, money, num, tr, type Cat, type Order, type Product, type Quest, type Task } from './shop-data';
-import { CouponList, DailyCheckin, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
+import { CouponList, DailyCheckin, GiftCodeInline, QuestCard, QuestDetail, RewardPill, TaskCard, TaskDetail, TaskFilters, TasksSummary, filterTasks } from './shop-tasks';
 import { StoreProvider, getTelegramWebApp, isInsideTelegramWebView, useStore } from './shop-store';
 import Checkout, { type Step } from './shop-checkout';
-import { Badge, CopyButton, Logo, PostPurchaseDeliverableCard, Price, ProductArt, Rating, Segmented, Stepper, VigasMark } from './shop-ui';
+import { Badge, CopyButton, Logo, PostPurchaseDeliverableCard, Price, ProductArt, Rating, Segmented, Stepper, StoreNotice } from './shop-ui';
 
 type Tab = 'store' | 'tasks' | 'orders' | 'wallet' | 'profile';
 type Sheet =
@@ -88,7 +88,7 @@ function MiniAppShell() {
         setTgState((prev) => (prev.inTelegram ? { inTelegram: false, isFullscreen: false, topInset: 0, bottomInset: 0 } : prev));
         return;
       }
-      const bgHex = theme === 'dark' ? '#0a0908' : '#f8f6f2';
+      const bgHex = theme === 'dark' ? '#0a0a0b' : '#f6f3ee';
       try {
         tg.ready?.();
         tg.expand?.();
@@ -308,7 +308,7 @@ export default function MiniApp({
   topPad?: string;
   bottomPad?: string;
 }) {
-  const { lang, setLang, theme, setTheme, t, products, taskList, questList } = useStore();
+  const { lang, setLang, theme, setTheme, t, products, taskList, questList, returnNotice, dbUnavailable, dismissReturnNotice } = useStore();
   const initProduct = initial.productId ? products.find((p) => p.id === initial.productId) ?? null : null;
   const [tab, setTab] = useState<Tab>(initial.tab ?? 'store');
   const [open, setOpen] = useState<Product | null>(initProduct);
@@ -432,37 +432,56 @@ export default function MiniApp({
         <div className="h-28" />
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-28 bg-gradient-to-t from-bg via-bg/90 to-transparent" />
-      {/* Floating tab bar */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-24 bg-gradient-to-t from-bg/80 to-transparent" />
+      {/* Floating glass tab bar: the active tab is a labelled pill, the rest are icons. */}
       <nav
-        className="absolute inset-x-3 z-20 flex rounded-[26px] border border-line-strong bg-surface/85 p-1.5 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.5)] backdrop-blur-xl"
-        style={{ bottom: `max(0.75rem, ${bottomPad})` }}
+        aria-label={t({ en: 'Sections', fa: 'بخش‌ها' })}
+        className="absolute inset-x-0 z-20 flex justify-center"
+        style={{ bottom: `max(0.9rem, ${bottomPad})` }}
       >
-        {(
-          [
-            ['store', Store, { en: 'Store', fa: 'فروشگاه' }],
-            ['tasks', ListChecks, { en: 'Tasks', fa: 'تسک‌ها' }],
-            ['orders', Package, { en: 'Orders', fa: 'سفارش‌ها' }],
-            ['wallet', Wallet, { en: 'Wallet', fa: 'کیف پول' }],
-            ['profile', User, { en: 'Profile', fa: 'پروفایل' }],
-          ] as const
-        ).map(([id, Icon, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => {
-              setTab(id);
-              openProduct(null);
-            }}
-            className={`flex flex-1 flex-col items-center gap-0.5 rounded-[20px] py-2 text-[10.5px] font-semibold transition ${
-              tab === id ? 'bg-accent/12 text-accent' : 'text-ink-3'
-            }`}
-          >
-            <Icon className="size-[21px]" strokeWidth={tab === id ? 2.3 : 1.8} />
-            {tr(label, lang)}
-          </button>
-        ))}
+        <div className="glass-nav flex items-center gap-1 rounded-full p-1.5">
+          {(
+            [
+              ['store', Store, { en: 'Store', fa: 'فروشگاه' }],
+              ['tasks', Gift, { en: 'Rewards', fa: 'جوایز' }],
+              ['orders', Package, { en: 'Orders', fa: 'سفارش‌ها' }],
+              ['wallet', Wallet, { en: 'Wallet', fa: 'کیف پول' }],
+              ['profile', User, { en: 'Account', fa: 'حساب' }],
+            ] as const
+          ).map(([id, Icon, label]) => {
+            const on = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label={tr(label, lang)}
+                aria-current={on ? 'page' : undefined}
+                onClick={() => {
+                  setTab(id);
+                  openProduct(null);
+                }}
+                className={`flex h-[46px] items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold transition-all ${
+                  on ? 'bg-ink px-4 text-bg' : 'w-[46px] text-ink-2'
+                }`}
+              >
+                <Icon className="size-[20px] shrink-0" strokeWidth={on ? 2.2 : 1.8} />
+                {on && <span className="whitespace-nowrap">{tr(label, lang)}</span>}
+              </button>
+            );
+          })}
+        </div>
       </nav>
+
+      {(returnNotice || dbUnavailable) && !sheet && (
+        <StoreNotice
+          onOrders={() => {
+            dismissReturnNotice();
+            openProduct(null);
+            setTab('orders');
+          }}
+          topPad={inTelegram ? topPad : '0px'}
+        />
+      )}
 
       {open && (
         <ProductScreen
@@ -550,13 +569,13 @@ function RedeemSheet({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       <p className="text-[12.5px] leading-6 text-ink-2">
-        {t({ en: 'Enter your Vigas wallet gift code (try: VIGAS5)', fa: 'کد هدیه کیف پول ویگاس را وارد کنید (کد تست: VIGAS5)' })}
+        {t({ en: 'Enter your Vigas wallet gift code.', fa: 'کد هدیه کیف پول ویگاس را وارد کنید.' })}
       </p>
       <input
         dir="ltr"
         value={code}
         onChange={(e) => setCode(e.target.value.toUpperCase())}
-        placeholder="VIGAS5"
+        placeholder="GIFT-CODE"
         className="mt-3 h-12 w-full rounded-xl border border-line bg-surface px-4 text-center font-mono text-[15px] font-bold tracking-widest text-ink outline-none focus:border-accent"
       />
       {res && <div className={`mt-3 text-center text-[12.5px] font-semibold ${res.ok ? 'text-mint' : 'text-danger'}`}>{res.msg}</div>}
@@ -575,7 +594,8 @@ function RedeemSheet({ onClose }: { onClose: () => void }) {
 /* ───────────────────────── Store ───────────────────────── */
 
 function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; onTopUp: () => void; onTasks: () => void }) {
-  const { lang, t, balance, products, user } = useStore();
+  const { lang, t, balance, products, user, streak, tasks, taskList } = useStore();
+  const openTasks = taskList.filter((x) => !['done', 'review'].includes(tasks[x.id] ?? 'todo')).length;
   const [cat, setCat] = useState<Cat>('all');
   const [q, setQ] = useState('');
   const list = useMemo(
@@ -584,122 +604,75 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
     [cat, products, q],
   );
   const trending = useMemo(() => [...products].sort((a, b) => b.sold - a.sold).slice(0, 6), [products]);
-  const Chev = lang === 'fa' ? ChevronLeft : ChevronRight;
-  const vigasApi = products.find((p) => p.id === 'vigas-api') ?? products[0]!;
-  const featuredDeal =
-    products.find((p) => /chatgpt/i.test(p.name.en) && p.id !== vigasApi.id) ??
-    products.find((p) => /claude|capcut|canva/i.test(p.name.en) && p.id !== vigasApi.id) ??
-    products.find((p) => p.id !== vigasApi.id) ??
-    products[0]!;
-  const dealMinUsd = featuredDeal ? Math.min(...featuredDeal.plans.map((x) => x.usd)) : 0;
   const displayName = user?.firstName || t({ en: 'Vigas Member', fa: 'کاربر ویگاس' });
   const initialLetter = displayName.slice(0, 1).toUpperCase();
 
   return (
     <div className="anim-fade">
-      <div className="flex items-center justify-between px-4 pt-4">
-        <div className="flex items-center gap-2.5">
-          <div className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-accent-2 to-accent text-[15px] font-bold text-white">
-            {initialLetter}
+      <div className="flex items-center gap-3 px-4 pt-4">
+        <div className="grid size-10 shrink-0 place-items-center rounded-full bg-raised text-[15px] font-bold text-gold">{initialLetter}</div>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="text-[12px] text-ink-3">{t({ en: 'Welcome back', fa: 'سلام، خوش برگشتی' })}</div>
+          <div className="truncate text-[16px] font-bold">{displayName}</div>
+        </div>
+      </div>
+
+      {/* Wallet: the store's money card */}
+      <div className="px-4 pt-4">
+        <div className="tape-card relative overflow-hidden rounded-[24px] p-[18px]">
+          <div className="relative flex items-center justify-between">
+            <span className="text-[13px] text-white/65">{t({ en: 'Wallet balance', fa: 'موجودی کیف پول' })}</span>
+            {streak > 0 && (
+              <span className="rounded-full bg-[#3ee39b]/12 px-2.5 py-0.5 text-[12px] font-semibold text-[#3ee39b]">
+                {t({ en: `${streak}-day streak`, fa: `${num(streak, lang)} روز پیاپی` })}
+              </span>
+            )}
           </div>
-          <div className="leading-tight">
-            <div className="text-[11.5px] text-ink-3">{t({ en: 'Welcome back', fa: 'خوش آمدید' })}</div>
-            <div className="text-[15px] font-bold">{displayName}</div>
+          <div className="relative mt-3" dir="ltr">
+            <Price usd={balance} className={`serif-num block text-white ${lang === 'fa' ? 'text-[38px]' : 'text-[46px]'}`} />
+          </div>
+          <div className="relative mt-4 grid grid-cols-2 gap-2">
+            <button type="button" onClick={onTopUp} className="btn-accent flex h-11 items-center justify-center gap-1.5 rounded-full text-[14px] font-bold">
+              <Plus className="size-4" strokeWidth={2.6} />
+              {t({ en: 'Top up', fa: 'شارژ کیف پول' })}
+            </button>
+            <button type="button" onClick={onTasks} className="flex h-11 items-center justify-center gap-1.5 rounded-full bg-white/10 text-[14px] font-semibold text-white">
+              <Gift className="size-4" />
+              {openTasks > 0 ? t({ en: 'Earn credit', fa: 'کسب اعتبار رایگان' }) : t({ en: 'Rewards', fa: 'جوایز' })}
+            </button>
           </div>
         </div>
-        <button type="button" onClick={onTopUp} className="flex items-center gap-2 rounded-full border border-line bg-surface py-1 pe-1 ps-3">
-          <Price usd={balance} className="text-[13px] font-bold tabular-nums" />
-          <span className="grid size-7 place-items-center rounded-full bg-accent text-white">
-            <Plus className="size-4" strokeWidth={2.6} />
-          </span>
-        </button>
       </div>
 
       <div className="px-4 pt-4">
-        <div className="flex h-11 items-center gap-2 rounded-2xl border border-line bg-surface px-3.5">
+        <div className="flex h-12 items-center gap-2 rounded-2xl bg-surface px-3.5 ring-1 ring-line focus-within:ring-accent">
           <Search className="size-4 text-ink-3" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={t({ en: 'Search ChatGPT, CapCut, Claude, VPN, API…', fa: 'جستجوی ChatGPT، کپ‌کات، کلود، VPN، API…' })}
-            className="flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-3"
+            aria-label={t({ en: 'Search products', fa: 'جستجوی محصولات' })}
+            placeholder={t({ en: 'Search ChatGPT, Claude, Telegram…', fa: 'جستجوی ChatGPT، کلود، تلگرام…' })}
+            className="flex-1 bg-transparent text-[14px] text-ink outline-none placeholder:text-ink-3"
           />
           {q && (
-            <button type="button" onClick={() => setQ('')} className="text-ink-3">
+            <button type="button" onClick={() => setQ('')} aria-label={t({ en: 'Clear', fa: 'پاک کردن' })} className="text-ink-3">
               <X className="size-4" />
             </button>
           )}
         </div>
       </div>
 
-      {!q && cat === 'all' && vigasApi && (
-        <div className="no-scrollbar mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4">
-          {/* Vigas API hero */}
-          <button
-            type="button"
-            onClick={() => onOpen(vigasApi)}
-            className="relative isolate w-[86%] shrink-0 snap-center overflow-hidden rounded-[22px] border border-line-strong bg-[#0d0a08] p-4 text-start text-white"
-          >
-            <div className="absolute -bottom-24 end-[-30px] -z-10 size-64 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-80" />
-            <div className="grid-bg absolute inset-0 -z-10 opacity-40" />
-            <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-[#3fd68b]">
-              <span className="size-1.5 rounded-full bg-[#3fd68b]" />
-              75 MODELS · $0 MARKUP
-            </div>
-            <div className="display mt-3 text-[30px] rtl:text-[26px] text-white">
-              {lang === 'fa' ? (
-                <>
-                  یک کلید،
-                  <br />
-                  <em className="!text-[#ffb27a]">همه مدل‌ها.</em>
-                </>
-              ) : (
-                <>
-                  One key.
-                  <br />
-                  <em className="!text-[#dcae5c]">Every mind.</em>
-                </>
-              )}
-            </div>
-            <div className="mt-3 flex items-center justify-between">
-              <span className="text-[12px] text-white/60">{t({ en: 'Vigas API credit from $5', fa: 'اعتبار API ویگاس از ۵ دلار' })}</span>
-              <span className="grid size-12 place-items-center rounded-full bg-gradient-to-b from-[#ff8a3d] to-[#ff5b1f] shadow-[0_0_30px_#ff5b1f]">
-                <VigasMark className="h-3.5 text-white" />
-              </span>
-            </div>
-          </button>
-          {featuredDeal && (
-            <button
-              type="button"
-              onClick={() => onOpen(featuredDeal)}
-              className="relative w-[86%] shrink-0 snap-center overflow-hidden rounded-[22px] border border-line bg-surface p-4 text-start"
-            >
-              <div className="kicker">{t({ en: 'Deal of the week', fa: 'پیشنهاد ویژه' })}</div>
-              <div className="mt-2 max-w-[60%] text-[19px] font-bold leading-snug">
-                {tr(featuredDeal.name, lang)}
-              </div>
-              <div className="mt-1.5 text-[14px] font-extrabold text-accent">
-                <Price usd={dealMinUsd} />
-              </div>
-              <div className="mt-1 max-w-[60%] truncate text-[11.5px] text-ink-3">{tr(featuredDeal.warranty, lang)}</div>
-              <ProductArt p={featuredDeal} size="sm" className="absolute bottom-4 end-4 h-20 w-28 rotate-[-6deg] rounded-xl shadow-xl ring-1 ring-line" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {!q && cat === 'all' && <TasksPromo onClick={onTasks} />}
-
       {/* category chips */}
-      <div className="sticky top-0 z-10 mt-4 bg-bg/90 py-2 backdrop-blur-lg">
+      <div className="sticky top-0 z-10 mt-3 bg-bg/90 py-2 backdrop-blur-lg">
         <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
           {CATS.map((c) => (
             <button
               key={c.id}
               type="button"
+              aria-pressed={cat === c.id}
               onClick={() => setCat(c.id)}
-              className={`shrink-0 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition ${
-                cat === c.id ? 'bg-ink text-bg' : 'border border-line bg-surface text-ink-2'
+              className={`h-9 shrink-0 rounded-full px-4 text-[13px] font-semibold transition ${
+                cat === c.id ? 'bg-ink text-bg' : 'bg-surface text-ink-2'
               }`}
             >
               {tr(c.label, lang)}
@@ -713,28 +686,30 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
 
       {!q && cat === 'all' && (
         <section className="mt-3">
-          <div className="flex items-center justify-between px-4">
-            <h2 className="text-[16px] font-bold">{t({ en: 'Trending now', fa: 'پرفروش‌های امروز' })}</h2>
-            <span className="flex items-center text-[12px] font-semibold text-ink-3">
-              {t({ en: 'See all', fa: 'همه' })}
-              <Chev className="size-4" />
-            </span>
+          <div className="flex items-baseline justify-between px-4">
+            <h2 className="text-[17px] font-bold">{t({ en: 'Best sellers this week', fa: 'پرفروش‌های هفته' })}</h2>
+            <span className="text-[12px] text-ink-3">{t({ en: 'swipe', fa: 'بکشید' })}</span>
           </div>
-          <div className="no-scrollbar mt-3 flex gap-3 overflow-x-auto px-4">
-            {trending.map((p, i) => (
-              <button key={p.id} type="button" onClick={() => onOpen(p)} className="w-[150px] shrink-0 text-start">
-                <div className="relative">
-                  <ProductArt p={p} size="sm" className="aspect-[4/3] rounded-2xl ring-1 ring-line" />
-                  <span className="absolute start-2 top-2 grid size-6 place-items-center rounded-full bg-black/70 font-mono text-[11px] font-bold text-white backdrop-blur">
-                    {num(i + 1, lang)}
-                  </span>
-                </div>
-                <div className="mt-2 truncate text-[13px] font-semibold">{tr(p.name, lang)}</div>
-                <div className="text-[12px] text-ink-3">
-                  {t({ en: 'from', fa: 'از' })} <Price usd={Math.min(...p.plans.map((x) => x.usd))} className="font-semibold text-ink" />
-                </div>
-              </button>
-            ))}
+          <div className="no-scrollbar mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+            {trending.map((p) => {
+              const min = Math.min(...p.plans.map((x) => x.usd));
+              const was = Math.max(0, ...p.plans.map((x) => x.was ?? 0));
+              return (
+                <button key={p.id} type="button" onClick={() => onOpen(p)} className="w-[156px] shrink-0 snap-start text-start">
+                  <ProductArt p={p} size="sm" className="aspect-[4/5] rounded-[20px] ring-1 ring-line" />
+                  <div className="mt-2 truncate text-[13.5px] font-semibold">{tr(p.name, lang)}</div>
+                  <div className="flex items-baseline gap-1.5 text-[12px] text-ink-3">
+                    <span>{t({ en: 'from', fa: 'از' })}</span>
+                    <Price usd={min} className="font-bold text-ink" />
+                    {was > min && (
+                      <s className="text-[11px]">
+                        <Price usd={was} />
+                      </s>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
@@ -744,7 +719,7 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
           {cat === 'all' ? t({ en: 'All products', fa: 'همه محصولات' }) : tr(CATS.find((c) => c.id === cat)!.label, lang)}
           <span className="ms-2 font-mono text-[12px] font-medium text-ink-3">{num(list.length, lang)}</span>
         </h2>
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
           {list.map((p) => (
             <ProductCard key={p.id} p={p} onOpen={() => onOpen(p)} />
           ))}
@@ -758,25 +733,23 @@ function StoreTab({ onOpen, onTopUp, onTasks }: { onOpen: (p: Product) => void; 
 function ProductCard({ p, onOpen }: { p: Product; onOpen: () => void }) {
   const { lang, t } = useStore();
   const min = Math.min(...p.plans.map((x) => x.usd));
+  const was = Math.max(0, ...p.plans.map((x) => x.was ?? 0));
+  const off = was > min ? Math.round((1 - min / was) * 100) : 0;
   return (
-    <button type="button" onClick={onOpen} className="group overflow-hidden rounded-[20px] border border-line bg-surface text-start transition active:scale-[0.98]">
+    <button type="button" onClick={onOpen} className="group text-start transition active:scale-[0.98]">
       <div className="relative">
-        <ProductArt p={p} className="aspect-[5/4]" />
-        <span className="absolute start-2 top-2 rounded-full bg-black/65 px-2 py-0.5 backdrop-blur [&_*]:!text-white">
-          <Rating value={p.rating} />
-        </span>
-      </div>
-      <div className="p-3">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate text-[13.5px] font-semibold">{tr(p.name, lang)}</span>
-        </div>
-        <div className="mt-0.5 truncate text-[11px] text-ink-3">{tr(p.tagline, lang)}</div>
-        <div className="mt-2.5 flex items-end justify-between gap-1">
-          <Price usd={min} className="text-[14.5px] font-bold" />
-          <span className="font-mono text-[10px] text-ink-3">
-            {num(Math.min(p.stock, 999), lang)} {t({ en: 'left', fa: 'موجود' })}
+        <ProductArt p={p} size="sm" className="aspect-[1/1] rounded-[20px] ring-1 ring-line" />
+        {off > 0 && (
+          <span className="absolute bottom-2 end-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
+            {t({ en: `-${off}%`, fa: `${num(off, lang)}٪ تخفیف` })}
           </span>
-        </div>
+        )}
+      </div>
+      <div className="mt-2 truncate text-[13.5px] font-semibold">{tr(p.name, lang)}</div>
+      <div className="mt-0.5 truncate text-[11.5px] text-ink-3">{tr(p.tagline, lang)}</div>
+      <div className="mt-1 flex items-baseline gap-1.5">
+        <Price usd={min} className="text-[14.5px] font-bold" />
+        {p.stock <= 0 && <span className="text-[11px] font-semibold text-danger">{t({ en: 'Sold out', fa: 'ناموجود' })}</span>}
       </div>
     </button>
   );
@@ -809,22 +782,24 @@ export function TasksPromo({ onClick }: { onClick: () => void }) {
 /* ───────────────────────── Tasks ───────────────────────── */
 
 function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q: Quest) => void }) {
-  const { lang, tasks, taskList, questList } = useStore();
+  const { lang, t, balance, tasks, taskList, questList } = useStore();
   const [f, setF] = useState<'all' | 'todo' | 'done'>('todo');
   const list = filterTasks(f, tasks, taskList);
   return (
-    <div className="px-4 pt-5 anim-fade">
-      <h1 className="display text-[38px] rtl:text-[30px]">
-        {lang === 'fa' ? (
-          <>
-            تسک بزن، <em>پاداش بگیر</em>
-          </>
-        ) : (
-          <>
-            Do tasks, <em>get paid.</em>
-          </>
-        )}
-      </h1>
+    <div className="px-4 pt-4 anim-fade">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[22px] font-bold leading-tight">{t({ en: 'Rewards & credit', fa: 'جوایز و اعتبار' })}</h1>
+          <p className="text-[12.5px] text-ink-3">{t({ en: 'Simple tasks, real wallet credit', fa: 'کار ساده انجام بده، اعتبار کیف پول بگیر' })}</p>
+        </div>
+        <Price usd={balance} className="rounded-full bg-mint/10 px-3 py-1.5 font-mono text-[13px] font-semibold text-mint" />
+      </div>
+      <div className="mt-4">
+        <DailyCheckin />
+      </div>
+      <div className="mt-3">
+        <GiftCodeInline />
+      </div>
       <div className="mt-4">
         <TasksSummary />
       </div>
@@ -844,9 +819,6 @@ function TasksTab({ onOpen, onQuest }: { onOpen: (t: Task) => void; onQuest: (q:
           </div>
         </>
       )}
-      <div className="mt-4">
-        <DailyCheckin />
-      </div>
       <div className="mb-3 mt-6 flex items-center justify-between">
         <TaskFilters value={f} onChange={setF} />
         <span className="font-mono text-[11px] text-ink-3">{num(list.length, lang)}</span>
@@ -879,7 +851,16 @@ function ProductScreen({
   onTopUp: () => void;
   onBuy: (planIdx: number, qty: number) => void;
 }) {
-  const { lang, t, balance, settings } = useStore();
+  const { lang, t, balance, settings, capabilities } = useStore();
+  const payHint = [
+    t({ en: 'Wallet', fa: 'کیف پول' }),
+    capabilities.avexpay ? t({ en: 'Online payment', fa: 'پرداخت آنلاین' }) : null,
+    capabilities.card && lang === 'fa' ? 'کارت به کارت' : null,
+    capabilities.stars ? t({ en: 'Telegram Stars', fa: 'استارز' }) : null,
+    capabilities.oxapay || capabilities.manualCrypto ? t({ en: 'Crypto', fa: 'ارز دیجیتال' }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const [pi, setPi] = useState(Math.min(1, p.plans.length - 1));
   const [qty, setQty] = useState(1);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -940,14 +921,11 @@ function ProductScreen({
         </div>
       </div>
       <div className="no-scrollbar flex-1 overflow-y-auto pb-32">
-        <div className="relative px-4 pt-4">
-          <div className="absolute inset-x-6 top-10 h-40 opacity-60 blur-3xl" style={{ background: p.art.dark ? 'var(--vg-glow)' : p.art.dot ?? 'var(--vg-glow)' }} />
-          <ProductArt p={p} size="lg" className="relative aspect-[16/10] rounded-[26px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)] ring-1 ring-line-strong" />
-        </div>
-        <div className="px-4 pt-5 text-center">
-          <h1 className="text-[26px] font-extrabold tracking-tight">{tr(p.name, lang)}</h1>
-          <p className="mt-1 text-[13px] text-ink-2">{tr(p.tagline, lang)}</p>
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+        <ProductArt p={p} size="lg" className="h-[220px] w-full" />
+        <div className="px-4 pt-4">
+          <h1 className="text-[22px] font-bold tracking-tight">{tr(p.name, lang)}</h1>
+          <p className="mt-0.5 text-[13px] text-ink-2">{tr(p.tagline, lang)}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
             <span className="rounded-full border border-line bg-surface px-2.5 py-1">
               <Rating value={p.rating} />
             </span>
@@ -963,30 +941,38 @@ function ProductScreen({
         </div>
 
         {p.plans.length > 1 && (
-          <div className="mt-6 px-4">
-            <div className="kicker mb-2">{t({ en: 'Choose a plan', fa: 'انتخاب پلن' })}</div>
-            <div className={`grid gap-2 ${p.plans.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : p.plans.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-              {p.plans.map((pl, i) => (
-                <button
-                  key={pl.id}
-                  type="button"
-                  onClick={() => setPi(i)}
-                  className={`relative rounded-2xl border p-2.5 text-start transition ${
-                    pi === i ? 'border-accent bg-accent/[0.08] shadow-[0_0_0_3px_var(--vg-glow)]' : 'border-line bg-surface'
-                  }`}
-                >
-                  {pi === i && (
-                    <span className="absolute -end-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-accent text-white">
-                      <Check className="size-3" strokeWidth={3} />
+          <fieldset className="mt-5 px-4">
+            <legend className="kicker mb-2">{t({ en: 'Choose a plan', fa: 'انتخاب پلن' })}</legend>
+            <div className="grid gap-2" role="radiogroup">
+              {p.plans.map((pl, i) => {
+                const on = pi === i;
+                return (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setPi(i)}
+                    className={`flex min-h-[58px] items-center gap-3 rounded-2xl px-3.5 py-2 text-start transition ${
+                      on ? 'border-[1.5px] border-accent bg-accent/[0.08]' : 'border border-line bg-surface'
+                    }`}
+                  >
+                    <span className={`size-5 shrink-0 rounded-full ${on ? 'border-[6px] border-accent' : 'border-2 border-ink-3'}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold">{tr(pl.label, lang)}</span>
+                      <span className={`block truncate text-[12px] ${on ? 'text-accent-2' : 'text-ink-3'}`}>{tr(pl.note, lang)}</span>
                     </span>
-                  )}
-                  <div className="text-[12.5px] font-bold">{tr(pl.label, lang)}</div>
-                  <Price usd={pl.usd} className="mt-1 block text-[13.5px] font-extrabold" />
-                  <div className="mt-0.5 truncate text-[10.5px] text-ink-3">{tr(pl.note, lang)}</div>
-                </button>
-              ))}
+                    <Price usd={pl.usd} className="text-[16px] font-bold" />
+                    {pl.was && pl.was > pl.usd && (
+                      <s className="text-[12px] text-ink-3">
+                        <Price usd={pl.was} />
+                      </s>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </fieldset>
         )}
 
         <div className="mx-4 mt-4 flex items-center justify-between rounded-2xl border border-line bg-surface p-3.5">
@@ -1063,12 +1049,21 @@ function ProductScreen({
         className="absolute inset-x-0 bottom-0 border-t border-line bg-bg/90 px-4 pt-3 backdrop-blur-xl"
         style={{ paddingBottom: `max(1.25rem, ${bottomPad})` }}
       >
-        <button type="button" onClick={() => onBuy(pi, qty)} className="btn-accent flex h-[52px] w-full items-center justify-center gap-2 rounded-full text-[15px] font-bold">
-          {t({ en: 'Buy for', fa: 'خرید با' })} <Price usd={plan.usd * qty} />
-        </button>
-        <p className="mt-2 text-center text-[11px] text-ink-3">
-          {lang === 'fa' ? 'کیف پول · کارت به کارت · تتر و تون' : 'Pay with wallet, USDT, TON or TRX'}
-        </p>
+        <div className="flex items-center gap-3">
+          <div className="flex shrink-0 flex-col">
+            <span className="text-[12px] text-ink-3">{t({ en: 'To pay', fa: 'مبلغ قابل پرداخت' })}</span>
+            <Price usd={plan.usd * qty} className="text-[19px] font-bold" />
+          </div>
+          <button
+            type="button"
+            disabled={p.stock <= 0}
+            onClick={() => onBuy(pi, qty)}
+            className="btn-accent h-[52px] flex-1 rounded-full text-[15.5px] font-bold disabled:opacity-40"
+          >
+            {p.stock <= 0 ? t({ en: 'Sold out', fa: 'ناموجود' }) : t({ en: 'Buy now', fa: 'خرید' })}
+          </button>
+        </div>
+        <p className="mt-2 text-center text-[11px] text-ink-3">{payHint}</p>
       </div>
     </div>
   );
@@ -1262,21 +1257,21 @@ function WalletTab({
   const [amt, setAmt] = useState(10);
   return (
     <div className="px-4 pt-4 anim-fade">
-      <div className="relative isolate overflow-hidden rounded-[26px] border border-line-strong bg-[#0d0a08] p-5 text-white">
-        <div className="absolute -bottom-28 start-1/2 -z-10 size-72 -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,#ff5b1f,transparent)] opacity-70" />
-        <div className="grid-bg absolute inset-0 -z-10 opacity-30" />
+      <div className="tape-card relative isolate overflow-hidden rounded-[26px] p-5">
         <div className="flex items-center justify-between">
-          <Logo />
+          <span className="[&_*]:!text-white">
+            <Logo />
+          </span>
           <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[10px] tracking-[0.14em] text-white/70">
             {lang === 'fa' ? 'IRT · تومان' : 'USD'}
           </span>
         </div>
         <div className="mt-7 text-[12px] text-white/55">{t({ en: 'Available balance', fa: 'موجودی قابل استفاده' })}</div>
         <div className="mt-1 flex items-baseline gap-2">
-          <span className="text-[40px] font-black leading-none tracking-tight tabular-nums">{money(balance, lang, { short: true, rate })}</span>
+          <span className="serif-num text-[46px] tabular-nums">{money(balance, lang, { short: true, rate })}</span>
           {lang === 'fa' && <span className="text-[14px] font-semibold text-white/60">تومان</span>}
         </div>
-        <div className="mt-2 font-mono text-[11px] text-[#3fd68b]">
+        <div className="mt-2 font-mono text-[11px] text-[#3ee39b]">
           {lang === 'fa' ? `≈ ${money(balance, 'en', { rate })} · بدون کارمزد` : `≈ ${money(balance, 'fa', { rate })} · $0 fee`}
         </div>
       </div>

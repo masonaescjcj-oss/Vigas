@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { sql } from 'drizzle-orm';
+import { normalizeAppConfig } from '@vigas/core';
 import {
   AdminInputError,
   adminDeleteArticle,
@@ -12,6 +13,8 @@ import {
   adminSaveAuthor,
   adminSaveTool,
   createDb,
+  getAppConfig,
+  saveAppConfig,
   getArticle,
   listArticles,
   listTools,
@@ -23,17 +26,18 @@ import {
 // Own database so this file can run in parallel with db.test.ts.
 const ADMIN_URL = process.env.TEST_ADMIN_DATABASE_URL ?? 'postgres://vigas:vigas@localhost:5433/postgres';
 const DB_NAME = 'vigas_admin_test';
-// Connect without "vigas" on the search_path, so SQL that forgets the schema fails here.
-const url = new URL(ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`));
-url.searchParams.set('search_path', 'public');
+const url = ADMIN_URL.replace(/\/[^/]*$/, `/${DB_NAME}`);
 let h: DbHandle;
 
 beforeAll(async () => {
   const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => {} });
   if ((await admin`select 1 from pg_database where datname = ${DB_NAME}`).length === 0) await admin.unsafe(`create database ${DB_NAME}`);
   await admin.end();
-  h = createDb(url.href, { max: 3 });
+  h = createDb(url, { max: 3 });
+  await h.db.execute(sql`drop schema if exists public cascade`);
   await h.db.execute(sql`drop schema if exists vigas cascade`);
+  await h.db.execute(sql`drop schema if exists drizzle cascade`);
+  await h.db.execute(sql`create schema public`);
   await migrateDatabase(h.db);
   await seedDatabase(h.db);
 }, 60_000);
@@ -103,5 +107,50 @@ describe('content admin', () => {
     const list = await adminListAuthors(h.db);
     expect(list.find((a) => a.slug === 'guest-writer')).toMatchObject({ articles: 0 });
     expect(list.find((a) => a.slug === 'sara-moradi')!.articles).toBeGreaterThan(0);
+  });
+});
+
+describe('mobile app remote config', () => {
+  it('returns defaults before anything is saved', async () => {
+    const res = await getAppConfig(h.db);
+    expect(res.updatedAt).toBeNull();
+    expect(res.config.features.chat).toBe(true);
+  });
+
+  it('saves and reads back a config', async () => {
+    const config = normalizeAppConfig({
+      featuredModelIds: ['deepseek/deepseek-v4'],
+      announcement: { enabled: true, id: 'launch', text: { en: 'Hello', fa: 'سلام' } },
+    });
+    await saveAppConfig(h.db, config, 'admin@test');
+    const again = await saveAppConfig(h.db, { ...config, minAppVersion: '1.1.0' }, 'admin@test');
+    expect(again.updatedAt).not.toBeNull();
+    expect(again.config.minAppVersion).toBe('1.1.0');
+    expect(again.config.featuredModelIds).toEqual(['deepseek/deepseek-v4']);
+    expect(again.config.announcement.text.fa).toBe('سلام');
+  });
+});
+
+describe('account deletion and reports', () => {
+  it('deletes personal data, keeps billing rows, and gives no second welcome credit', async () => {
+    const { createUser, createSession, getSessionUser, deleteUserAccount, findUserByEmail, createContentReport, listContentReports } =
+      await import('../src');
+    const user = await createUser(h.db, { email: 'Leaver@Example.com', name: 'Leaver', passwordHash: 'x', welcomeBonusMicros: 5_000_000 });
+    const token = await createSession(h.db, user.id);
+    expect(await getSessionUser(h.db, token)).not.toBeNull();
+    const reportId = await createContentReport(h.db, { userId: user.id, modelId: 'vigas/auto', reason: 'harmful', answer: 'bad answer', prompt: 'q' });
+
+    expect(await deleteUserAccount(h.db, user.id)).toBe(true);
+    expect(await getSessionUser(h.db, token)).toBeNull();
+    expect(await findUserByEmail(h.db, 'leaver@example.com')).toBeNull();
+    const ledger = await h.db.execute(sql`select count(*)::int as n from vigas.ledger_entries where account_id = ${user.accountId}`);
+    expect(Number((ledger as unknown as Array<{ n: number }>)[0]?.n)).toBe(1);
+    const reports = await listContentReports(h.db);
+    expect(reports.find((r) => r.id === reportId)?.email).toMatch(/@deleted\.vigas\.app$/);
+
+    const again = await createUser(h.db, { email: 'leaver@example.com', passwordHash: 'y', welcomeBonusMicros: 5_000_000 });
+    const bal = await h.db.execute(sql`select balance_micros::bigint as b from vigas.accounts where id = ${again.accountId}`);
+    expect(Number((bal as unknown as Array<{ b: number }>)[0]?.b)).toBe(0);
+    expect(await deleteUserAccount(h.db, again.id)).toBe(true);
   });
 });

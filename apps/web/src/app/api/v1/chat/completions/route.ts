@@ -6,13 +6,14 @@ import {
   messageText,
 } from '@vigas/core';
 import { randomBase62 } from '@vigas/core/server';
-import { getDb, keySpendThisMonth, reserveCredits, settleUsage } from '@vigas/db';
+import { getDb, keySpendThisMonth, promoScopeError, reserveCredits, settleUsage } from '@vigas/db';
 import {
   executeDynamicCompletion,
   loadDynamicRoutingState,
   resolveDynamicModelRoute,
   type ChatTurn,
 } from '@/lib/dynamic-router';
+import { serverEnv } from '@/lib/env';
 import { rateLimit } from '@/lib/http';
 import { authenticateV1Request, V1_CORS_HEADERS, v1Error, v1Json, v1Options } from '@/lib/v1-api';
 
@@ -137,6 +138,11 @@ export async function POST(req: Request) {
         'key_limit_reached',
       );
     }
+  }
+
+  const promoBlock = await promoScopeError(db, auth.key.accountId, [model.id], serverEnv().promoOnlyModelPrefixes, reserve);
+  if (promoBlock) {
+    return v1Error(402, promoBlock, 'insufficient_quota', 'promo_credit_restricted');
   }
 
   const holdId = await reserveCredits(db, auth.key.accountId, reserve);

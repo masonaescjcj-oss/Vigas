@@ -1,187 +1,157 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { useEffect } from 'react';
+import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { useI18n } from '@/i18n';
+import { useAppConfig } from '@/lib/app-config';
 import { haptics } from '@/lib/haptics';
-import { colors } from '@/theme';
+import { makeStyles, useTheme } from '@/theme';
 
 import { Icon, type IconName } from './icons';
-import { T } from './text';
+
+/** iOS 26+ draws the dock with the system's Liquid Glass; elsewhere it is frosted with a blur. */
+const LIQUID_GLASS = isLiquidGlassAvailable();
 
 /**
- * Clean 4+1 native dock matching the Vigas design system:
- * Home · Explore (News & Tools) · [Tactile Chat Keycap] · Ranks · API.
+ * Floating icon-only dock: a small glass pill in the middle of the bottom edge, five thin icons, the
+ * active one in full ink. It floats over the screen, so the page shows around it and scrolls
+ * behind it; tab screens leave DOCK_CLEARANCE free at the bottom of their content.
  */
-const TABS: Record<string, { label: string; icon: IconName; center?: boolean }> = {
-  index: { label: 'Home', icon: 'home' },
-  explore: { label: 'Explore', icon: 'explore' },
-  chat: { label: 'Chat', icon: 'spark', center: true },
-  ranks: { label: 'Ranks', icon: 'ranks' },
-  wallet: { label: 'API', icon: 'wallet' },
+const TABS: Record<string, { label: string; icon: IconName }> = {
+  index: { label: 'Home', icon: 'dockHome' },
+  explore: { label: 'Explore news and tools', icon: 'dockExplore' },
+  chat: { label: 'Chat', icon: 'dockChat' },
+  ranks: { label: 'Leaderboard', icon: 'dockRanks' },
+  wallet: { label: 'Wallet and API keys', icon: 'dockWallet' },
 };
 
-/** Routes that take the whole screen (the Chat artboard has no bottom navigation). */
+/** Bottom padding a tab screen's scroll content needs to clear the floating dock. */
+export const DOCK_CLEARANCE = 104;
+
+/** Chat is full screen like Claude: it has its own back button and no dock. */
 const FULLSCREEN = new Set(['chat']);
 
 export function VigasTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const styles = useStyles();
+  const { scheme } = useTheme();
+  const { features } = useAppConfig();
+  const { t } = useI18n();
   const focusedName = state.routes[state.index]?.name ?? '';
   if (FULLSCREEN.has(focusedName)) return null;
 
+  const hidden = (name: string) =>
+    (name === 'chat' && !features.chat) ||
+    (name === 'ranks' && !features.ranks) ||
+    (name === 'wallet' && !features.apiKeys) ||
+    (name === 'explore' && !features.news && !features.tools);
+
   return (
-    <Animated.View
-      entering={SlideInDown.duration(220).easing(Easing.out(Easing.cubic))}
-      exiting={SlideOutDown.duration(160)}
-      accessibilityRole="tablist"
-      style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 12) }]}
-    >
-      {state.routes.map((route, index) => {
-        const meta = TABS[route.name];
-        if (!meta) return null;
-        const focused = index === state.index;
-        const label = descriptors[route.key]?.options.tabBarAccessibilityLabel ?? meta.label;
-        const onPress = () => {
-          const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-          if (!focused && !event.defaultPrevented) {
-            if (meta.center) haptics.press();
-            else haptics.select();
-            navigateToTab(route.key);
-          }
-        };
-        const onLongPress = () => {
-          emitter.emit({ type: 'tabLongPress', target: route.key });
-        };
-
-        if (meta.center) {
-          return <CenterKeyTab key={route.key} label={meta.label} accessibilityLabel={label} onPress={onPress} onLongPress={onLongPress} />;
-        }
-
-        return (
-          <TabItem
-            key={route.key}
-            label={meta.label}
-            accessibilityLabel={label}
-            icon={meta.icon}
-            focused={focused}
-            onPress={onPress}
-            onLongPress={onLongPress}
-          />
-        );
-      })}
-    </Animated.View>
+    <View pointerEvents="box-none" style={[styles.float, { bottom: Math.max(insets.bottom, 10) }]}>
+      <Glass scheme={scheme}>
+        {state.routes.map((route, index) => {
+          const meta = TABS[route.name];
+          if (!meta || hidden(route.name)) return null;
+          const focused = index === state.index;
+          const label = descriptors[route.key]?.options.tabBarAccessibilityLabel ?? t(meta.label);
+          return (
+            <DockItem
+              key={route.key}
+              icon={meta.icon}
+              label={label}
+              focused={focused}
+              onPress={() => {
+                const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+                if (!focused && !event.defaultPrevented) {
+                  haptics.select();
+                  navigateToTab(route.key);
+                }
+              }}
+              onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })}
+            />
+          );
+        })}
+      </Glass>
+    </View>
   );
 }
 
-/** Tactile 3D orange hardware keycap in the center of the dock for 1-tap AI Chat launch. */
-function CenterKeyTab({
+/** The dock's pill: Liquid Glass where the system has it, otherwise a blurred, tinted pane. */
+function Glass({ scheme, children }: { scheme: 'light' | 'dark'; children: ReactNode }) {
+  const styles = useStyles();
+  if (LIQUID_GLASS) {
+    return (
+      <GlassView accessibilityRole="tablist" glassEffectStyle="regular" colorScheme={scheme} isInteractive style={styles.pill}>
+        {children}
+      </GlassView>
+    );
+  }
+  return (
+    <View style={styles.shadow}>
+      <BlurView
+        accessibilityRole="tablist"
+        intensity={scheme === 'dark' ? 70 : 80}
+        tint={scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
+        blurMethod="none"
+        style={[styles.pill, styles.frost, scheme === 'dark' ? styles.frostDark : styles.frostLight]}
+      >
+        {children}
+      </BlurView>
+    </View>
+  );
+}
+
+function DockItem({
+  icon,
   label,
-  accessibilityLabel,
+  focused,
   onPress,
   onLongPress,
 }: {
-  label: string;
-  accessibilityLabel: string;
-  onPress: () => void;
-  onLongPress: () => void;
-}) {
-  const down = useSharedValue(0);
-  const face = useAnimatedStyle(() => ({ transform: [{ translateY: down.get() * 2.5 }] }));
-  return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityLabel={accessibilityLabel}
-      onPressIn={() => down.set(withTiming(1, { duration: 60 }))}
-      onPressOut={() => down.set(withTiming(0, { duration: 140 }))}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      style={styles.centerSlot}
-    >
-      <View style={styles.keyWrap}>
-        <View style={styles.keyEdge} />
-        <Animated.View style={[styles.keyFace, face]}>
-          <Icon name="spark" size={20} color={colors.onOrange} strokeWidth={2.2} />
-        </Animated.View>
-      </View>
-      <T f="monoSemi" size={10.5} lh={1.2} color={colors.orangeText}>
-        {label.toUpperCase()}
-      </T>
-    </Pressable>
-  );
-}
-
-interface TabItemProps {
-  label: string;
-  accessibilityLabel: string;
   icon: IconName;
+  label: string;
   focused: boolean;
   onPress: () => void;
   onLongPress: () => void;
-}
-
-function TabItem({ label, accessibilityLabel, icon, focused, onPress, onLongPress }: TabItemProps) {
-  const p = useSharedValue(focused ? 1 : 0);
-  useEffect(() => {
-    p.set(withTiming(focused ? 1 : 0, { duration: 240, easing: Easing.out(Easing.cubic) }));
-  }, [focused, p]);
-  const pill = useAnimatedStyle(() => ({
-    opacity: p.get(),
-    transform: [{ scaleX: 0.55 + 0.45 * p.get() }],
-  }));
-
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={label}
       onPress={onPress}
       onLongPress={onLongPress}
+      android_ripple={{ color: colors.ripple, borderless: true, radius: 22 }}
       style={styles.item}
     >
-      <View style={styles.iconWrap}>
-        <Animated.View style={[styles.pill, pill]} />
-        <Icon name={icon} size={21} color={focused ? colors.orange : colors.ink2} />
-      </View>
-      <T f={focused ? 'sansSemi' : 'sansMedium'} size={11.5} lh={1.2} color={focused ? colors.ink : colors.ink3}>
-        {label}
-      </T>
+      <Icon name={icon} size={22} color={focused ? colors.ink : colors.ink3} strokeWidth={focused ? 1.9 : 1.6} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    backgroundColor: colors.nav,
-    borderTopWidth: 1,
-    borderTopColor: colors.line2,
-    paddingTop: 8,
-    paddingHorizontal: 6,
-  },
-  item: { flex: 1, alignItems: 'center', gap: 4, minHeight: 54, justifyContent: 'flex-end' },
-  iconWrap: { width: 58, height: 32, alignItems: 'center', justifyContent: 'center' },
+const useStyles = makeStyles((colors) => ({
+  float: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   pill: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,106,26,0.16)',
-  },
-  centerSlot: { flex: 1, alignItems: 'center', gap: 4, minHeight: 54, justifyContent: 'flex-end' },
-  keyWrap: { width: 52, height: 41, marginTop: -8 },
-  keyEdge: {
-    position: 'absolute',
-    top: 3,
-    left: 0,
-    width: 52,
-    height: 38,
-    borderRadius: 14,
-    backgroundColor: colors.orangeEdge,
-  },
-  keyFace: {
-    width: 52,
-    height: 38,
-    borderRadius: 14,
-    backgroundColor: colors.orange,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    height: 50,
+    paddingHorizontal: 6,
+    borderRadius: 25,
   },
-});
+  shadow: {
+    borderRadius: 25,
+    shadowColor: '#000',
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 6 },
+  },
+  frost: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth },
+  // A thin bright rim and a light wash keep the pane readable where the blur is not available
+  // (Android draws the tint alone).
+  frostDark: { borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(22,22,24,0.55)' },
+  frostLight: { borderColor: 'rgba(255,255,255,0.7)', backgroundColor: 'rgba(255,255,255,0.45)' },
+  item: { width: 50, height: 48, alignItems: 'center', justifyContent: 'center' },
+}));

@@ -1,40 +1,29 @@
-import {
-  NEWS_CATEGORIES,
-  TOOL_CATEGORIES,
-  type NewsCategory,
-  type NewsListItem,
-  type ToolCategory,
-  type ToolItem,
-} from '@vigas/core';
+import { NEWS_CATEGORIES, TOOL_CATEGORIES, type NewsCategory, type NewsListItem, type ToolCategory, type ToolItem } from '@vigas/core';
 import { router, useLocalSearchParams, useScrollToTop } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
+import { FlatList, Pressable, ScrollView, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CodeWell, Led } from '@/components/boxes';
-import { KeyButton } from '@/components/buttons';
 import { ChipRow } from '@/components/chips';
 import { Icon } from '@/components/icons';
-import { MenuTrigger } from '@/components/menu-drawer';
-import { Monogram } from '@/components/monogram';
+import { IconPill, PillIcon, TopBar } from '@/components/chrome';
+import { ToolMark } from '@/components/monogram';
 import { NewsCover } from '@/components/news-cover';
 import { IconButton, PressableScale } from '@/components/pressable';
 import { Refresher, StatusScrim } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
-import { Sheet } from '@/components/sheet';
 import { SkeletonRow } from '@/components/skeleton';
 import { EmptyState, OfflineNote } from '@/components/states';
 import { Heading, Span, T } from '@/components/text';
-import { api, errorMessage, isUnauthorized, withTimeout } from '@/lib/api';
-import { fallbackNews, fallbackTools } from '@/lib/fallback';
+import { DOCK_CLEARANCE } from '@/components/tab-bar';
+import { useI18n } from '@/i18n';
+import { api } from '@/lib/api';
+import { fallbackNews } from '@/lib/fallback';
 import { agoLabel, intl, shortTitle } from '@/lib/format';
-import { haptics } from '@/lib/haptics';
 import { useRemote } from '@/lib/remote';
-import { useSession } from '@/lib/session';
-import { toast } from '@/lib/toast';
-import { colors, GUTTER, withAlpha } from '@/theme';
+import { useTools, useToolVote } from '@/lib/tools';
+import { GUTTER, makeStyles, useTheme, withAlpha } from '@/theme';
 
 type Seg = 'news' | 'tools';
 type Row = { kind: 'tool'; tool: ToolItem } | { kind: 'news'; item: NewsListItem };
@@ -55,16 +44,16 @@ const NEWS_CHIPS: { id: 'All' | NewsCategory; label: string }[] = [
 ];
 
 export default function ExploreScreen() {
+  const { colors } = useTheme();
+  const i18n = useI18n();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ seg?: string; focus?: string; t?: string }>();
-  const { token, expire } = useSession();
 
   const [seg, setSeg] = useState<Seg>(params.seg === 'news' ? 'news' : 'tools');
   const [query, setQuery] = useState('');
   const [toolCat, setToolCat] = useState<'All' | ToolCategory>('All');
   const [newsCat, setNewsCat] = useState<'All' | NewsCategory>('All');
-  const [votes, setVotes] = useState<Record<string, VoteState>>({});
-  const [detail, setDetail] = useState<ToolItem | null>(null);
 
   // Deep links from Home / Menu ("See all", search) re-select News or Tools each time they're followed.
   const [lastNav, setLastNav] = useState(params.t);
@@ -83,16 +72,20 @@ export default function ExploreScreen() {
   const listRef = useRef<FlatList<Row>>(null);
   useScrollToTop(listRef);
 
-  const news = useRemote('news', () => api.news({ limit: 60 }), { fallback: fallbackNews });
-  const tools = useRemote('tools', () => api.tools({ sort: 'votes' }), { fallback: fallbackTools });
+  const news = useRemote('news', () => api.news({ limit: 50 }), { fallback: fallbackNews });
+  const tools = useTools();
+  const vote = useToolVote();
   const active = seg === 'tools' ? tools : news;
 
   const q = query.trim().toLowerCase();
-  const voteOf = (t: ToolItem): VoteState => votes[t.slug] ?? { voted: !!t.voted, votes: t.votes };
+  const voteOf = (t: ToolItem): VoteState => ({ voted: !!t.voted, votes: t.votes });
+  const openTool = (t: ToolItem) => router.push({ pathname: '/tools/[slug]', params: { slug: t.slug } });
 
   const allTools = tools.data?.items ?? [];
   const toolRows: Row[] = allTools
-    .filter((t) => (toolCat === 'All' || t.category === toolCat) && (!q || `${t.name} ${t.tagline} ${t.category}`.toLowerCase().includes(q)))
+    .filter(
+      (t) => (toolCat === 'All' || t.category === toolCat) && (!q || `${t.name} ${t.tagline} ${t.category}`.toLowerCase().includes(q)),
+    )
     .map((tool) => ({ kind: 'tool', tool }));
   const newsRows: Row[] = (news.data?.items ?? [])
     .filter((n) => (newsCat === 'All' || n.category === newsCat) && (!q || `${n.title} ${n.dek} ${n.category}`.toLowerCase().includes(q)))
@@ -102,47 +95,29 @@ export default function ExploreScreen() {
   const trending = [...allTools].sort((a, b) => b.votes - a.votes).slice(0, 3);
   const showTrending = seg === 'tools' && !q && toolCat === 'All' && trending.length > 0;
 
-  const vote = async (t: ToolItem) => {
-    if (!token) {
-      router.push('/sign-in');
-      return;
-    }
-    const before = voteOf(t);
-    const optimistic = { voted: !before.voted, votes: before.votes + (before.voted ? -1 : 1) };
-    haptics.tap();
-    setVotes((v) => ({ ...v, [t.slug]: optimistic }));
-    try {
-      const res = await withTimeout(api.voteTool(t.slug));
-      setVotes((v) => ({ ...v, [t.slug]: { voted: res.voted, votes: res.votes } }));
-    } catch (e) {
-      setVotes((v) => ({ ...v, [t.slug]: before }));
-      haptics.error();
-      toast(errorMessage(e), 'error');
-      if (isUnauthorized(e)) expire();
-    }
-  };
-
   const searchPlaceholder =
     seg === 'tools'
       ? allTools.length
-        ? `Search ${intl(allTools.length)} tools`
-        : 'Search tools'
-      : 'Search AI news';
+        ? i18n.t('Search {n} tools', { n: intl(allTools.length) })
+        : i18n.t('Search tools')
+      : i18n.t('Search AI news');
 
   const header = (
     <View>
-      <View style={[styles.head, { paddingTop: insets.top + 18 }]}>
-        <View style={styles.titleRow}>
-          <T f="serif" size={44} lh={1.05} ls={-0.02} accessibilityRole="header" style={styles.flex}>
-            Explore
-          </T>
-          <MenuTrigger />
-        </View>
+      <TopBar
+        title={i18n.t('Explore')}
+        right={
+          <IconPill>
+            <PillIcon icon="stack" accessibilityLabel={i18n.t('Tools directory')} onPress={() => router.push('/tools')} />
+          </IconPill>
+        }
+      />
+      <View style={styles.head}>
         <Segmented
-          options={SEGMENTS}
+          options={SEGMENTS.map((s) => ({ ...s, label: i18n.t(s.label) }))}
           value={seg}
           onChange={(s) => setSeg(s)}
-          accessibilityLabel="Section"
+          accessibilityLabel={i18n.t('Section')}
           pad={4}
           style={styles.segments}
         />
@@ -154,7 +129,7 @@ export default function ExploreScreen() {
             onChangeText={setQuery}
             placeholder={searchPlaceholder}
             placeholderTextColor={colors.ink3}
-            accessibilityLabel="Search"
+            accessibilityLabel={i18n.t('Search')}
             returnKeyType="search"
             autoCorrect={false}
             selectionColor={colors.orange}
@@ -162,15 +137,36 @@ export default function ExploreScreen() {
             style={styles.input}
           />
           {query ? (
-            <IconButton icon="close" accessibilityLabel="Clear search" size={40} iconSize={18} color={colors.ink2} onPress={() => setQuery('')} />
+            <IconButton
+              icon="close"
+              accessibilityLabel={i18n.t('Clear search')}
+              size={40}
+              iconSize={18}
+              color={colors.ink2}
+              onPress={() => setQuery('')}
+            />
           ) : null}
         </View>
       </View>
 
       {seg === 'tools' ? (
-        <ChipRow options={TOOL_CHIPS} value={toolCat} onChange={(c) => setToolCat(c)} accessibilityLabel="Tool category" style={styles.chips} height={38} />
+        <ChipRow
+          options={TOOL_CHIPS.map((c) => ({ ...c, label: i18n.t(c.label) }))}
+          value={toolCat}
+          onChange={(c) => setToolCat(c)}
+          accessibilityLabel={i18n.t('Tool category')}
+          style={styles.chips}
+          height={38}
+        />
       ) : (
-        <ChipRow options={NEWS_CHIPS} value={newsCat} onChange={(c) => setNewsCat(c)} accessibilityLabel="News category" style={styles.chips} height={38} />
+        <ChipRow
+          options={NEWS_CHIPS.map((c) => ({ ...c, label: i18n.t(c.label) }))}
+          value={newsCat}
+          onChange={(c) => setNewsCat(c)}
+          accessibilityLabel={i18n.t('News category')}
+          style={styles.chips}
+          height={38}
+        />
       )}
 
       {active.offline ? <OfflineNote style={styles.offline} onRetry={() => void active.refresh()} /> : null}
@@ -179,18 +175,23 @@ export default function ExploreScreen() {
         <>
           <View style={styles.trendHead}>
             <Icon name="flame" size={18} color={colors.orange} />
-            <Heading>Trending this week</Heading>
+            <Heading style={styles.flex}>{i18n.t('Trending this week')}</Heading>
+            <Pressable accessibilityRole="link" hitSlop={10} onPress={() => router.push('/tools')}>
+              <T size={13} color={colors.orangeText}>
+                {i18n.t('Directory')}
+              </T>
+            </Pressable>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trendRow}>
             {trending.map((t, k) => (
               <PressableScale
                 key={t.slug}
-                accessibilityLabel={`Number ${k + 1} trending: ${t.name}`}
-                onPress={() => setDetail(t)}
+                accessibilityLabel={i18n.t('Number {n} trending: {name}', { n: k + 1, name: t.name })}
+                onPress={() => openTool(t)}
                 style={[styles.trendCard, k === 0 && styles.trendFirst]}
               >
                 <View style={styles.trendTop}>
-                  <Monogram letter={t.letter} color={t.color} size={46} radius={13} />
+                  <ToolMark tool={t} size={46} radius={13} />
                   <T f="serif" size={34} lh={1} color={k === 0 ? colors.orange : colors.pillar}>
                     {`0${k + 1}`}
                   </T>
@@ -198,7 +199,7 @@ export default function ExploreScreen() {
                 <View>
                   <T f="sansSemi">{t.name}</T>
                   <T f="mono" size={12} color={colors.ink3}>
-                    {t.category} · ▲ {intl(voteOf(t).votes)}
+                    {i18n.t(t.category)} · ▲ {intl(voteOf(t).votes)}
                   </T>
                 </View>
               </PressableScale>
@@ -208,7 +209,9 @@ export default function ExploreScreen() {
       ) : null}
 
       {seg === 'tools' ? (
-        <Heading style={styles.allTools}>{q || toolCat !== 'All' ? `${toolRows.length} tools` : 'All tools'}</Heading>
+        <Heading style={styles.allTools}>
+          {q || toolCat !== 'All' ? i18n.t('{n} tools', { n: toolRows.length }) : i18n.t('All tools')}
+        </Heading>
       ) : (
         <View style={styles.newsGap} />
       )}
@@ -224,7 +227,13 @@ export default function ExploreScreen() {
         ListHeaderComponent={header}
         renderItem={({ item, index }) =>
           item.kind === 'tool' ? (
-            <ToolRow tool={item.tool} vote={voteOf(item.tool)} index={index} onVote={() => void vote(item.tool)} onOpen={() => setDetail(item.tool)} />
+            <ToolRow
+              tool={item.tool}
+              vote={voteOf(item.tool)}
+              index={index}
+              onVote={() => void vote(item.tool)}
+              onOpen={() => openTool(item.tool)}
+            />
           ) : (
             <NewsRow item={item.item} index={index} />
           )
@@ -238,35 +247,53 @@ export default function ExploreScreen() {
               ))}
             </View>
           ) : (
-            <EmptyState title="Nothing matches" body={q ? `No ${seg} for “${query.trim()}”.` : 'Pull to refresh.'} />
+            <EmptyState
+              title={i18n.t('Nothing matches')}
+              body={q ? i18n.t('No results for “{q}”.', { q: query.trim() }) : i18n.t('Pull to refresh.')}
+            />
           )
         }
         contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        refreshControl={<Refresher refreshing={active.refreshing} progressViewOffset={insets.top} onRefresh={() => void active.refresh()} />}
+        refreshControl={
+          <Refresher refreshing={active.refreshing} progressViewOffset={insets.top} onRefresh={() => void active.refresh()} />
+        }
       />
       <StatusScrim />
-      <ToolSheet tool={detail} vote={detail ? voteOf(detail) : null} onVote={() => detail && void vote(detail)} onClose={() => setDetail(null)} />
     </View>
   );
 }
 
-function ToolRow({ tool, vote, index, onVote, onOpen }: { tool: ToolItem; vote: VoteState; index: number; onVote: () => void; onOpen: () => void }) {
+function ToolRow({
+  tool,
+  vote,
+  index,
+  onVote,
+  onOpen,
+}: {
+  tool: ToolItem;
+  vote: VoteState;
+  index: number;
+  onVote: () => void;
+  onOpen: () => void;
+}) {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useStyles();
   return (
     <Animated.View entering={index < 10 ? FadeInDown.duration(320).delay(index * 35) : undefined} style={styles.pad}>
       <View style={styles.toolRow}>
         <PressableScale accessibilityLabel={`${tool.name}: ${tool.tagline}`} onPress={onOpen} style={styles.toolMain} scaleTo={0.985}>
-          <Monogram letter={tool.letter} color={tool.color} size={48} radius={14} />
+          <ToolMark tool={tool} size={48} radius={14} />
           <View style={styles.flex}>
             <T f="sansSemi">{tool.name}</T>
             <T size={13} lh={1.35} color={colors.ink2}>
               {tool.tagline}
             </T>
             <T f="mono" size={12} color={colors.ink3}>
-              {tool.category} · {tool.pricing} ·{' '}
-              <Span color={colors.sand}>★ {tool.rating.toFixed(1)}</Span>
+              {t(tool.category)} · {t(tool.pricing)} · <Span color={colors.sand}>★ {tool.rating.toFixed(1)}</Span>
             </T>
           </View>
         </PressableScale>
@@ -277,10 +304,13 @@ function ToolRow({ tool, vote, index, onVote, onOpen }: { tool: ToolItem; vote: 
 }
 
 function UpvoteButton({ name, vote, onPress }: { name: string; vote: VoteState; onPress: () => void }) {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useStyles();
   const on = vote.voted;
   return (
     <PressableScale
-      accessibilityLabel={`Upvote ${name}`}
+      accessibilityLabel={t('Upvote {name}', { name })}
       accessibilityState={{ selected: on }}
       onPress={onPress}
       scaleTo={0.9}
@@ -295,6 +325,9 @@ function UpvoteButton({ name, vote, onPress }: { name: string; vote: VoteState; 
 }
 
 function NewsRow({ item, index }: { item: NewsListItem; index: number }) {
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useStyles();
   return (
     <Animated.View entering={index < 10 ? FadeInDown.duration(320).delay(index * 35) : undefined} style={styles.pad}>
       <PressableScale
@@ -306,7 +339,7 @@ function NewsRow({ item, index }: { item: NewsListItem; index: number }) {
       >
         <View style={styles.flex}>
           <T f="monoSemi" size={12} ls={0.08} color={colors.orange}>
-            {item.category.toUpperCase()}{' '}
+            {t(item.category).toUpperCase()}{' '}
             <Span f="monoMedium" color={colors.ink3}>
               · {agoLabel(item.publishedAt)}
             </Span>
@@ -315,96 +348,42 @@ function NewsRow({ item, index }: { item: NewsListItem; index: number }) {
             {shortTitle(item.title)}
           </T>
         </View>
-        <NewsCover cover={item.cover} variant="thumb" />
+        <NewsCover cover={item.cover} imageUrl={item.imageUrl} variant="thumb" />
       </PressableScale>
     </Animated.View>
   );
 }
 
-function ToolSheet({ tool, vote, onVote, onClose }: { tool: ToolItem | null; vote: VoteState | null; onVote: () => void; onClose: () => void }) {
-  return (
-    <Sheet visible={!!tool} onClose={onClose}>
-      {tool && vote ? (
-        <View style={styles.sheetBody}>
-          <View style={styles.sheetHead}>
-            <Monogram letter={tool.letter} color={tool.color} size={56} radius={16} />
-            <View style={styles.flex}>
-              <Heading size={28}>{tool.name}</Heading>
-              <T f="mono" size={12} color={colors.ink3}>
-                {tool.category} · {tool.pricing} · <Span color={colors.sand}>★ {tool.rating.toFixed(1)}</Span>
-              </T>
-            </View>
-            <UpvoteButton name={tool.name} vote={vote} onPress={onVote} />
-          </View>
-          <T size={16} color={colors.ink}>
-            {tool.tagline}
-          </T>
-          <T size={14} color={colors.ink2}>
-            {tool.description}
-          </T>
-          {tool.runsOnVigas ? (
-            <CodeWell caption="Runs on your Vigas API key" meta={<Led color={colors.green} size={6} />}>
-              <T f="mono" size={12} lh={1.5} color={colors.bodySoft} selectable>
-                {'Base URL: https://api.vigas.ai/v1\nAPI Key:  Create in API Console → Keys'}
-              </T>
-            </CodeWell>
-          ) : null}
-          <View style={styles.sheetActions}>
-            {tool.runsOnVigas ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  onClose();
-                  router.navigate('/wallet');
-                }}
-                style={styles.sheetGhost}
-              >
-                <Icon name="key" size={16} color={colors.ink} />
-                <T f="sansMedium" size={14}>
-                  Get key
-                </T>
-              </Pressable>
-            ) : null}
-            <KeyButton
-              label="Visit site"
-              height={48}
-              fontSize={15}
-              style={styles.flex}
-              onPress={() => {
-                void WebBrowser.openBrowserAsync(tool.url, { toolbarColor: colors.bg, controlsColor: colors.orange }).catch(() =>
-                  toast('Couldn’t open the browser.', 'error'),
-                );
-              }}
-            />
-          </View>
-        </View>
-      ) : null}
-    </Sheet>
-  );
-}
-
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1, minWidth: 0 },
   pad: { paddingHorizontal: GUTTER },
-  listContent: { paddingBottom: 32, flexGrow: 1 },
+  listContent: { paddingBottom: DOCK_CLEARANCE, flexGrow: 1 },
   head: { paddingHorizontal: GUTTER },
-  titleRow: { flexDirection: 'row', alignItems: 'center', marginRight: -10 },
-  segments: { marginTop: 18 },
+  segments: { marginTop: 8 },
   search: {
     marginTop: 12,
     height: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingLeft: 16,
-    paddingRight: 6,
+    paddingStart: 16,
+    paddingEnd: 6,
     borderRadius: 999,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(239,234,225,0.1)',
+    borderColor: colors.line2,
   },
-  input: { flex: 1, minWidth: 0, color: colors.ink, fontFamily: 'Inter_400Regular', fontSize: 16, paddingVertical: 0, height: 50 },
+  input: {
+    outlineWidth: 0,
+    flex: 1,
+    minWidth: 0,
+    color: colors.ink,
+    fontFamily: 'Inter_400Regular',
+    fontSize: 16,
+    paddingVertical: 0,
+    height: 50,
+  },
   chips: { marginTop: 14 },
   offline: { marginTop: 14 },
   trendHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 22, paddingBottom: 12, paddingHorizontal: GUTTER },
@@ -428,7 +407,7 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(239,234,225,0.06)',
+    borderTopColor: colors.lineSoft,
   },
   toolMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   upvote: {
@@ -447,20 +426,7 @@ const styles = StyleSheet.create({
     gap: 14,
     paddingVertical: 14,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(239,234,225,0.06)',
+    borderTopColor: colors.lineSoft,
   },
   newsTitle: { marginTop: 5 },
-  sheetBody: { paddingHorizontal: GUTTER, paddingTop: 8, gap: 14 },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  sheetActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  sheetGhost: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    height: 48,
-    paddingHorizontal: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.line2,
-  },
-});
+}));

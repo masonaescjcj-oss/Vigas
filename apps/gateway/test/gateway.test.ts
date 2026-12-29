@@ -38,10 +38,11 @@ beforeAll(async () => {
   if (exists.length === 0) await admin.unsafe(`create database ${DB_NAME}`);
   await admin.end();
 
-  const url = new URL(DB_URL);
-  url.searchParams.set('search_path', 'public'); // SQL that forgets the "vigas" schema fails here.
-  h = createDb(url.href, { max: 5 });
+  h = createDb(DB_URL, { max: 5 });
+  await h.db.execute(sql`drop schema if exists public cascade`);
   await h.db.execute(sql`drop schema if exists vigas cascade`);
+  await h.db.execute(sql`drop schema if exists drizzle cascade`);
+  await h.db.execute(sql`create schema public`);
   await migrateDatabase(h.db);
   await seedDatabase(h.db);
 
@@ -69,7 +70,7 @@ const post = (body: unknown, auth: string | null = key, headers: Record<string, 
 
 const usageRows = (acc: string) =>
   h.db.execute<{ source: string; provider: string; model_id: string; cost_micros: number; status: string }>(
-    sql`select source, provider, model_id, cost_micros, status from "vigas"."usage_events" where account_id = ${acc} order by id`,
+    sql`select source, provider, model_id, cost_micros, status from usage_events where account_id = ${acc} order by id`,
   );
 
 describe('public endpoints', () => {

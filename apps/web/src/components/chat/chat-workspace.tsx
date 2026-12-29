@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { formatUsd, type ModelListItem } from '@vigas/core';
+import { formatUsd, type ModelListItem, isBonusModel } from '@vigas/core';
 import { useAdminHint } from '@/lib/client/admin-fetch';
 import { useSignedInHint } from '@/lib/client/session';
 import { getSupabase } from '@/lib/client/supabase';
@@ -26,25 +26,14 @@ interface ChatModelOption {
 
 const FALLBACK_CHAT_MODELS: readonly ChatModelOption[] = [
   {
-    id: 'google/gemini-4-hydrogen:free',
+    id: 'google/gemini-4-hydrogen',
     name: 'Gemini 4 Hydrogen',
     shortName: 'Hydrogen',
     org: 'Google',
-    badgeEn: 'Free',
-    badgeFa: 'رایگان',
-    descEn: '1M context · Fast & free for everyone',
-    descFa: 'کانتکست ۱M · سریع و کاملاً رایگان',
-    free: true,
-  },
-  {
-    id: 'google/gemini-4-hydrogen',
-    name: 'Gemini 4 Hydrogen Pro',
-    shortName: 'Hydrogen Pro',
-    org: 'Google',
-    badgeEn: '$1.50/1M',
-    badgeFa: '$1.50/1M',
-    descEn: 'Priority pool · 1M context',
-    descFa: 'مسیر اختصاصی · کانتکست ۱M',
+    badgeEn: 'Free bonus',
+    badgeFa: 'رایگان با بونوس',
+    descEn: 'Paid from your $5 welcome bonus · 1M context',
+    descFa: 'از بونوس ۵ دلاری خوش‌آمد پرداخت می‌شود · کانتکست ۱M',
   },
   {
     id: 'google/gemini-4-carbon',
@@ -103,8 +92,8 @@ function mapCatalogModelToOption(m: ModelListItem): ChatModelOption {
     name: m.name,
     shortName: shortModelLabel(m.name),
     org: m.org,
-    badgeEn: free ? 'Free' : priceTag,
-    badgeFa: free ? 'رایگان' : priceTag,
+    badgeEn: free ? 'Free' : isBonusModel(m.id) ? 'Free bonus' : priceTag,
+    badgeFa: free ? 'رایگان' : isBonusModel(m.id) ? 'رایگان با بونوس' : priceTag,
     descEn: m.description ? m.description : `${m.org} · ${ctxLabel} context${free ? ' · Free' : ''}`,
     descFa: m.description ? m.description : `${m.org} · کانتکست ${ctxLabel}${free ? ' · رایگان' : ''}`,
     free,
@@ -254,7 +243,6 @@ export function ChatWorkspace({ lang = 'en' }: { lang?: 'en' | 'fa' }) {
         const mapped = items.map(mapCatalogModelToOption);
         // Sort Free models first, then preferred flagship models, then alphabetical.
         const priorityOrder = [
-          'google/gemini-4-hydrogen:free',
           'google/gemini-4-hydrogen',
           'google/gemini-4-neon',
           'google/gemini-4-carbon',

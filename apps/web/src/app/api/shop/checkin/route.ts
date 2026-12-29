@@ -7,7 +7,7 @@ import {
 } from '@vigas/db';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MODE } from '@/lib/preview';
-import { resolveOrCreateShopUser } from '@/lib/shop-server';
+import { resolveOrCreateShopUser, isShopDbDown, SHOP_DB_DOWN_MESSAGE } from '@/lib/shop-server';
 
 export async function POST(req: Request) {
   let body: Record<string, unknown> = {};
@@ -36,8 +36,9 @@ export async function POST(req: Request) {
     return privateJson({ ok: true, ...result, user: freshUser, engagement });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'خطا در ثبت حضور روزانه.';
-    if (msg.includes('password authentication') || msg.includes('ECONNREFUSED') || msg.includes('Failed query')) {
-      return privateJson({ ok: true, previewMode: true, checkedToday: true, checkinDays: 4, rewardUsd: 0.1, rewardIrt: 10_000 });
+    if (isShopDbDown(err)) {
+      console.error('[shop] database unavailable', err);
+      return apiError(503, 'store_unavailable', SHOP_DB_DOWN_MESSAGE[edition === 'en' ? 'en' : 'fa']);
     }
     return apiError(400, 'checkin_failed', msg);
   }

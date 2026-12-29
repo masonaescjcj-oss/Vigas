@@ -19,7 +19,15 @@ const EN_PRIVACY: Array<{ title: string; body: string }> = [
   },
   {
     title: '4. Your choices & contact',
-    body: 'You may revoke API keys, inspect transaction ledgers in your dashboard, or request deletion of your account data at any time by writing to privacy@vigas.ai.',
+    body: 'You may revoke API keys, inspect transaction ledgers in your dashboard, or request deletion of your account data at any time by writing to privacy@vigas.app.',
+  },
+  {
+    title: '5. Deleting your account',
+    body: 'Delete your account at any time in the Vigas app (Wallet → Delete account) or by writing to privacy@vigas.app; see vigas.app/delete-account. Your email, name, password, sessions and API keys are removed at once. Payment and usage records are kept without your name or email, as accounting law requires. Remaining credit is forfeited. Chats saved in the app stay only on your device.',
+  },
+  {
+    title: '6. Chats in the app',
+    body: 'Messages you send in the app go to the model you pick to produce an answer and are not used to train models by Vigas. Conversations are saved only on your device. If you report an answer, that answer and your question are stored so we can review it.',
   },
 ];
 
@@ -38,7 +46,15 @@ const FA_PRIVACY: Array<{ title: string; body: string }> = [
   },
   {
     title: '۴. کنترل داده‌ها و تماس',
-    body: 'هر زمان می‌توانید کلیدهای API را لغو کنید، سوابق تراکنش را در داشبورد ببینید یا با ارسال ایمیل به privacy@vigas.ai درخواست حذف اطلاعات حساب خود را ثبت نمایید.',
+    body: 'هر زمان می‌توانید کلیدهای API را لغو کنید، سوابق تراکنش را در داشبورد ببینید یا با ارسال ایمیل به privacy@vigas.app درخواست حذف اطلاعات حساب خود را ثبت نمایید.',
+  },
+  {
+    title: '۵. حذف حساب',
+    body: 'هر زمان می‌توانید حساب خود را در اپ ویگاس (کیف پول ← حذف حساب) یا با ایمیل به privacy@vigas.app حذف کنید؛ راهنما: vigas.app/delete-account. ایمیل، نام، رمز عبور، نشست‌ها و کلیدهای API فوراً پاک می‌شوند. سوابق پرداخت و مصرف بدون نام و ایمیل، طبق قوانین حسابداری نگه داشته می‌شوند. اعتبار باقی‌مانده از بین می‌رود. گفت‌وگوهای ذخیره‌شده در اپ فقط روی دستگاه شما هستند.',
+  },
+  {
+    title: '۶. گفت‌وگوها در اپ',
+    body: 'پیام‌های شما برای تولید پاسخ به مدلی که انتخاب می‌کنید فرستاده می‌شوند و ویگاس از آن‌ها برای آموزش مدل استفاده نمی‌کند. گفت‌وگوها فقط روی دستگاه شما ذخیره می‌شوند. اگر پاسخی را گزارش کنید، آن پاسخ و سؤال شما برای بررسی ذخیره می‌شود.',
   },
 ];
 
@@ -57,7 +73,7 @@ const EN_TERMS: Array<{ title: string; body: string }> = [
   },
   {
     title: '4. Contact',
-    body: 'Questions about these terms or tool listings can be sent to legal@vigas.ai.',
+    body: 'Questions about these terms or tool listings can be sent to legal@vigas.app.',
   },
 ];
 
@@ -76,7 +92,7 @@ const FA_TERMS: Array<{ title: string; body: string }> = [
   },
   {
     title: '۴. ارتباط با ما',
-    body: 'پرسش‌های مربوط به قوانین استفاده یا ثبت ابزار را می‌توانید به آدرس legal@vigas.ai ارسال کنید.',
+    body: 'پرسش‌های مربوط به قوانین استفاده یا ثبت ابزار را می‌توانید به آدرس legal@vigas.app ارسال کنید.',
   },
 ];
 

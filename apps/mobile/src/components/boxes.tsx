@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { colors, GUTTER, radius } from '@/theme';
+import { colors, GUTTER, makeStyles, radius, useTheme } from '@/theme';
 
 import { DotGrid } from './news-cover';
 import { Label, Span, T } from './text';
@@ -16,6 +16,7 @@ import { Label, Span, T } from './text';
 
 /** Live status LED with a slow breathing glow (`.led` on the website). */
 export function Led({ color = colors.green, size = 7, still = false }: { color?: string; size?: number; still?: boolean }) {
+  useTheme();
   const glow = useSharedValue(0.35);
   useEffect(() => {
     if (still) return;
@@ -48,6 +49,8 @@ export function SectionHead({
   style?: StyleProp<ViewStyle>;
   size?: number;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.sectionHead, style]}>
       <View style={styles.flex}>
@@ -70,7 +73,16 @@ export function SectionHead({
 }
 
 /** Bento card: surface panel with an hairline border and a numbered mono label. */
-export function Bento({ children, style, tone = 'surface' }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: 'surface' | 'cover' }) {
+export function Bento({
+  children,
+  style,
+  tone = 'surface',
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  tone?: 'surface' | 'cover';
+}) {
+  const styles = useStyles();
   return (
     <View style={[styles.bento, tone === 'cover' && styles.bentoCover, style]}>
       {tone === 'cover' ? <DotGrid spacing={14} opacity={0.11} /> : null}
@@ -81,6 +93,8 @@ export function Bento({ children, style, tone = 'surface' }: { children: ReactNo
 
 /** Small mono tag pill (`.pill`). */
 export function Tag({ text, color = colors.sand, bg, style }: { text: string; color?: string; bg?: string; style?: StyleProp<ViewStyle> }) {
+  useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.tag, { backgroundColor: bg ?? `${color}22` }, style]}>
       <T f="monoSemi" size={10.5} ls={0.06} color={color} numberOfLines={1}>
@@ -105,6 +119,8 @@ export function CodeWell({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.well, style]}>
       {caption || meta ? (
@@ -115,7 +131,7 @@ export function CodeWell({
             <View style={[styles.dot, { backgroundColor: colors.pillar }]} />
           </View>
           {caption ? (
-            <T f="mono" size={11} color={colors.ink3} numberOfLines={1} style={styles.flex}>
+            <T f="mono" size={11} color={colors.codeMuted} numberOfLines={1} style={styles.flex}>
               {caption}
             </T>
           ) : (
@@ -146,15 +162,24 @@ export function FlutedBar({
   height?: number;
   delay?: number;
 }) {
+  useTheme();
+  const styles = useStyles();
   const w = useSharedValue(0);
   useEffect(() => {
-    const t = setTimeout(() => w.set(withTiming(Math.max(0, Math.min(100, pct)), { duration: 650, easing: Easing.out(Easing.cubic) })), delay);
+    const t = setTimeout(
+      () => w.set(withTiming(Math.max(0, Math.min(100, pct)), { duration: 650, easing: Easing.out(Easing.cubic) })),
+      delay,
+    );
     return () => clearTimeout(t);
   }, [pct, delay, w]);
   const bar = useAnimatedStyle(() => ({ width: `${w.get()}%` }));
   const flutes = 28;
   return (
-    <View style={[styles.track, { height, borderRadius: height / 3 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View
+      style={[styles.track, { height, borderRadius: height / 3 }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <Animated.View style={[styles.fill, { backgroundColor: groove, borderRadius: height / 3 }, bar]}>
         {Array.from({ length: flutes }, (_, i) => (
           <View key={i} style={[styles.flute, { backgroundColor: fill }]} />
@@ -166,6 +191,8 @@ export function FlutedBar({
 
 /** Thin fluted rule used as a decorative divider / capital under headers. */
 export function FlutedRule({ color = colors.pillar, style }: { color?: string; style?: StyleProp<ViewStyle> }) {
+  useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.rule, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {Array.from({ length: 48 }, (_, i) => (
@@ -177,6 +204,8 @@ export function FlutedRule({ color = colors.pillar, style }: { color?: string; s
 
 /** Mono spec strip: `98ms · 1M ctx · $0.07/1M` separated by hairlines. */
 export function SpecStrip({ items, style }: { items: { label: string; value: string; color?: string }[]; style?: StyleProp<ViewStyle> }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={[styles.spec, style]}>
       {items.map((it, i) => (
@@ -193,7 +222,7 @@ export function SpecStrip({ items, style }: { items: { label: string; value: str
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, minWidth: 0 },
   sectionHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: GUTTER, marginBottom: 14 },
   sectionTitle: { marginTop: 6 },
@@ -209,7 +238,7 @@ const styles = StyleSheet.create({
   },
   bentoCover: { backgroundColor: colors.cover },
   tag: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
-  well: { backgroundColor: colors.code, borderRadius: 14, borderWidth: 1, borderColor: colors.line2, overflow: 'hidden' },
+  well: { backgroundColor: colors.code, borderRadius: 14, borderWidth: 1, borderColor: colors.codeLine, overflow: 'hidden' },
   wellBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -217,11 +246,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    borderBottomColor: colors.codeLine,
   },
   dots: { flexDirection: 'row', gap: 5 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  wellBody: { paddingHorizontal: 14, paddingVertical: 12 },
+  wellBody: { paddingHorizontal: 14, paddingVertical: 12, direction: 'ltr' },
   track: { width: '100%', backgroundColor: colors.raised, overflow: 'hidden' },
   fill: { height: '100%', flexDirection: 'row', gap: 1, overflow: 'hidden' },
   flute: { flex: 1 },
@@ -229,5 +258,5 @@ const styles = StyleSheet.create({
   ruleFlute: { flex: 1, borderRadius: 1 },
   spec: { flexDirection: 'row', borderWidth: 1, borderColor: colors.line, borderRadius: 12, backgroundColor: colors.bg2 },
   specCell: { flex: 1, minWidth: 0, paddingVertical: 9, paddingHorizontal: 10, gap: 2 },
-  specSep: { borderLeftWidth: 1, borderLeftColor: colors.line },
-});
+  specSep: { borderStartWidth: 1, borderStartColor: colors.line },
+}));

@@ -6,7 +6,7 @@
   "build": {
     "base": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://vigas.ai"
+        "EXPO_PUBLIC_API_URL": "https://vigas.app"
       }
     },
     "development": {
@@ -18,21 +18,24 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "http://10.0.2.2:3000"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "extends": "base",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "extends": "base",
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

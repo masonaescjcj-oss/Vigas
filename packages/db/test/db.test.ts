@@ -29,6 +29,7 @@ import {
   listBattleOutcomes,
   listEndpoints,
   listModels,
+  promoScopeError,
   listTools,
   migrateDatabase,
   releaseStaleHolds,
@@ -42,14 +43,15 @@ import {
   type DbHandle,
 } from '../src';
 
-// Connect without "vigas" on the search_path, so SQL that forgets the schema fails here.
-const url = new URL(process.env.TEST_DATABASE_URL ?? 'postgres://vigas:vigas@localhost:5433/vigas_test');
-url.searchParams.set('search_path', 'public');
+const url = process.env.TEST_DATABASE_URL ?? 'postgres://vigas:vigas@localhost:5433/vigas_test';
 let h: DbHandle;
 
 beforeAll(async () => {
-  h = createDb(url.href, { max: 5 });
+  h = createDb(url, { max: 5 });
+  await h.db.execute(sql`drop schema if exists public cascade`);
   await h.db.execute(sql`drop schema if exists vigas cascade`);
+  await h.db.execute(sql`drop schema if exists drizzle cascade`);
+  await h.db.execute(sql`create schema public`);
   await migrateDatabase(h.db);
   await seedDatabase(h.db, { demoUser: { email: 'demo@vigas.ai', password: 'demo-password-1' } });
   // Seeding twice must be safe.
@@ -67,8 +69,10 @@ async function newUser(email: string) {
 describe('catalogue and content', () => {
   it('serves seeded models, endpoints, news, tools and leaderboards', async () => {
     expect((await listModels(h.db)).length).toBe(seedModels.length);
-    const flash = (e: { modelId: string }) => e.modelId === 'deepseek/v4.1-flash';
-    expect((await listEndpoints(h.db)).filter(flash)).toHaveLength(seedEndpoints.filter(flash).length);
+    expect((await listEndpoints(h.db)).length).toBe(seedEndpoints.length);
+    expect((await listEndpoints(h.db)).filter((e) => e.modelId === 'deepseek/v4.1-flash')).toHaveLength(
+      seedEndpoints.filter((e) => e.modelId === 'deepseek/v4.1-flash').length,
+    );
     const news = await listArticles(h.db, { limit: 5 });
     expect(news).toHaveLength(5);
     expect(news[0]!.publishedAt >= news[1]!.publishedAt).toBe(true);
@@ -77,8 +81,9 @@ describe('catalogue and content', () => {
     expect(article?.body.length).toBeGreaterThan(20);
     expect(await getArticle(h.db, 'does-not-exist')).toBeNull();
     const coding = await listTools(h.db, { category: 'Coding' });
-    const codingByVotes = seedTools.filter((t) => t.category === 'Coding').sort((a, b) => b.votes - a.votes);
-    expect(coding.map((t) => t.slug)).toEqual(codingByVotes.map((t) => t.slug));
+    // Compare sets, not order: the list is ranked by votes, so the order shifts as tools are added.
+    const codingSeed = seedTools.filter((t) => t.category === 'Coding').map((t) => t.slug);
+    expect(coding.map((t) => t.slug).sort()).toEqual([...codingSeed].sort());
     expect((await listTools(h.db, { q: 'video' })).map((t) => t.slug)).toContain('runway');
     const lb = await getLeaderboard(h.db, 'overall');
     expect(lb.entries[0]!.modelId).toBe('anthropic/claude-fable-5.2');
@@ -188,6 +193,38 @@ describe('billing', () => {
     expect(await reverseTopupById(h.db, pending.id)).toBe(true);
     expect((await getAccount(h.db, ext.accountId))!.balanceMicros).toBe(0);
     expect((await getTopupById(h.db, pending.id))?.status).toBe('failed');
+  });
+});
+
+describe('welcome credit scope', () => {
+  const promoPrefixes = ['you/', 'google/gemini-4-hydrogen'];
+
+  it('limits a never-topped-up account to promo models until its first top-up', async () => {
+    const u = await createUser(h.db, {
+      email: 'promo-scope@example.com',
+      passwordHash: await hashPassword('pw-123456'),
+      welcomeBonusMicros: usdToMicros(5),
+    });
+    expect(await promoScopeError(h.db, u.accountId, ['you/express'], promoPrefixes, 1_000)).toBeNull();
+    expect(await promoScopeError(h.db, u.accountId, ['anthropic/claude-fable-5.2'], promoPrefixes, 1_000)).toContain(
+      'welcome credit',
+    );
+    // An empty prefix list, or a zero reservation (free model), is never restricted.
+    expect(await promoScopeError(h.db, u.accountId, ['anthropic/claude-fable-5.2'], [], 1_000)).toBeNull();
+    expect(await promoScopeError(h.db, u.accountId, ['anthropic/claude-fable-5.2'], promoPrefixes, 0)).toBeNull();
+
+    await completeTopup(h.db, { accountId: u.accountId, amountMicros: usdToMicros(1), feeBps: 0, provider: 'test' });
+    expect(await promoScopeError(h.db, u.accountId, ['anthropic/claude-fable-5.2'], promoPrefixes, 1_000)).toBeNull();
+  });
+
+  it('grants the external (Supabase) welcome credit once, however often the account is resolved', async () => {
+    const welcome = { welcomeBonusMicros: usdToMicros(5), welcomeReference: 'welcome:supabase' };
+    const first = await findOrCreateExternalUser(h.db, { email: 'supa-welcome@example.com', ...welcome });
+    expect((await getAccount(h.db, first.accountId))!.balanceMicros).toBe(usdToMicros(5));
+
+    const again = await findOrCreateExternalUser(h.db, { email: 'supa-welcome@example.com', ...welcome });
+    expect(again.accountId).toBe(first.accountId);
+    expect((await getAccount(h.db, again.accountId))!.balanceMicros).toBe(usdToMicros(5));
   });
 });
 

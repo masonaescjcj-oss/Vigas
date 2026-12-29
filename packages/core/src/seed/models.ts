@@ -1,3 +1,4 @@
+import { BONUS_MODEL_PRICE_MULTIPLIER, isBonusModel } from '../model-groups';
 import { usdToMicros } from '../money';
 import type { ModelInfo, ModelTag, ProviderEndpoint } from '../models';
 import { buildGoogleExtraModels, googleExtraEndpoints } from './providers/google';
@@ -84,7 +85,19 @@ const SEVENAPI_MODELS = buildSevenApiExtraModels(BASE_IDS);
 const COMBINED_IDS = new Set([...BASE_IDS, ...SEVENAPI_MODELS.map((m) => m.id)]);
 const GOOGLE_EXTRA_MODELS = buildGoogleExtraModels(COMBINED_IDS);
 
-export const seedModels: ModelInfo[] = [...BASE_MODELS, ...SEVENAPI_MODELS, ...GOOGLE_EXTRA_MODELS, ...youComModels];
+/** Bonus models (Hydrogen, You Express) are sold at a multiple of their list price; see model-groups.ts. */
+const withBonusPricing = (m: ModelInfo): ModelInfo =>
+  isBonusModel(m.id)
+    ? {
+        ...m,
+        inputPerMillionMicros: Math.round(m.inputPerMillionMicros * BONUS_MODEL_PRICE_MULTIPLIER),
+        outputPerMillionMicros: Math.round(m.outputPerMillionMicros * BONUS_MODEL_PRICE_MULTIPLIER),
+      }
+    : m;
+
+export const seedModels: ModelInfo[] = [...BASE_MODELS, ...SEVENAPI_MODELS, ...GOOGLE_EXTRA_MODELS, ...youComModels].map(
+  withBonusPricing,
+);
 
 const BASE_ENDPOINTS: ProviderEndpoint[] = [
   ...ROWS.map<ProviderEndpoint>(([id, , , , i, o, , , , provider, upstream]) => ({
@@ -108,9 +121,16 @@ const BASE_ENDPOINTS: ProviderEndpoint[] = [
   },
 ];
 
+/**
+ * The `:free` duplicates of the bonus models are switched off: the bonus models replace them, so the
+ * welcome credit is spent on Hydrogen and You Express instead of being bypassed.
+ */
+const disableFreeDuplicates = (e: ProviderEndpoint): ProviderEndpoint =>
+  e.modelId.endsWith(':free') && isBonusModel(e.modelId.slice(0, -':free'.length)) ? { ...e, enabled: false } : e;
+
 export const seedEndpoints: ProviderEndpoint[] = [
   ...BASE_ENDPOINTS,
   ...googleExtraEndpoints,
   ...sevenApiEndpoints,
   ...youComEndpoints,
-];
+].map(disableFreeDuplicates);

@@ -50,6 +50,27 @@ export const sessions = vigasTable(
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
 
+/**
+ * AI answers people flagged from the apps (Play's AI-generated content policy asks for in-app
+ * reporting). Reviewed in /admin/reports. The text is kept so a report survives the chat being
+ * deleted on the phone.
+ */
+export const contentReports = vigasTable(
+  'content_reports',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    modelId: text('model_id'),
+    reason: text('reason').notNull(),
+    comment: text('comment'),
+    prompt: text('prompt'),
+    answer: text('answer').notNull(),
+    status: text('status', { enum: ['open', 'reviewed', 'dismissed'] }).notNull().default('open'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('content_reports_created_idx').on(t.createdAt)],
+);
+
 // ── Billing ─────────────────────────────────────────────────────────────────
 
 /**
@@ -218,6 +239,11 @@ export const articles = vigasTable(
     faq: jsonb('faq').$type<FaqItem[]>().notNull().default([]),
     mentionedModelIds: text('mentioned_model_ids').array().notNull().default(sql`'{}'::text[]`),
     pullQuote: jsonb('pull_quote').$type<{ text: string; cite: string } | null>(),
+    /** Lead image (an absolute URL, or a path under /public). */
+    imageUrl: text('image_url'),
+    /** For news curated from another outlet: where the story comes from. */
+    sourceName: text('source_name'),
+    sourceUrl: text('source_url'),
   },
   (t) => [index('articles_published_idx').on(t.status, t.publishedAt), index('articles_category_idx').on(t.category, t.publishedAt)],
 );
@@ -242,6 +268,7 @@ export const newsItems = vigasTable(
     title: text('title').notNull(),
     url: text('url').notNull(),
     summary: text('summary').notNull().default(''),
+    imageUrl: text('image_url'),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     status: text('status', { enum: ['new', 'drafted', 'ignored', 'error'] }).notNull().default('new'),
     articleSlug: text('article_slug'),

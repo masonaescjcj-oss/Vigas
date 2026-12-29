@@ -1,11 +1,17 @@
 import {
   AUTO_MODEL_ID,
+  DEFAULT_AUTO_MODEL_ID,
+  cursorAfterSuccess,
+  isKeyRotationStrategy,
+  orderKeyAttempts,
   resolveModelId,
+  type KeyRotationStrategy,
   type ModelInfo,
   type ProviderEndpoint,
 } from '@vigas/core';
 import { seedEndpoints, seedModels } from '@vigas/core/seed';
 import {
+  getAppConfig,
   getDb,
   listEndpoints,
   listModels,
@@ -138,9 +144,20 @@ const ENV_PROVIDER_DEFAULTS: ReadonlyArray<{
   },
 ];
 
-// Per-provider sticky/round-robin cursor & key cooldowns in warm serverless memory.
+// Per-provider key cursor, cooldowns and usage counters in warm serverless memory.
 const providerCursor = new Map<string, number>();
 const keyCooldownUntil = new Map<string, number>();
+const keyUses = new Map<string, number>();
+
+/**
+ * Rotation for env-configured pools. `<SLUG>_KEY_STRATEGY` (e.g. GOOGLE_KEY_STRATEGY=least_used)
+ * overrides it; multi-key free pools (AI Studio, You.com) default to random.
+ */
+function envKeyStrategy(slug: string): KeyRotationStrategy {
+  const raw = process.env[`${slug.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_KEY_STRATEGY`]?.trim().toLowerCase();
+  if (isKeyRotationStrategy(raw)) return raw;
+  return slug === 'google' || slug === 'you' ? 'random' : 'sticky';
+}
 
 function splitKeys(raw: string | undefined): string[] {
   if (!raw) return [];
@@ -187,15 +204,44 @@ function anthropicEndpoint(baseUrl: string, suffix: '/messages' | '/models'): st
   return `${clean}/v1${suffix}`;
 }
 
-/**
- * Loads the live routing catalog (models, endpoints, and merged DB + env upstream provider pools).
- * Any provider, key, model, or price edited in `/admin` takes effect immediately with zero redeploy.
- */
-export async function loadDynamicRoutingState(): Promise<{
+export interface DynamicRoutingState {
   models: ModelInfo[];
   endpoints: ProviderEndpoint[];
   pools: Map<string, ResolvedProviderPool>;
-}> {
+  /** What `vigas/auto` answers with (admin setting, Gemini 4 Hydrogen by default). */
+  autoModelId?: string;
+}
+
+/**
+ * Each chat used to read models, endpoints, providers (decrypting every key) and settings from the
+ * database before the first token. One instance now reuses that for a few seconds, so back-to-back
+ * messages start at once; an edit in `/admin` still applies within ROUTING_STATE_TTL_MS.
+ */
+const ROUTING_STATE_TTL_MS = 15_000;
+let routingCache: { at: number; promise: Promise<DynamicRoutingState> } | null = null;
+
+/** Drops the cached routing state, so the next request reads the admin's latest settings. */
+export function invalidateDynamicRoutingState(): void {
+  routingCache = null;
+}
+
+/**
+ * Loads the live routing catalog (models, endpoints, and merged DB + env upstream provider pools).
+ * Any provider, key, model, or price edited in `/admin` takes effect within ROUTING_STATE_TTL_MS, with no redeploy.
+ */
+export function loadDynamicRoutingState(): Promise<DynamicRoutingState> {
+  const now = Date.now();
+  if (routingCache && now - routingCache.at < ROUTING_STATE_TTL_MS) return routingCache.promise;
+  const promise = readDynamicRoutingState();
+  routingCache = { at: now, promise };
+  // A failed read must not be served to the next requests.
+  promise.catch(() => {
+    if (routingCache?.promise === promise) routingCache = null;
+  });
+  return promise;
+}
+
+async function readDynamicRoutingState(): Promise<DynamicRoutingState> {
   const pools = new Map<string, ResolvedProviderPool>();
 
   // 1. Seed env-configured fallback pools first.
@@ -212,7 +258,7 @@ export async function loadDynamicRoutingState(): Promise<{
         slug: spec.slug,
         kind: spec.kind,
         baseUrl,
-        keyStrategy: spec.slug === 'you' ? 'round_robin' : 'sticky',
+        keyStrategy: envKeyStrategy(spec.slug),
         allowedModels: null,
         enabled: true,
         keys: mergeKeySpecs(keys, []),
@@ -222,17 +268,20 @@ export async function loadDynamicRoutingState(): Promise<{
 
   let catalogModels: ModelInfo[] = [];
   let catalogEndpoints: ProviderEndpoint[] = [];
+  let autoModelId = DEFAULT_AUTO_MODEL_ID;
 
   if (process.env.DATABASE_URL) {
     try {
       const db = getDb();
-      const [dbModels, dbEndpoints, dbProviders] = await Promise.all([
+      const [dbModels, dbEndpoints, dbProviders, appConfig] = await Promise.all([
         listModels(db).catch(() => []),
         listEndpoints(db).catch(() => []),
         loadActiveUpstreamProviders(db).catch(() => []),
+        getAppConfig(db).catch(() => null),
       ]);
       catalogModels = dbModels;
       catalogEndpoints = dbEndpoints;
+      if (appConfig?.config.autoModel) autoModelId = appConfig.config.autoModel;
 
       for (const row of dbProviders) {
         const envPool = pools.get(row.slug);
@@ -270,13 +319,13 @@ export async function loadDynamicRoutingState(): Promise<{
   if (catalogModels.length === 0) catalogModels = [...seedModels];
   if (catalogEndpoints.length === 0) catalogEndpoints = [...seedEndpoints];
 
-  return { models: catalogModels, endpoints: catalogEndpoints, pools };
+  return { models: catalogModels, endpoints: catalogEndpoints, pools, autoModelId };
 }
 
 /** Resolves a requested model ID (including `vigas/auto` or upstream aliases) to its live ModelInfo + ordered endpoints. */
 export function resolveDynamicModelRoute(
   requestedId: string,
-  state: { models: ModelInfo[]; endpoints: ProviderEndpoint[]; pools: Map<string, ResolvedProviderPool> },
+  state: DynamicRoutingState,
 ): { model: ModelInfo; candidates: Array<{ endpoint: ProviderEndpoint; pool: ResolvedProviderPool }> } | null {
   const trimmed = requestedId.trim();
   const isRoutableEndpoint = (e: ProviderEndpoint) => {
@@ -289,8 +338,15 @@ export function resolveDynamicModelRoute(
   let targetModel: ModelInfo | undefined;
   if (trimmed === AUTO_MODEL_ID) {
     const autoModels = state.models.filter((m) => m.auto);
+    const routable = (m: ModelInfo) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e));
+    // vigas/auto answers with the admin's pick (Gemini 4 Hydrogen by default) whenever it has a key;
+    // otherwise the default, then the auto pool.
+    const preferred = [state.autoModelId, DEFAULT_AUTO_MODEL_ID]
+      .map((id) => (id ? state.models.find((m) => m.id === id) : undefined))
+      .find((m): m is ModelInfo => Boolean(m && routable(m)));
     targetModel =
-      autoModels.find((m) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e))) ??
+      preferred ??
+      autoModels.find(routable) ??
       state.models.find((m) => state.endpoints.some((e) => e.modelId === m.id && isRoutableEndpoint(e))) ??
       autoModels[0] ??
       state.models[0];
@@ -298,7 +354,7 @@ export function resolveDynamicModelRoute(
     const resolvedId = resolveModelId(trimmed, state.models, state.endpoints) ?? trimmed.toLowerCase();
     targetModel =
       state.models.find((m) => m.id.toLowerCase() === resolvedId.toLowerCase()) ??
-      state.models.find((m) => m.id === 'google/gemini-4-hydrogen:free');
+      state.models.find((m) => m.id === DEFAULT_AUTO_MODEL_ID);
   }
 
   if (!targetModel) return null;
@@ -321,6 +377,7 @@ async function callSingleUpstream(
   systemPrompt: string,
   turns: ChatTurn[],
   maxTokens: number,
+  timeoutMs = CALL_TIMEOUT_MS,
 ): Promise<{
   ok: true;
   text: string;
@@ -333,21 +390,25 @@ async function callSingleUpstream(
   rawBody: string;
 }> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45_000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     if (pool.kind === 'gemini') {
       const url = `${pool.baseUrl}/models/${encodeURIComponent(upstreamModel)}:generateContent`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
-          generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7 },
-        }),
-        signal: ctrl.signal,
-        cache: 'no-store',
-      });
+      const send = (thinking: boolean) =>
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify(geminiBody(upstreamModel, systemPrompt, turns, maxTokens, thinking)),
+          signal: ctrl.signal,
+          cache: 'no-store',
+        });
+      let res = await send(true);
+      if (res.status === 400 && geminiThinkingConfig(upstreamModel)) {
+        const raw = await res.text().catch(() => '');
+        if (!/thinking/i.test(raw)) return { ok: false, status: 400, message: extractErrMsg(raw, 400), rawBody: raw };
+        geminiNoThinking.add(upstreamModel);
+        res = await send(false);
+      }
       if (!res.ok) {
         const rawBody = await res.text().catch(() => '');
         return { ok: false, status: res.status, message: extractErrMsg(rawBody, res.status), rawBody };
@@ -506,6 +567,237 @@ async function callSingleUpstream(
   }
 }
 
+type UpstreamOutcome =
+  | { ok: true; text: string; inputTokens: number; outputTokens: number }
+  | { ok: false; status: number; message: string; rawBody: string };
+
+/** Yields the `data:` payloads of a server-sent-events body. */
+async function* sseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl).replace(/\r$/, '');
+        buf = buf.slice(nl + 1);
+        if (line.startsWith('data:')) yield line.slice(5).trimStart();
+      }
+    }
+    const tail = buf.trim();
+    if (tail.startsWith('data:')) yield tail.slice(5).trimStart();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+const parseJson = <T,>(s: string): T | null => {
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Wait this long for the first token, then allow STREAM_IDLE_MS between events. Short, so a stuck
+ * provider hands over to the next fallback quickly instead of leaving the user staring at dots.
+ */
+const STREAM_FIRST_TOKEN_MS = 25_000;
+const STREAM_IDLE_MS = 60_000;
+/** A whole non-streamed answer may take longer than a first token. */
+const CALL_TIMEOUT_MS = 45_000;
+/**
+ * All fallbacks of one request together get this long before the first token. The app gives up at
+ * 90 s, so the server answers with a clear error before that instead of the app timing out.
+ */
+const FIRST_TOKEN_BUDGET_MS = 75_000;
+/** Below this, another attempt can't produce an answer in time; stop and report. */
+const MIN_ATTEMPT_MS = 5_000;
+
+/** Upstream Gemini models that rejected our thinking setting; sent without it from then on. */
+const geminiNoThinking = new Set<string>();
+
+/**
+ * Gemini models think before the first visible token, which is most of the wait on a short chat
+ * message. Chat replies don't need deep reasoning, so ask for the lightest setting each family accepts.
+ * Anything a model rejects (HTTP 400 naming thinking) is retried once without it and remembered.
+ */
+function geminiThinkingConfig(upstreamModel: string): Record<string, unknown> | null {
+  if (geminiNoThinking.has(upstreamModel)) return null;
+  const m = upstreamModel.toLowerCase();
+  if (/gemini-2\.5-flash/.test(m)) return { thinkingBudget: 0 };
+  if (/gemini-(?:[3-9]|\d{2})/.test(m)) return { thinkingLevel: 'low' };
+  return null;
+}
+
+function geminiBody(upstreamModel: string, systemPrompt: string, turns: ChatTurn[], maxTokens: number, thinking: boolean) {
+  const thinkingConfig = thinking ? geminiThinkingConfig(upstreamModel) : null;
+  return {
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    contents: turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] })),
+    generationConfig: { maxOutputTokens: maxTokens, temperature: 0.7, ...(thinkingConfig ? { thinkingConfig } : {}) },
+  };
+}
+
+/**
+ * Streaming variant of callSingleUpstream: text is passed to `onDelta` as the provider produces it.
+ * A failure before the first token returns ok:false so the caller can fail over; a failure after
+ * text was shown keeps what arrived (the user already saw it) and returns ok:true.
+ */
+async function callSingleUpstreamStream(
+  pool: ResolvedProviderPool,
+  apiKey: string,
+  upstreamModel: string,
+  systemPrompt: string,
+  turns: ChatTurn[],
+  maxTokens: number,
+  onDelta: (text: string) => void,
+  firstTokenMs = STREAM_FIRST_TOKEN_MS,
+): Promise<UpstreamOutcome> {
+  if (pool.kind === 'youcom') {
+    // You.com agents answer in one piece; pass it on as a single delta.
+    const out = await callSingleUpstream(pool, apiKey, upstreamModel, systemPrompt, turns, maxTokens, Math.max(firstTokenMs, MIN_ATTEMPT_MS));
+    if (out.ok) onDelta(out.text);
+    return out;
+  }
+
+  const ctrl = new AbortController();
+  let timer = setTimeout(() => ctrl.abort(), firstTokenMs);
+  const touch = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ctrl.abort(), STREAM_IDLE_MS);
+  };
+  let text = '';
+  let inputTokens = 0;
+  let outputTokens = 0;
+  const emit = (piece: string | undefined) => {
+    if (!piece) return;
+    // Drop leading whitespace before the first visible character, like the non-streaming path's trim().
+    const next = text ? piece : piece.replace(/^\s+/, '');
+    if (!next) return;
+    text += next;
+    touch();
+    onDelta(next);
+  };
+
+  const request = (body: unknown, url: string, headers: Record<string, string>) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', ...headers },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+      cache: 'no-store',
+    });
+
+  try {
+    let res: Response;
+    if (pool.kind === 'gemini') {
+      const url = `${pool.baseUrl}/models/${encodeURIComponent(upstreamModel)}:streamGenerateContent?alt=sse`;
+      const auth = { 'x-goog-api-key': apiKey };
+      res = await request(geminiBody(upstreamModel, systemPrompt, turns, maxTokens, true), url, auth);
+      if (res.status === 400 && geminiThinkingConfig(upstreamModel)) {
+        const raw = await res.text().catch(() => '');
+        if (!/thinking/i.test(raw)) return { ok: false, status: 400, message: extractErrMsg(raw, 400), rawBody: raw };
+        geminiNoThinking.add(upstreamModel);
+        res = await request(geminiBody(upstreamModel, systemPrompt, turns, maxTokens, false), url, auth);
+      }
+    } else if (pool.kind === 'anthropic') {
+      res = await request(
+        {
+          model: upstreamModel,
+          max_tokens: maxTokens,
+          system: systemPrompt,
+          stream: true,
+          messages: turns.map((t) => ({ role: t.role, content: t.content })),
+        },
+        anthropicEndpoint(pool.baseUrl, '/messages'),
+        { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+      );
+    } else {
+      const body = {
+        model: upstreamModel,
+        max_tokens: maxTokens,
+        temperature: 0.7,
+        stream: true,
+        stream_options: { include_usage: true },
+        messages: [{ role: 'system', content: systemPrompt }, ...turns.map((t) => ({ role: t.role, content: t.content }))],
+      };
+      const url = `${pool.baseUrl}/chat/completions`;
+      const auth = { Authorization: `Bearer ${apiKey}` };
+      res = await request(body, url, auth);
+      if (res.status === 400) {
+        // Some OpenAI-compatible relays reject stream_options; retry once without it.
+        const raw = await res.text().catch(() => '');
+        if (!/stream_options|include_usage/i.test(raw)) return { ok: false, status: 400, message: extractErrMsg(raw, 400), rawBody: raw };
+        res = await request({ ...body, stream_options: undefined }, url, auth);
+      }
+    }
+
+    if (!res.ok || !res.body) {
+      const rawBody = await res.text().catch(() => '');
+      return { ok: false, status: res.status || 502, message: extractErrMsg(rawBody, res.status), rawBody };
+    }
+
+    for await (const data of sseData(res.body)) {
+      // Once text flows, any event keeps the stream alive. Before that only the first-token deadline
+      // counts: a model that sends empty events (thought signatures, keep-alives) for minutes must
+      // still hand over to the next fallback in time.
+      if (text) touch();
+      if (data === '[DONE]') break;
+      if (pool.kind === 'gemini') {
+        const chunk = parseJson<{
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+          usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+        }>(data);
+        if (!chunk) continue;
+        for (const part of chunk.candidates?.[0]?.content?.parts ?? []) if (!part.thought) emit(part.text);
+        if (chunk.usageMetadata) {
+          inputTokens = Number(chunk.usageMetadata.promptTokenCount ?? inputTokens);
+          outputTokens = Number(chunk.usageMetadata.candidatesTokenCount ?? outputTokens);
+        }
+      } else if (pool.kind === 'anthropic') {
+        const ev = parseJson<{
+          type?: string;
+          delta?: { type?: string; text?: string };
+          message?: { usage?: { input_tokens?: number } };
+          usage?: { output_tokens?: number };
+        }>(data);
+        if (!ev) continue;
+        if (ev.type === 'message_start') inputTokens = Number(ev.message?.usage?.input_tokens ?? 0);
+        else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') emit(ev.delta.text);
+        else if (ev.type === 'message_delta') outputTokens = Number(ev.usage?.output_tokens ?? outputTokens);
+      } else {
+        const chunk = parseJson<{
+          choices?: Array<{ delta?: { content?: string | null } }>;
+          usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
+          error?: { message?: string };
+        }>(data);
+        if (!chunk) continue;
+        if (chunk.error && !text) return { ok: false, status: 502, message: chunk.error.message ?? 'Upstream error.', rawBody: data };
+        emit(chunk.choices?.[0]?.delta?.content ?? undefined);
+        if (chunk.usage) {
+          inputTokens = Number(chunk.usage.prompt_tokens ?? inputTokens);
+          outputTokens = Number(chunk.usage.completion_tokens ?? outputTokens);
+        }
+      }
+    }
+  } catch (err) {
+    if (!text) {
+      return { ok: false, status: 504, message: err instanceof Error ? err.message : 'Upstream request timed out.', rawBody: '' };
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!text) return { ok: false, status: 502, message: 'Model returned an empty response.', rawBody: '' };
+  return { ok: true, text, inputTokens, outputTokens };
+}
+
 function extractErrMsg(rawBody: string, status: number): string {
   try {
     const parsed = JSON.parse(rawBody) as { error?: { message?: string } | string; message?: string };
@@ -528,9 +820,12 @@ export async function executeDynamicCompletion(opts: {
   systemPrompt: string;
   turns: ChatTurn[];
   maxTokens?: number;
+  /** When set, the answer is streamed: text reaches this callback as the provider produces it. */
+  onDelta?: (text: string) => void;
 }): Promise<DynamicCompletionResult> {
   const maxTokens = opts.maxTokens ?? 2048;
   let lastError = `No active provider key is configured for "${opts.model.id}".`;
+  const deadline = Date.now() + FIRST_TOKEN_BUDGET_MS;
 
   for (const { endpoint, pool } of opts.candidates) {
     const keys = pool.keys;
@@ -544,25 +839,33 @@ export async function executeDynamicCompletion(opts: {
 
     for (const upstreamModel of upstreamCandidates) {
       const now = Date.now();
-      const start = providerCursor.get(pool.slug) ?? 0;
-      const order: number[] = [];
-      for (let offset = 0; offset < keys.length; offset += 1) {
-        const idx = (start + offset) % keys.length;
-        const until = keyCooldownUntil.get(keys[idx]!.key) ?? 0;
-        if (until <= now) order.push(idx);
-      }
-      if (order.length === 0) {
-        for (let offset = 0; offset < keys.length; offset += 1) order.push((start + offset) % keys.length);
-      }
+      const order = orderKeyAttempts({
+        strategy: pool.keyStrategy,
+        count: keys.length,
+        cursor: providerCursor.get(pool.slug) ?? 0,
+        isCoolingDown: (i) => (keyCooldownUntil.get(keys[i]!.key) ?? 0) > now,
+        uses: (i) => keyUses.get(keys[i]!.key) ?? 0,
+      });
 
       for (const idx of order) {
+        const left = deadline - Date.now();
+        if (left < MIN_ATTEMPT_MS) throw new Error(`${lastError} (gave up after trying every fallback)`);
         const spec = keys[idx]!;
-        const out = await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens);
+        keyUses.set(spec.key, (keyUses.get(spec.key) ?? 0) + 1);
+        const out = opts.onDelta
+          ? await callSingleUpstreamStream(
+              pool,
+              spec.key,
+              upstreamModel,
+              opts.systemPrompt,
+              opts.turns,
+              maxTokens,
+              opts.onDelta,
+              Math.min(STREAM_FIRST_TOKEN_MS, left),
+            )
+          : await callSingleUpstream(pool, spec.key, upstreamModel, opts.systemPrompt, opts.turns, maxTokens, Math.min(CALL_TIMEOUT_MS, left));
         if (out.ok) {
-          providerCursor.set(
-            pool.slug,
-            pool.keyStrategy === 'round_robin' ? (idx + 1) % keys.length : idx,
-          );
+          providerCursor.set(pool.slug, cursorAfterSuccess(pool.keyStrategy, idx, keys.length));
           return {
             text: out.text,
             inputTokens: out.inputTokens,

@@ -1,7 +1,7 @@
 import { getDb, validateShopCoupon, validateUserCouponCode, type ShopCurrency } from '@vigas/db';
 import { apiError, privateJson } from '@/lib/http';
 import { PREVIEW_MODE } from '@/lib/preview';
-import { resolveOrCreateShopUser } from '@/lib/shop-server';
+import { resolveOrCreateShopUser, isShopDbDown, SHOP_DB_DOWN_MESSAGE } from '@/lib/shop-server';
 
 export async function POST(req: Request) {
   let body: Record<string, unknown>;
@@ -53,17 +53,9 @@ export async function POST(req: Request) {
     return privateJson(result);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'کد تخفیف معتبر نیست.';
-    if (msg.includes('password authentication') || msg.includes('ECONNREFUSED') || msg.includes('Failed query')) {
-      const upper = code.toUpperCase();
-      if (upper === 'VIGAS10' || upper === 'WELCOME10') {
-        return privateJson({
-          code: upper,
-          percentOff: 10,
-          discount: Math.round(subtotal * 0.1),
-          labelFa: `۱۰٪ تخفیف (${upper})`,
-          labelEn: `10% OFF (${upper})`,
-        });
-      }
+    if (isShopDbDown(err)) {
+      console.error('[shop] database unavailable', err);
+      return apiError(503, 'store_unavailable', SHOP_DB_DOWN_MESSAGE.fa);
     }
     return apiError(400, 'invalid_coupon', msg);
   }
