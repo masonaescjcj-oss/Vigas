@@ -17,8 +17,8 @@ import type {
 } from '@vigas/core';
 import {
   countArticles,
+  dbErrorCode,
   getArticle,
-  getDb,
   getLeaderboard,
   listArticleSitemap,
   listArticles,
@@ -26,6 +26,7 @@ import {
   listRecentSessions,
   listToolSitemap,
   listTools,
+  readWithDeadline,
   type RecentSession,
   type ToolSort,
 } from '@vigas/db';
@@ -41,13 +42,19 @@ import {
   previewTools,
 } from './preview';
 
+/** A failed read falls back to the built-in content; without this line the failure left no trace. */
+function logReadFailure(what: string, err: unknown): void {
+  if (process.env.NEXT_PHASE === 'phase-production-build') return;
+  console.error(`[data] ${what} read failed: ${dbErrorCode(err)}`);
+}
+
 export async function getModels(): Promise<ModelListItem[]> {
   'use cache';
   cacheLife('content');
   cacheTag('models');
   if (PREVIEW_MODE) return previewModels();
   try {
-    const rows = await listModels(getDb());
+    const rows = await readWithDeadline(listModels);
     if (rows.length === 0) return previewModels();
     return rows.map((m) => ({
       id: m.id,
@@ -62,7 +69,8 @@ export async function getModels(): Promise<ModelListItem[]> {
       auto: m.auto,
       ...(m.description ? { description: m.description } : {}),
     }));
-  } catch {
+  } catch (err) {
+    logReadFailure('models', err);
     return previewModels();
   }
 }
@@ -75,7 +83,6 @@ export async function getNews(
   cacheTag('news');
   if (PREVIEW_MODE) return previewNews(opts);
   try {
-    const db = getDb();
     const category = opts.category ?? null;
     const lang = opts.lang ?? null;
     const limit = opts.limit ?? 20;
@@ -100,19 +107,21 @@ export async function getNews(
       );
     const localImages = new Map(local.filter((a) => a.imageUrl).map((a) => [a.slug, a.imageUrl!]));
     if (local.length === 0) {
-      const [items, total] = await Promise.all([listArticles(db, { category, lang, limit, offset }), countArticles(db, category, lang)]);
+      const [items, total] = await readWithDeadline((db) =>
+        Promise.all([listArticles(db, { category, lang, limit, offset }), countArticles(db, category, lang)]),
+      );
       return { items, total };
     }
-    const [dbItems, dbTotal] = await Promise.all([
-      listArticles(db, { category, lang, limit: 100, offset: 0 }),
-      countArticles(db, category, lang),
-    ]);
+    const [dbItems, dbTotal] = await readWithDeadline((db) =>
+      Promise.all([listArticles(db, { category, lang, limit: 100, offset: 0 }), countArticles(db, category, lang)]),
+    );
     const dbSlugs = new Set(dbItems.map((a) => a.slug));
     const enrichedDbItems = dbItems.map((a) => (a.imageUrl ? a : localImages.has(a.slug) ? { ...a, imageUrl: localImages.get(a.slug) } : a));
     const extraLocal = local.filter((a) => !dbSlugs.has(a.slug));
     const merged = [...enrichedDbItems, ...extraLocal].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
     return { items: merged.slice(offset, offset + limit), total: dbTotal + extraLocal.length };
-  } catch {
+  } catch (err) {
+    logReadFailure('news', err);
     return previewNews(opts);
   }
 }
@@ -124,12 +133,13 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
   if (PREVIEW_MODE) return previewArticle(slug);
   try {
     const localMatch = loadLocalArticles().find((a) => a.slug === slug) ?? null;
-    const fromDb = await getArticle(getDb(), slug);
+    const fromDb = await readWithDeadline((db) => getArticle(db, slug));
     if (fromDb) {
       return fromDb.imageUrl || !localMatch?.imageUrl ? fromDb : { ...fromDb, imageUrl: localMatch.imageUrl };
     }
     return localMatch;
-  } catch {
+  } catch (err) {
+    logReadFailure('article', err);
     return previewArticle(slug);
   }
 }
@@ -143,7 +153,7 @@ export async function getTools(
   const fallbackAll = previewTools({});
   if (PREVIEW_MODE) return previewTools(opts);
   try {
-    const dbItems = await listTools(getDb(), { limit: 200 });
+    const dbItems = await readWithDeadline((db) => listTools(db, { limit: 200 }));
     const seen = new Set(dbItems.map((t) => t.slug));
     const merged: ToolItem[] = [
       ...dbItems.map((t) => ({ ...t, voted: false })),
@@ -163,7 +173,8 @@ export async function getTools(
           ? Number(b.isNew) - Number(a.isNew) || b.votes - a.votes
           : b.votes - a.votes,
     );
-  } catch {
+  } catch (err) {
+    logReadFailure('tools', err);
     return previewTools(opts);
   }
 }
@@ -174,10 +185,11 @@ export async function getToolBySlug(slug: string): Promise<ToolItem | null> {
   cacheTag('tools', `tool:${slug}`);
   if (PREVIEW_MODE) return previewTools({}).find((t) => t.slug === slug) ?? null;
   try {
-    const all = await listTools(getDb(), { limit: 200 });
+    const all = await readWithDeadline((db) => listTools(db, { limit: 200 }));
     const tool = all.find((t) => t.slug === slug);
     return tool ? { ...tool, voted: false } : previewTools({}).find((t) => t.slug === slug) ?? null;
-  } catch {
+  } catch (err) {
+    logReadFailure('tool', err);
     return previewTools({}).find((t) => t.slug === slug) ?? null;
   }
 }
@@ -188,14 +200,15 @@ export async function getLeaderboardData(category: LeaderboardCategory): Promise
   cacheTag('leaderboard', `leaderboard:${category}`);
   if (PREVIEW_MODE) return previewLeaderboard(category);
   try {
-    const res = await getLeaderboard(getDb(), category);
+    const res = await readWithDeadline((db) => getLeaderboard(db, category));
     const seedUpdatedMs = Date.parse(SEED_LEADERBOARD_UPDATED_AT);
     const dbUpdatedMs = Date.parse(res.updatedAt);
     if (res.entries.length > 0 && Number.isFinite(dbUpdatedMs) && dbUpdatedMs >= seedUpdatedMs) {
       return res;
     }
     return previewLeaderboard(category);
-  } catch {
+  } catch (err) {
+    logReadFailure('leaderboard', err);
     return previewLeaderboard(category);
   }
 }
@@ -207,8 +220,9 @@ export async function getRecentSessions(): Promise<RecentSession[]> {
   cacheTag('sessions');
   if (PREVIEW_MODE) return [];
   try {
-    return await listRecentSessions(getDb(), { limit: 6 });
-  } catch {
+    return await readWithDeadline((db) => listRecentSessions(db, { limit: 6 }));
+  } catch (err) {
+    logReadFailure('sessions', err);
     return [];
   }
 }
@@ -260,8 +274,7 @@ export async function getSitemapData(): Promise<{
   cacheTag('news', 'tools');
   if (PREVIEW_MODE) return previewSitemap();
   try {
-    const db = getDb();
-    const [dbArticles, tools] = await Promise.all([listArticleSitemap(db), listToolSitemap(db)]);
+    const [dbArticles, tools] = await readWithDeadline((db) => Promise.all([listArticleSitemap(db), listToolSitemap(db)]));
     const bySlug = new Map<string, string>();
     for (const a of loadLocalArticles()) bySlug.set(a.slug, a.updatedAt);
     for (const a of dbArticles) bySlug.set(a.slug, a.updatedAt.toISOString());
@@ -269,7 +282,8 @@ export async function getSitemapData(): Promise<{
       .map(([slug, updatedAt]) => ({ slug, updatedAt }))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return { articles, tools };
-  } catch {
+  } catch (err) {
+    logReadFailure('sitemap', err);
     return previewSitemap();
   }
 }
